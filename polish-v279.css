@@ -51,7 +51,7 @@ body .category-nav .deals-nav::after{display:none!important}
 
 /* ===== L2: buttons - one hover / press feel everywhere (lift 1px, soft shadow), cards keep their own lift ===== */
 .ppx-btn,.pp-ob-btn,.pp-hb-btn,.ppx-plus-chip,.header-link,.ppx-pc-buy,.ppx-pc-cmp,.ppx-pc-ib,.ppf-tk-code,.ppf-tk-go,.ppf-os-all,.ppf-lchip,.pp78-btn,.ppx-store-cta,
-.ppx-dl-chip,.deal-tab,.ppf-crt,.pp-pill-link,.ppx-dx-spot .ppx-dx-cta,.ppx-mini-go,.ppx-mini-cmp,.ppx-back,.pp-wish-browse,.ppf-go,.ppx-link,.pp-sale-chip,.ppf-cp-chip,
+.ppx-dl-chip,.deal-tab,.pp-pill-link,.ppx-dx-spot .ppx-dx-cta,.ppx-mini-go,.ppx-mini-cmp,.ppx-back,.pp-wish-browse,.ppf-go,.ppx-link,.pp-sale-chip,.ppf-cp-chip,
 .ppx-row-head a,.ppx-row-more a,.ppx-hero-plus,.footer-app-button,.ppf-btn{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,filter .18s ease}
 .ppx-btn:hover,.pp-ob-btn:hover,.pp-hb-btn:hover,.ppx-plus-chip:hover,.ppx-pc-buy:hover,.ppx-pc-cmp:hover,.ppx-pc-ib:hover,.ppf-tk-code:hover,.ppf-tk-go:hover,.ppf-os-all:hover,
 .ppf-lchip:hover,.pp78-btn:hover,.ppx-store-cta:hover,.ppx-dl-chip:hover,.deal-tab:hover,.pp-pill-link:hover,.ppx-back:hover,.pp-wish-browse:hover,.ppx-hero-plus:hover,.pp-sale-chip:hover,.ppf-cp-chip:hover,.ppf-btn:hover{transform:translateY(-1px)}
@@ -81,11 +81,8 @@ body .category-nav .deals-nav::after{display:none!important}
 /* ===== L6: Top brands spotlight = same idea as "Biggest total saving": photo on top, details below (all screens) ===== */
 .ppx-dx-row{height:auto!important;min-height:250px}
 .ppx-dx-spot{position:relative;flex-direction:column!important;gap:10px!important;padding:12px!important;height:auto!important;min-height:0}
-.ppx-dx-spot-img{display:flex!important;align-items:center;justify-content:center;flex:none!important;width:100%!important;height:104px!important;padding:8px;box-sizing:border-box;border-radius:14px!important;background:#fff!important;overflow:hidden}
-.ppx-dx-spot-img img{width:auto!important;height:100%!important;max-width:100%!important;max-height:100%!important;margin:0!important;object-fit:contain}
 .ppx-dx-spot .ppx-dx-low{z-index:2}
 .ppx-dx-spot .ppx-dx-tag{position:absolute;top:20px;right:20px;z-index:2;margin:0!important;background:#12211C!important;border-color:rgba(232,185,84,.6)!important}
-.ppx-dx-spot-info{display:flex!important;flex-direction:row!important;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:3px;justify-content:flex-start!important;flex:1 1 auto!important;min-width:0}
 .ppx-dx-spot-info>.ppx-dx-spot-logo,.ppx-dx-spot-info>.ppx-dx-pn,.ppx-dx-spot-info>.ppx-dx-btn{flex:1 1 100%;min-width:0}
 .ppx-dx-spot .ppx-dx-spot-logo{margin:0!important}
 .ppx-dx-spot-info>.ppx-dx-spot-logo{flex:0 0 auto!important;width:max-content!important;max-width:100%}
@@ -99,7 +96,6 @@ body .category-nav .deals-nav::after{display:none!important}
 @media (max-width:1100px){.ppx-dx-spot .ppx-dx-pn{-webkit-line-clamp:2}}
 @media (max-width:760px){
   .ppx-dx-spot{height:auto!important}
-  .ppx-dx-spot-img{height:clamp(92px,40cqw,132px)!important}
   .ppx-dx-spot .ppx-dx-tag{top:17px;right:17px;font-size:9px!important}
   .ppx-dx-spot .ppx-dx-pn{font-size:clamp(13px,8cqw,15px)!important}
   .ppx-dx-spot .ppx-dx-pr b{font-size:clamp(19px,12cqw,24px)!important}
@@ -134,8 +130,7 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
 .ppx-pc-chart .pp79-tip{z-index:3;padding:3px 8px;border-radius:8px;background:#fff;color:#10231C;font:800 11.5px/1.3 Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
 
 /* ===== L12: card reward tiles - full card name on two lines (no "Myntra Kotak Cre...") ===== */
-.ppf-crt-n b,.ppf-cr-n b{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25!important}
-.pp-v276 section.ppf-os .ppf-crt{flex-basis:262px!important;min-height:70px}
+.ppf-cr-n b{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25!important}
 
 /* ===== L21: text case - buttons and small values in sentence case (eyebrow labels stay in capitals) ===== */
 .ppf-tk-code span,.ppf-cp-pct small{text-transform:none!important;letter-spacing:.01em!important}
@@ -240,4 +235,4 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
   .ppf-row .ppf-logo .pp79-sname,.ppf-row .ppf-logo .ppf-st-name{font-size:12px!important}
 }
 /* very small phones: shorter search button so the placeholder "Paste [icon] Store link" fits */
-@media (max-width:374px){.pp-onebox .pp-ob-btn{font-size:0!important;padding:0 13px!important}.pp-onebox .pp-ob-btn::after{content:"Compare";font-size:13.5px}}
+@media (max-width:560px){.pp-onebox .pp-ob-btn{font-size:0!important;padding:0 13px!important}.pp-onebox .pp-ob-btn::after{content:"Compare";font-size:13.5px}}

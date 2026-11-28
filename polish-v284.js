@@ -1,6 +1,6 @@
 /* PricePulse V284 - "Add to Chrome" button beside the search bar + "Get app" item in menu row 2 (18 Nov 2026). Loaded last. script.js is never changed.
    Add to Chrome: desktop Chrome-family browsers only, hidden as soon as the extension is on the page (<html data-pp-ext>, set by the extension's bridge.js).
-   Get app: same look as Home / Coupons / Price check. Link = Admin > Growth > "Android app link" (setting "apps"); empty = "Soon" tag, like Gift cards.
+   Get app: same look as Gift cards (V421: on a phone it sticks beside Live deals; hidden when opened as an installed app). Link = Admin > Growth > "Android app link" (setting "apps"); empty = "Soon" tag, like Gift cards.
    Chrome link = Admin > Growth > "Chrome Web Store link" (setting "apps", extension_url); empty = a short "coming soon" note. */
 (function(){
 'use strict';
@@ -44,22 +44,25 @@ function chromeBtn(){
   document.documentElement.classList.add('pp84-bar');
 }
 
-/* ---------- Get app, menu row 2 (same markup as Home / Coupons / Price check) ---------- */
+/* ---------- Get app, menu row 2 (same markup as Gift cards: <a class="pp-mnav">, so the phone menu shows it the same way).
+   V421 phone (<=700px): stays right beside Live deals - both stick on the right while the rest of the menu scrolls.
+   Not shown when the site is already open as an installed app (standalone). ---------- */
+const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function stickApp(a,dl){if(!a)return;a.style.right=(dl&&matchMedia('(max-width:700px)').matches)?(dl.offsetWidth+6)+'px':'';}
 function getApp(){
   const nav=document.querySelector('.category-nav');if(!nav||!nav.querySelector('.pp-mnav'))return;
   const have=document.getElementById('pp84App');
+  if(installed()){have?.remove();return;}
   const live=okUrl(apps.android_url);
+  const dl=nav.querySelector('.deals-nav');
   if(have){
-    const isLink=have.tagName==='A';
-    if(isLink===live)return;
+    if(have.parentElement===nav&&!!have.dataset.pp84Soon!==live){stickApp(have,dl);return;}
     have.remove();
   }
-  const dl=nav.querySelector('.deals-nav');
-  const inner=`<span class="pp-mnav-ic">${PHONE}</span><span>Get app</span>${live?'':'<em class="pp-soon">Soon</em>'}`;
-  const html=live
-    ?`<a class="pp-mnav" id="pp84App" href="${H(apps.android_url)}" target="_blank" rel="noopener">${inner}</a>`
-    :`<button type="button" class="pp-mnav" id="pp84App" data-pp84-soon="app">${inner}</button>`;
+  const attrs=live?`href="${H(apps.android_url)}" target="_blank" rel="noopener"`:'href="#/get-app" role="button" data-pp84-soon="app"';
+  const html=`<a class="pp-mnav" id="pp84App" ${attrs}><span class="pp-mnav-ic">${PHONE}</span><span>Get app</span>${live?'':'<em class="pp-soon">Soon</em>'}</a>`;
   if(dl)dl.insertAdjacentHTML('beforebegin',html);else nav.insertAdjacentHTML('beforeend',html);
+  stickApp(document.getElementById('pp84App'),dl);
 }
 
 document.addEventListener('click',e=>{

@@ -16,7 +16,6 @@ new MutationObserver(later).observe(document.body,{attributes:true,attributeFilt
 
 /* L3/L4 (V281) Price Check store list: only the TOP stores, one line, each in a white box (logo + name). No labels. */
 const PASTE=['Amazon','Flipkart','Croma','Myntra','Vijay Sales','Nykaa','Reliance Digital','AJIO','Tata CLiQ'];
-const nk=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function mark(n){const ic=window.ppStoreIcon?window.ppStoreIcon(n):'';return '<span class="ppf-sm">'+(ic?'<img class="pp79-sic" data-pp79="1" src="'+esc(ic)+'" alt="">':'')+'<b>'+esc(n)+'</b></span>';}
 function fillStores(){
@@ -109,19 +108,8 @@ function mobProduct(){
     head.addEventListener('click',e=>{if(e.target.closest('a,button:not(.pp80-fold-h)'))return;tog();});
     head.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tog();}});
   });
-  /* 3. sticky buy bar (shown once the big Buy button has scrolled out of view) */
-  const hero=document.querySelector('.ppx-hero-actions .ppx-btn-primary');
-  let bar=document.getElementById('pp80Buy');
-  if(!hero||!document.querySelector('.ppx-product')){if(bar)bar.remove();return;}
-  const price=(document.querySelector('.ppx-hero-price')||{}).textContent||'';
-  const pm=price.match(/₹\s?[\d,]+/);const label=(hero.textContent||'').replace(/\s+/g,' ').trim();
-  const store=(label.match(/on\s+(.+?)\s*$/i)||[])[1]||'';
-  if(!bar){bar=document.createElement('div');bar.id='pp80Buy';bar.className='pp80-buybar';document.body.appendChild(bar);
-    bar.addEventListener('click',e=>{const b=e.target.closest('button');if(b){const h=document.querySelector('.ppx-hero-actions .ppx-btn-primary');if(h)h.click();}});}
-  const html='<div><small>Best verified price</small><b>'+esc(pm?pm[0]:'')+'</b></div><button type="button">'+esc(store?'Buy on '+store:'View deal')+' <span aria-hidden="true">↗</span></button>';
-  if(bar.dataset.h!==html){bar.dataset.h=html;bar.innerHTML=html;}
-  if(!bar._io){bar._io=new IntersectionObserver(es=>{es.forEach(e=>bar.classList.toggle('is-on',!e.isIntersecting&&e.boundingClientRect.top<0));},{threshold:0});}
-  if(bar._t!==hero){bar._t=hero;bar._io.disconnect();bar._io.observe(hero);}
+  /* 3. (V403) the second sticky buy bar was removed: the product page keeps one bar (.ppx-buybar from premium-v200.js, correct price) */
+  document.getElementById('pp80Buy')?.remove();
 }
 let mpq=0;new MutationObserver(ms=>{if(ms.every(m=>m.target.id==='pp80Buy'||(m.target.closest&&m.target.closest('#pp80Buy'))))return;if(mpq)return;mpq=requestAnimationFrame(()=>{mpq=0;if(!document.querySelector('.ppx-product')){const b=document.getElementById('pp80Buy');if(b)b.classList.remove('is-on');}mobProduct();});}).observe(document.body,{childList:true,subtree:true});
 mq.addEventListener&&mq.addEventListener('change',mobProduct);

@@ -130,15 +130,7 @@ function previewSlotState(slot){
     y:ppClampNumber(f.elements[`site_${slot}_y`]?.value,-30,30,0)
   };
 }
-function siteImageTransformCSS(state){return `translate(${state.x}%, ${state.y}%) rotate(${state.rotate}deg) scale(${state.scale/100})`;}
 
-function siteImageSafePercent(state={}){
-  const rotate=Math.abs(Number(state.rotate)||0)*Math.PI/180;
-  const rotation=Math.abs(Math.cos(rotate))+Math.abs(Math.sin(rotate));
-  const scale=Math.max(.7,(Number(state.scale)||100)/100);
-  const movePenalty=Math.min(22,(Math.abs(Number(state.x)||0)+Math.abs(Number(state.y)||0))*.28);
-  return Math.max(42,Math.min(92,(92-movePenalty)/(scale*Math.max(1,rotation))));
-}
 function fitPreviewImageInsideHost(img,state){
   if(!img||!state?.src)return;
   const host=img.parentElement;if(!host)return;
@@ -297,13 +289,6 @@ function websitePreviewItems(){
   if(tertiary?.src&&tertiary.src!==primary?.src&&tertiary.src!==secondary?.src)selected.push({slot:'tertiary',...tertiary});
   if(!selected.length&&fallback)selected.push({slot:'fallback',src:fallback,bg:'original',fit:'contain',position:'center',scale:100,rotate:0,x:0,y:0});
   return selected;
-}
-function showWebsitePreviewItem(item){
-  const stage=byId('websitePreviewStage'),img=byId('productImagePreview'),empty=byId('websitePreviewEmpty');if(!stage||!img||!empty)return;
-  stage.className=`website-preview-stage ${item?.bg||'original'}`;
-  if(!item?.src){img.hidden=true;img.removeAttribute('src');empty.hidden=false;return;}
-  empty.hidden=true;applyGlobalPreviewImage(img,item);
-  img.onerror=()=>{img.hidden=true;empty.hidden=false;};
 }
 function updateWebsitePreview(preferSlot='primary'){
   const f=byId('productForm'),mode=byId('websitePreviewMode');if(!f)return;
@@ -647,11 +632,6 @@ function ppWalletLocalEnsureReferral(referrer,friend){
   if(!tx.some(t=>String(t.source_ref)===`ref:${r.id}:referrer`))tx.push({id:ppWalletId(),user_id:referrer,entry_type:'referral_reward',title:'Referral Reward',amount:0,status:'pending',target_amount:100,unlocked_amount:0,source_ref:`ref:${r.id}:referrer`,note:'₹100 target · waiting for eligible confirmed shopping.',created_at:now,updated_at:now});
   if(!tx.some(t=>String(t.source_ref)===`ref:${r.id}:friend`))tx.push({id:ppWalletId(),user_id:friend,entry_type:'welcome_referral_reward',title:'Welcome Reward',amount:0,status:'pending',target_amount:100,unlocked_amount:0,source_ref:`ref:${r.id}:friend`,note:'₹100 welcome target · waiting for eligible confirmed shopping.',created_at:now,updated_at:now});
   ppWalletWriteJson(PP_WALLET_TX,tx);return r;
-}
-function ppWalletLocalEvent(referralId,orderRef,create=true){
-  const events=ppWalletReadJson(PP_WALLET_EVENTS,[]);let ev=events.find(e=>String(e.referral_id)===String(referralId)&&String(e.order_ref)===String(orderRef));
-  if(!ev&&create){const now=new Date().toISOString();ev={id:ppWalletId(),referral_id:referralId,order_ref:orderRef,commission_amount:0,purchase_confirmed:false,return_window_clear:false,commission_confirmed:false,reversed:false,created_at:now,updated_at:now};events.push(ev);ppWalletWriteJson(PP_WALLET_EVENTS,events)}
-  return ev||null;
 }
 function ppWalletLocalRecalculate(referralId){
   const refs=ppWalletReadJson(PP_WALLET_REFERRALS,[]),r=refs.find(x=>String(x.id)===String(referralId));if(!r)return null;
@@ -1020,10 +1000,10 @@ async function saveProductForm(e){
     const existingMetadata=current?.metadata&&typeof current.metadata==='object'?current.metadata:{};
     const metadata={...existingMetadata,site_images:{version:2,mode:f.elements.site_image_mode.value==='curated'?'curated':'auto',primary:slots.primary,secondary:slots.secondary,...(slots.tertiary?{tertiary:slots.tertiary}:{})}};
     const mutableValue={name,brand_slug:f.elements.brand_slug.value,category:slugify(f.elements.category.value)||f.elements.category.value.trim().toLowerCase(),identity_key:identity,model_code:f.elements.model_code.value.trim()||null,variant:f.elements.variant.value.trim()||null,image_url:f.elements.image_url.value.trim()||null,metadata,status:f.elements.status.value,updated_at:new Date().toISOString(),updated_by:user.id};
-    let saved=null,error=null;
+    let saved=null,error=null,renameNote='';
+    if(editing&&id!==editing){byId('productMsg').textContent='Product ID is changed but not saved. Click "Save ID" (or Cancel) first.';return;}
     if(editing){
-      // Product ID is intentionally immutable during Edit Product. Updating only mutable canonical
-      // fields avoids accidental PK/FK side effects and makes text edits persist predictably.
+      // Other fields are saved first under the old ID; if the ID changed, pp_admin_rename_product() then moves the product everywhere in one transaction.
       const result=await api.from('pp_catalog_products').update(mutableValue).eq('product_id',editing).select('product_id,name,brand_slug,category,identity_key,model_code,variant,image_url,status').maybeSingle();
       saved=result.data;error=result.error;
       if(!error&&!saved){byId('productMsg').textContent='No product row was updated. Refresh Admin and try again.';return;}
@@ -1033,12 +1013,32 @@ async function saveProductForm(e){
       saved=result.data;error=result.error;
     }
     if(error){byId('productMsg').textContent=error.message;return;}
-    byId('productDialog').close();f.reset();f.elements.product_id.disabled=false;selectedId=String(saved?.product_id||editing||id);await refreshAll();
-    msg('saveMsg',`${name} ${editing?'updated':'added'} successfully. ${metadata.site_images.mode==='curated'?'Curated 3-image gallery is active.':'Automatic verified-image mode remains active.'}`);
+    byId('productDialog').close();f.reset();ppIdLock('add');selectedId=String(saved?.product_id||editing||id);await refreshAll();
+    msg('saveMsg',`${name} ${editing?'updated':'added'} successfully.${renameNote} ${metadata.site_images.mode==='curated'?'Curated 3-image gallery is active.':'Automatic verified-image mode remains active.'}`);
   }catch(error){byId('productMsg').textContent=productImageUploadError(error);}
   finally{button&&(button.disabled=false);}
 }
 async function saveListingForm(e){e.preventDefault();const f=e.currentTarget;if(e.submitter?.value==='cancel'){byId('listingDialog').close();return;}const productId=selectedId,storeSlug=f.elements.store_slug.value,status=f.elements.listing_status.value,affiliate=f.elements.affiliate_url.value.trim(),direct=f.elements.direct_url.value.trim();if(['active','out_of_stock'].includes(status)&&!affiliate&&!direct){byId('listingMsg').textContent='Active/out-of-stock listings need a retailer or affiliate URL.';return;}const value={product_id:productId,store_slug:storeSlug,affiliate_url:affiliate||null,direct_url:direct||null,listing_status:status,match_status:'unverified',active:true,updated_at:new Date().toISOString(),updated_by:user.id};const {error}=await api.from('pp_product_store_listings').upsert(value,{onConflict:'product_id,store_slug'});if(error){byId('listingMsg').textContent=error.message;return;}byId('listingDialog').close();f.reset();await refreshAll();}
+/* Product ID is the key for prices, history, alerts and listings: locked by default, unlocked only after a warning. */
+function ppIdLock(mode){const f=byId('productForm');if(!f)return;const i=f.elements.product_id,b=byId('ppIdEditBtn'),n=byId('ppIdNote'),r=byId('ppIdEditRow');if(i)i.disabled=(mode!=='editing'&&mode!=='add');if(b)b.style.display=mode==='locked'?'':'none';if(r)r.style.display=mode==='editing'?'':'none';if(n){n.style.display=mode==='locked'?'':'none';n.textContent='Locked. Click "Edit ID" to change it.';}}
+document.addEventListener('click',async e=>{
+  const id=e.target&&e.target.id;if(id!=='ppIdEditBtn'&&id!=='ppIdSaveBtn'&&id!=='ppIdCancelBtn')return;
+  e.preventDefault();const f=byId('productForm'),i=f.elements.product_id,old=f.elements.editing_id.value.trim(),pm=byId('productMsg');
+  if(id==='ppIdEditBtn'){ppIdLock('editing');i.focus();i.select();return;}
+  if(id==='ppIdCancelBtn'){i.value=old;ppIdLock('locked');pm.textContent='';return;}
+  const nid=slugify(i.value||'');
+  if(!nid){pm.textContent='Enter the new Product ID.';return;}
+  if(nid===old){pm.textContent='This is the same ID. Change it, or click Cancel.';return;}
+  const btn=byId('ppIdSaveBtn');btn.disabled=true;pm.textContent='Changing Product ID everywhere…';
+  try{
+    const rn=await api.rpc('pp_admin_rename_product',{p_old:old,p_new:nid,p_apply:true});
+    if(rn.error||!rn.data?.ok){pm.textContent='Product ID NOT changed: '+(rn.error?.message||rn.data?.error||'unknown error')+' (If the function is missing, run supabase-product-rename-v1.sql once.)';return;}
+    f.elements.editing_id.value=nid;i.value=nid;selectedId=nid;ppIdLock('locked');
+    pm.textContent=`Product ID changed to ${nid} (${rn.data.total_rows} rows updated).`;
+    await refreshAll();
+  }catch(err){pm.textContent='Product ID NOT changed: '+(err.message||err);}
+  finally{btn.disabled=false;}
+});
 function editSelectedProduct(){
   if(!catalogReady)return openDialog('productDialog');
   const p=productById(selectedId);if(!p)return;
@@ -1046,12 +1046,12 @@ function editSelectedProduct(){
   byId('productDialogTitle').textContent='Edit Product';
   f.elements.brand_slug.innerHTML=brands.filter(b=>b.active!==false||b.slug===p.brandSlug).map(b=>`<option value="${esc(b.slug)}">${esc(b.name)}${b.active===false?' (inactive)':''}</option>`).join('');
   ppPopulateProductCategory(f,p.category||'');
-  f.elements.editing_id.value=p.id;f.elements.name.value=p.name;f.elements.product_id.value=p.id;f.elements.product_id.disabled=true;f.elements.brand_slug.value=p.brandSlug||'';f.elements.category.value=p.category||'';f.elements.identity_key.value=p.identityKey||'';f.elements.model_code.value=p.modelCode||'';f.elements.variant.value=p.variant||'';f.elements.image_url.value=p.imageUrl||'';f.elements.status.value=p.status||'active';
+  f.elements.editing_id.value=p.id;f.elements.name.value=p.name;f.elements.product_id.value=p.id;ppIdLock('locked');f.elements.brand_slug.value=p.brandSlug||'';f.elements.category.value=p.category||'';f.elements.identity_key.value=p.identityKey||'';f.elements.model_code.value=p.modelCode||'';f.elements.variant.value=p.variant||'';f.elements.image_url.value=p.imageUrl||'';f.elements.status.value=p.status||'active';
   populateSiteImageSources(p);loadSiteImageFields(p);productFormPreview();byId('productMsg').textContent='';byId('productDialog').showModal();
 }
 function newProduct(){
   if(!catalogReady)return openDialog('productDialog');
-  const f=byId('productForm');f.reset();f.elements.product_id.disabled=false;f.elements.editing_id.value='';f.elements.brand_slug.innerHTML=brands.filter(b=>b.active!==false).map(b=>`<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join('');ppPopulateProductCategory(f,'');
+  const f=byId('productForm');f.reset();ppIdLock('add');f.elements.editing_id.value='';f.elements.brand_slug.innerHTML=brands.filter(b=>b.active!==false).map(b=>`<option value="${esc(b.slug)}">${esc(b.name)}</option>`).join('');ppPopulateProductCategory(f,'');
   byId('productDialogTitle').textContent='Add Product';populateSiteImageSources(null);f.elements.site_image_mode.value='auto';updateSiteImagePreview('primary');updateSiteImagePreview('secondary');updateSiteImagePreview('tertiary');productFormPreview();byId('productMsg').textContent='';byId('productDialog').showModal();
 }
 function newListing(){if(!catalogReady)return openDialog('listingDialog');const p=productById(selectedId);if(!p)return;byId('listingProductName').textContent=p.name;byId('listingForm').reset();byId('listingDialog').showModal();}
@@ -1113,9 +1113,6 @@ const reviewFromText=t=>{t=String(t||'');let m=t.match(/([\d,]+)\s*Ratings?\s*(?
 const reviewFromBody=()=>reviewFromText(document.body?.innerText||rawBody);
 const scriptReview=()=>{const all=qa('script').map(x=>x.textContent||'').join(' ');const m=all.match(/"(?:reviewCount|reviewsCount|review_count)"\s*:\s*"?([\d,]+)"?/i);return m?Number(m[1].replace(/,/g,'')):null};
 const flipkartReviewDom=()=>{for(const el of qa('div,span,a,p')){const t=txt(el.textContent);if(!t||t.length>260)continue;let m=t.match(/([\d,]+)\s*Ratings?\b[\s\S]{0,80}?([\d,]+)\s*Reviews?\b/i);if(m)return Number(m[2].replace(/,/g,''));m=t.match(/([\d,]+)\s*Reviews?\b/i);if(m&&/Reviews?/i.test(t))return Number(m[1].replace(/,/g,''));}const metaCount=firstNum([attr('[itemprop="reviewCount"]','content'),qt('[itemprop="reviewCount"]')]);if(metaCount)return metaCount;const all=qa('script').map(x=>x.textContent||'').join(' ');const normalized=all.replace(/\\"/g,'"').replace(/&quot;/g,'"').replace(/\\u0026/gi,'&');let m=normalized.match(/"(?:reviewCount|reviewsCount|totalReviewCount|review_count|numberOfReviews|totalReviews)"\s*:\s*"?([\d,]+)"?/i);if(m)return Number(m[1].replace(/,/g,''));const html=(document.documentElement?.innerHTML||'').replace(/\\"/g,'"').replace(/&quot;/g,'"').replace(/\\u0026/gi,'&');m=html.match(/([\d,]+)\s*Ratings?\b[\s\S]{0,120}?([\d,]+)\s*Reviews?\b/i);if(m)return Number(m[2].replace(/,/g,''));m=html.match(/"(?:reviewCount|reviewsCount|totalReviewCount|review_count|numberOfReviews|totalReviews)"\s*:\s*"?([\d,]+)"?/i);return m?Number(m[1].replace(/,/g,'')):null};
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const flipkartFetchReviews=async()=>{const parse=h=>{if(!h)return null;let v=reviewFromText(h);if(v)return v;let m=h.match(/"(?:reviewCount|reviewsCount|totalReviewCount|review_count|numberOfReviews|totalReviews)"\s*:\s*"?([\d,]+)"?/i);if(m)return Number(m[1].replace(/,/g,''));try{const d=new DOMParser().parseFromString(h,'text/html');return reviewFromText(d.body?.innerText||'')}catch{return null}};const links=[];for(const el of qa('a[href*="product-reviews"]')){try{const u=new URL(el.getAttribute('href'),location.href).href;if(u.startsWith(location.origin)&&!links.includes(u))links.push(u)}catch{}}for(const u of links.slice(0,3)){try{const r=await fetch(u,{credentials:'include'});if(r.ok){const v=parse(await r.text());if(v)return v}}catch{}}try{const key=txt([brand,model].filter(Boolean).join(' '))||txt(title).replace(/\([^)]*\)/g,' ').split(/\s+/).slice(0,5).join(' ');if(key){const r=await fetch(location.origin+'/search?q='+encodeURIComponent(key),{credentials:'include'});if(r.ok){const html=await r.text();const d=new DOMParser().parseFromString(html,'text/html');const t=d.body?.innerText||'';const i=t.toLowerCase().indexOf(key.toLowerCase());const v=reviewFromText(i>=0?t.slice(Math.max(0,i-250),i+1800):t);if(v)return v}}}catch{}return null};
-const flipkartDeepReviews=async()=>{let v=reviewFromBody()||flipkartReviewDom()||scriptReview();if(v)return v;const oldY=window.scrollY;try{const h=Math.max(document.body?.scrollHeight||0,document.documentElement?.scrollHeight||0);for(const f of [.55,.78,.93]){window.scrollTo(0,Math.max(0,h*f-innerHeight));await sleep(300)}v=reviewFromBody()||flipkartReviewDom()||scriptReview()}catch{}finally{try{window.scrollTo(0,oldY)}catch{}}return v||await flipkartFetchReviews()};
 if(/amazon\./.test(host)){
  title=first([()=>qt('#productTitle'),title]);
  const by=first([()=>qt('#bylineInfo'),()=>qt('#brand'),brand]);brand=txt(by.replace(/^Visit the\s+/i,'').replace(/\s+Store$/i,'').replace(/^Brand:\s*/i,''))||inferBrand(title);

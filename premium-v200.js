@@ -141,9 +141,6 @@ function productData(id){
 }
 /* V227: hover / touch details on every price chart (product page + deal cards).
    Each chart carries its points as data; one shared handler draws a guide line, a dot and a tip. */
-function ppxTipData(rows){
-  try{return `<span class="ppx-tipdata" hidden data-pts="${H(JSON.stringify(rows.map(r=>[+r[0].toFixed(4),+r[1].toFixed(4),r[2],r[3],r[4]||''])))}"></span>`;}catch(_){return '';}
-}
 function ppxTipHost(el){return el&&el.closest&&el.closest('.ppx-chart-plot,.ppx-pc-chart');}
 function ppxTipShow(host,clientX){
   const data=host.querySelector('.ppx-tipdata');if(!data)return;
@@ -270,6 +267,27 @@ function xcSVG(st,W){
   </svg>`;
 }
 const H_=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function xcAlertOf(id){try{return typeof ppFindDealAlertForProduct==='function'?ppFindDealAlertForProduct(id):null;}catch(_){return null;}}
+/* V288: inline alert box under the price chart (same idea as the extension): number follows the dragged target, Set alert saves it, then "Alert set at X - Edit - Remove" */
+function xcAlertSync(box){
+  const id=box.dataset.xc,st=PPX_XC.get(id);if(!st||!box.querySelector('.ppx-xc-ab'))return;
+  if(!xcAlertSync._w&&typeof window.ppUpdateDealHeader==='function'){xcAlertSync._w=1;const u=window.ppUpdateDealHeader;window.ppUpdateDealHeader=function(){const r=u.apply(this,arguments);try{document.querySelectorAll('.ppx-xc').forEach(xcAlertSync);}catch(_){}return r;};}
+  const ex=xcAlertOf(id);
+  if(ex&&!box.__synced&&Number.isFinite(Number(ex.target_price))){box.__synced=1;const t=Math.round(Number(ex.target_price));if(st.target!==t){st.target=t;xcDraw(box);return;}}
+  box.dataset.ab='new';
+  const gb=box.querySelector('.ppx-xc-go');if(gb&&!gb.disabled)gb.textContent=ex?'Update alert':'Set alert';
+  const i=box.querySelector('.ppx-xc-ai');if(i&&document.activeElement!==i&&Number.isFinite(st.target))i.value=String(Math.round(st.target));
+}
+function xcAlertSave(box){
+  const id=box.dataset.xc,st=PPX_XC.get(id);if(!st)return;
+  const inp=box.querySelector('.ppx-xc-ai'),msg=box.querySelector('.ppx-xc-msg');
+  const say=(t,bad)=>{if(msg){msg.textContent=t||'';msg.classList.toggle('is-bad',!!bad);}};
+  const v=Math.round(Number(String(inp.value).replace(/[^0-9]/g,'')));
+  if(!(v>0)){say('Enter a price above ₹0.',true);inp.focus();return;}
+  if(Number.isFinite(st.cur)&&v>st.cur*10){say("That is too high. Try a price near today's best.",true);return;}
+  say('');st.target=v;
+  pcAlert(id,v,true);
+}
 function xcDraw(box){
   const st=PPX_XC.get(box.dataset.xc);if(!st)return;
   const plot=box.querySelector('.ppx-xc-plot');const W=Math.max(300,Math.round(plot.getBoundingClientRect().width||640));
@@ -278,6 +296,7 @@ function xcDraw(box){
   box.querySelectorAll('[data-xc-r]').forEach(b=>{const k=b.dataset.xcR;b.classList.toggle('is-on',k===st.range);b.disabled=!av[k];b.title=av[k]?'':'Not enough history yet';});
   const tv=box.querySelector('.ppx-xc-tv');if(tv)tv.textContent=Number.isFinite(st.target)?M(st.target):'';
   box.dataset.ready='1';
+  xcAlertSync(box);
 }
 function ppxXcMount(){document.querySelectorAll('.ppx-xc[data-xc]').forEach(b=>{if(!b.dataset.ready||b.dataset.w!==String(Math.round(b.getBoundingClientRect().width))){b.dataset.w=String(Math.round(b.getBoundingClientRect().width));xcDraw(b);}});}
 new MutationObserver(()=>{if(document.querySelector('.ppx-xc[data-xc]:not([data-ready])'))ppxXcMount();}).observe(document.documentElement,{childList:true,subtree:true});
@@ -320,8 +339,19 @@ document.addEventListener('mouseout',e=>{const plot=e.target.closest&&e.target.c
 document.addEventListener('click',e=>{
   const r=e.target.closest&&e.target.closest('[data-xc-r]');
   if(r){const box=r.closest('.ppx-xc'),st=PPX_XC.get(box.dataset.xc);if(st&&!r.disabled){st.range=r.dataset.xcR;xcDraw(box);}return;}
-  const go=e.target.closest&&e.target.closest('[data-xc-alert]');
-  if(go){const box=go.closest('.ppx-xc'),st=PPX_XC.get(box.dataset.xc);if(st)pcAlert(box.dataset.xc,st.target);}
+  const q=sel=>e.target.closest&&e.target.closest(sel);
+  const go=q('[data-xc-alert]');if(go){xcAlertSave(go.closest('.ppx-xc'));return;}
+});
+document.addEventListener('input',e=>{
+  const i=e.target.closest&&e.target.closest('.ppx-xc-ai');if(!i)return;
+  const box=i.closest('.ppx-xc'),st=PPX_XC.get(box.dataset.xc);if(!st)return;
+  const raw=i.value.replace(/[^0-9]/g,'');if(raw!==i.value)i.value=raw;
+  const m=box.querySelector('.ppx-xc-msg');if(m)m.textContent='';
+  const v=Number(raw);if(v>0){st.target=v;xcDraw(box);}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;const i=e.target.closest&&e.target.closest('.ppx-xc-ai');if(!i)return;
+  e.preventDefault();xcAlertSave(i.closest('.ppx-xc'));
 });
 function ppxChartTarget(id){const st=PPX_XC.get(String(id));return st&&st.touched!==false&&Number.isFinite(st.target)?st.target:null;}
 function chartHTML(series,current,productId){
@@ -351,9 +381,9 @@ function chartHTML(series,current,productId){
     histHTML=`<div class="ppx-hist"><div class="ppx-hist-head"><div class="ppx-hist-l"><b>Price vs average</b><span class="ppx-hist-pill ${tone}">${msg}</span></div><span class="ppx-hist-key">green = cheaper · red = costlier</span></div><div class="ppx-hist-bars" aria-hidden="true">${bars}</div></div>`;
   }
   return `<div class="ppx-xc" data-xc="${H(id)}">
-    <div class="ppx-xc-top"><div class="ppx-xc-tabs" role="group" aria-label="Chart range">${XC_RANGES.map(([k])=>`<button type="button" data-xc-r="${k}">${k}</button>`).join('')}</div><span class="ppx-xc-hint">Drag on the chart to set your target</span></div>
+    <div class="ppx-xc-top"><div class="ppx-xc-tabs" role="group" aria-label="Chart range">${XC_RANGES.map(([k])=>`<button type="button" data-xc-r="${k}">${k}</button>`).join('')}</div><!--xcfall--></div>
     <div class="ppx-xc-plot"></div>
-    <div class="ppx-xc-foot"><span><i class="k-line" aria-hidden="true"></i>Lowest verified price</span><span><i class="k-avg" aria-hidden="true"></i>Average</span><span><i class="k-tgt" aria-hidden="true"></i>Your target <b class="ppx-xc-tv"></b></span><button type="button" class="ppx-xc-go" data-xc-alert>Set alert at this price</button></div>
+    <div class="ppx-xc-foot"><span><i class="k-line" aria-hidden="true"></i>Lowest verified price</span><span><i class="k-avg" aria-hidden="true"></i>Average</span><span><i class="k-tgt" aria-hidden="true"></i>Your target <b class="ppx-xc-tv"></b></span><span class="ppx-xc-ab"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b class="ppx-xc-rs">₹</b><input class="ppx-xc-ai" type="text" inputmode="numeric" autocomplete="off" placeholder="Price" aria-label="Alert me at or below this price"><button type="button" class="ppx-xc-go" data-xc-alert>Set alert</button></span><span class="ppx-xc-msg" role="status" aria-live="polite"></span></div>
   </div>${histHTML}`;
 }
 
@@ -460,7 +490,7 @@ function productPageHTML(productId){
     hero=`<section class="ppx-hero" aria-label="Best price">
       <div class="ppx-hero-top">${badge}<span class="ppx-checked">${newest?`Checked ${H(ppReadableDate(newest))}`:''}</span></div>
       <div class="ppx-hero-kicker">BEST VERIFIED PRICE</div>
-      <div class="ppx-hero-price"><b>${M(lowest)}</b>${saving?`<s>${M(saving.mrp)}</s><span class="ppx-save-tag">You save ${M(saving.saving)} · ${saving.percent}% off</span>`:''}</div>
+      <div class="ppx-hero-price">${saving?`<s>${M(saving.mrp)}</s>`:''}<b>${M(lowest)}</b>${saving?`<span class="ppx-save-tag"><em>You save ${M(saving.saving)}</em><i> · </i><em>${saving.percent}% off</em></span>`:''}</div>
       <p class="ppx-hero-note">${whereLine}${extra}</p>
       ${cbSpan(selected.name,selected.price,catalog?.category||card?.dataset.category||'','hero',productId)}
       ${vsLine}
@@ -489,22 +519,20 @@ function productPageHTML(productId){
     const isPick=Boolean(selected&&o===selected&&hasComparison&&diff===0);
     const sav=typeof ppOfferSavings==='function'?ppOfferSavings(o):null;
     const tag=isBest?'<span class="ppx-tag is-low">LOWEST</span>':diff>0?`<span class="ppx-tag is-more">+${M(diff)}</span>`:(diff===0&&allSame?'<span class="ppx-tag is-same">SAME PRICE</span>':'');
-    const meta=[];
-    if(o.availability==='in_stock')meta.push('<span class="is-stock">In stock</span>');
-    else if(o.availability==='out_of_stock')meta.push('<span class="is-oos">Out of stock</span>');
-    if(o.deliveryText)meta.push(`<span>${H(o.deliveryText)}</span>`);
-    if(o.rating)meta.push(`<span class="is-rating">${ICON.star}${H(o.rating)}${o.reviewCount?` (${H(ppFormatCount(o.reviewCount))})`:''}</span>`);
+    const stockHTML=o.availability==='in_stock'?'<span class="is-stock">In stock</span>':(o.availability==='out_of_stock'?'<span class="is-oos">Out of stock</span>':'');
+    const ratingHTML=o.rating?`<span class="is-rating">${ICON.star}${H(o.rating)}${o.reviewCount?` (${H(ppFormatCount(o.reviewCount))})`:''}</span>`:'';
+    const freeDel=(o.freeDelivery||/free/i.test(o.deliveryText||''))?'<span class="ppx-store-fd">FREE delivery</span>':'';
     const logo=typeof ppPopupRetailerRowLogo==='function'?ppPopupRetailerRowLogo(o):H(o.name);
     return `<article class="ppx-store ${isBest?'is-best':''} ${isPick?'is-pick':''} ${o.availability==='out_of_stock'?'is-oos':''}" data-retailer="${H(o.name)}">
-      <div class="ppx-store-logo" data-store="${H(ppSafeStoreClass(o.name))}">${logo}</div>
+      <div class="ppx-store-dl"><div class="ppx-store-logo" data-store="${H(ppSafeStoreClass(o.name))}">${logo}</div>
+      <div class="ppx-store-left"><span class="ppx-store-nm">${H(o.name)}</span>${stockHTML}${ratingHTML}</div></div>
       <div class="ppx-store-copy">
-        <div class="ppx-store-price">${o.price!=null?`<b>${M(o.price)}</b>`:'<b class="is-na">Check latest price</b>'}${tag}</div>
+        <div class="ppx-store-price">${tag}${o.price!=null?`<b>${M(o.price)}</b>`:'<b class="is-na">Check latest price</b>'}</div>
         ${sav?`<div class="ppx-store-save">MRP <s>${M(sav.mrp)}</s> · Save ${M(sav.saving)} (${sav.percent}%)</div>`:''}
+        ${freeDel}
         ${o.price!=null&&o.availability!=='out_of_stock'?cbSpan(o.name,o.price,catalog?.category||card?.dataset.category||'','row',productId):''}
-        ${meta.length?`<div class="ppx-store-meta">${meta.join('<i aria-hidden="true">·</i>')}</div>`:''}
-        ${o.offerText?`<div class="ppx-store-offer">${H(o.offerText)}</div>`:''}
       </div>
-      <a class="ppx-btn ${isPick||(!hasComparison&&o===sorted[0])?'ppx-btn-primary':'ppx-btn-outline'} ppx-store-cta" href="${H(o.url)}" target="_blank" rel="sponsored noopener noreferrer" aria-label="View ${H(displayName)} on ${H(o.name)}">View deal ${ICON.ext}</a>
+      <a class="ppx-store-link" href="${H(o.url)}" target="_blank" rel="sponsored noopener noreferrer" aria-label="View ${H(displayName)} on ${H(o.name)}"><span class="ppx-store-arrow" aria-hidden="true"><svg class="ppf-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></span></a>
     </article>`;
   }).join('');
 
@@ -512,22 +540,30 @@ function productPageHTML(productId){
   const chart=chartHTML(ins.series,lowest,productId);
   const tieBlock=bestOffers.length>1&&typeof ppTieHistoryHTML==='function'?ppxTidyTie(ppTieHistoryHTML(tie)):'';
   /* V245 (Y1): big fall badge instead of the thin line; one percent only, with its reference date */
-  let histLine='';
+  let histLine='',histBig='';
   if(Number.isFinite(lowest)&&ins.series.length>=3){
     const f=ins.series[0].price,t0b=ins.series[0].time;
     const sinceTxt=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short'}).format(new Date(t0b));
     const diff=Math.abs(f-lowest),pc=f>0?diff/f*100:0;
     const tone=pc<1?'is-flat':f>lowest?'is-fall':'is-rise';
     const arrow=f>lowest?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>':f<lowest?'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>':'';
-    histLine=(diff>0&&pc>=1)?`<div class="ppx-fall ${tone}" role="status"><b>${arrow}<span>${M(diff)}</span></b><small>${pc.toFixed(1)}% ${f>lowest?'lower':'higher'} since ${H(sinceTxt)}</small></div>`:`<div class="ppx-fall is-flat" role="status"><b><span>Steady</span></b><small>no change since ${H(sinceTxt)}</small></div>`;
+    /* V290: the % line sits in the title row; the rupee change keeps its big size but moves onto the 1M/3M row */
+    histLine=(diff>0&&pc>=1)?`<div class="ppx-fall ${tone}" role="status"><small>${pc.toFixed(1)}% ${f>lowest?'lower':'higher'} since ${H(sinceTxt)}</small></div>`:`<div class="ppx-fall is-flat" role="status"><small>no change since ${H(sinceTxt)}</small></div>`;
+    histBig=(diff>0&&pc>=1)?`<span class="ppx-xc-chg ${tone}">${arrow}<span>${M(diff)}</span></span>`:`<span class="ppx-xc-chg is-flat"><span>Steady</span></span>`;
   }
+  const trust=`<div class="ppx-trust ppx-trust-in" aria-label="Why trust these prices">
+      <div class="is-ok"><i class="ppx-tr-ic">${ICON.shield}</i><span>Verified retailer links</span></div>
+      <div><i class="ppx-tr-ic">${TRUST_IC.ret}</i><span>Returns as per retailer policy</span></div>
+      <div class="is-ok"><i class="ppx-tr-ic">${TRUST_IC.match}</i><span>Exact model &amp; variant matched</span></div>
+    </div>`;
   const history=chart?`<section class="ppx-panel ppx-history" aria-labelledby="ppxHistTitle">
-      <div class="ppx-panel-head ppx-hist-top"><div><span class="ppx-eyebrow">PRICE INSIGHTS</span><h2 id="ppxHistTitle">Price history</h2><span class="ppx-soft-chip ppx-chip-sm">Verified retailer checks only</span></div>${histLine}</div>
-      ${chart}
+      <div class="ppx-panel-head ppx-hist-top"><div class="ppx-hist-ttl"><h2 id="ppxHistTitle">Price history</h2><span class="ppx-soft-chip ppx-chip-sm">Verified retailer checks only</span></div>${histLine}</div>
+      ${chart.replace('<!--xcfall-->',histBig)}
       ${ppxStatsHTML(ins,statMin,statMax,lowest)}
       ${tieBlock?`<div class="ppx-tie">${tieBlock}</div>`:''}
+      ${trust}
       <p class="ppx-fine">Based on recorded verified checks, not guaranteed current offers. Confirm the final price on the retailer's website.</p>
-    </section>`:`<section class="ppx-panel ppx-history is-building"><div class="ppx-panel-head"><div><span class="ppx-eyebrow">PRICE INSIGHTS</span><h2>Price history</h2></div></div><p class="ppx-fine">Price history for this product is still building. Each verified check adds a point here.</p></section>`;
+    </section>`:`<section class="ppx-panel ppx-history is-building"><div class="ppx-panel-head"><div><h2>Price history</h2></div></div><p class="ppx-fine">Price history for this product is still building. Each verified check adds a point here.</p>${trust}</section>`;
 
   /* alert + plus */
   const plusActive=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
@@ -549,12 +585,7 @@ function productPageHTML(productId){
       </div>
     </section>`;
 
-  const trust=`<section class="ppx-trust" aria-label="Why trust these prices">
-      <div class="is-ok"><i class="ppx-tr-ic">${ICON.shield}</i><span>Verified retailer links</span></div>
-      <div><i class="ppx-tr-ic">${ICON.clock}</i><span>${newest?`Prices checked ${H(ppReadableDate(newest))}`:'Prices refresh after each verified check'}</span></div>
-      <div><i class="ppx-tr-ic">${TRUST_IC.ret}</i><span>Returns as per retailer policy</span></div>
-      <div class="is-ok"><i class="ppx-tr-ic">${TRUST_IC.match}</i><span>Exact model &amp; variant matched</span></div>
-    </section>`;
+
 
   return `<div class="ppx-product container" data-product-id="${H(productId)}" data-product-name="${H(displayName)}" data-best-price="${Number.isFinite(lowest)?H(M(lowest)):''}" data-best-store="${selected?H(selected.name):''}">
     <nav class="ppx-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${ICON.back}Back</a>${category?`<span>/</span><span>${H(category)}</span>`:''}<span>/</span><span class="is-current">${H(displayName)}</span></nav>
@@ -570,7 +601,7 @@ function productPageHTML(productId){
           <div class="ppx-id-actions">
             <button type="button" class="ppx-btn ppx-btn-soft ${isSaved?'is-saved':''}" data-ppx-action="wishlist" data-product-id="${H(productId)}" aria-pressed="${isSaved}">${ICON.heart}<span>${isSaved?'Saved':'Save'}</span></button>
             <button type="button" class="ppx-btn ppx-btn-soft" data-ppx-action="share">${ICON.share}<span>Share</span></button>
-            ${Number.isFinite(lowest)?(()=>{const on=typeof window.ppCmpHas==='function'&&window.ppCmpHas(productId);return `<button type="button" class="ppx-btn ppx-btn-soft ppx-pp-cmp${on?' is-on':''}" data-pc-cmp="${H(productId)}" data-cmp-style="pp" aria-pressed="${on}">${typeof ppCmpIcon==='string'?ppCmpIcon:''}<span>${on?'Added to compare':'Compare'}</span></button>`;})():''}
+            ${Number.isFinite(lowest)?(()=>{const on=typeof window.ppCmpHas==='function'&&window.ppCmpHas(productId);return `<button type="button" class="ppx-btn ppx-btn-soft ppx-pp-cmp${on?' is-on':''}" data-pc-cmp="${H(productId)}" data-cmp-style="pp" aria-pressed="${on}">${typeof ppCmpIcon==='string'?ppCmpIcon:''}<span>${on?'Added':'Compare'}</span></button>`;})():''}
           </div>
           <p class="ppx-advice">Verify exact model &amp; variant on the retailer's page.</p>
         </div>
@@ -583,7 +614,6 @@ function productPageHTML(productId){
         </section>
       </div>
     </div>
-    ${trust}
     <div class="ppx-bottom">
       ${history}
       <div class="ppx-side">${alertCard}${plusCard}</div>
@@ -671,7 +701,7 @@ pageView.addEventListener('click',async e=>{
       return;
     }
     const existing=typeof ppFindDealAlertForProduct==='function'?ppFindDealAlertForProduct(id):null;
-    if(!existing&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){if(typeof ppDealAlertLimitUpsell==='function')ppDealAlertLimitUpsell();return;}
+    if(!existing&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){if(typeof ppDealAlertLimitUpsell==='function')ppDealAlertLimitUpsell(id);return;}
     if(typeof renderDealAlertEditor==='function')await renderDealAlertEditor(id,'product');
     try{
       const best=Number(String(document.querySelector('.ppx-product')?.dataset.bestPrice||'').replace(/[^\d]/g,''));
@@ -1106,6 +1136,26 @@ function ppxGlobalImg(id,src,alt){
   }catch(e){}
   return {surface:'',img:src?`<img src="${H(src)}" alt="${H(alt||'')}" loading="lazy">`:''};
 }
+/* V285: heart + compare + store logo on the small product cards (Similar + You may also like) - reuse the existing wishlist heart and compare tray */
+function ppMiniParts(id,storeName,canCompare){
+  if(!document.getElementById('ppxMiniActCss')){
+    const st=document.createElement('style');st.id='ppxMiniActCss';
+    st.textContent='.ppx-mini-img{position:relative}.ppx-mini-heart{position:absolute;left:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.95);border:1px solid #D2DBD5;color:#364942;cursor:pointer;box-shadow:0 6px 14px -8px rgba(12,26,21,.5);transition:transform .2s,background .2s,color .2s}.ppx-mini-heart:hover{transform:scale(1.08)}.ppx-mini-heart svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.ppx-mini-heart.is-on{background:#FDECEF;border-color:#F3B7C3;color:#D4375A}.ppx-mini-heart.is-on svg{fill:currentColor}.ppx-mini-img .ppx-mini-store{position:absolute;right:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;object-fit:contain;background:#fff;border:1px solid #D2DBD5;box-sizing:border-box;padding:2px;display:grid;place-items:center;font:800 12px/1 var(--ppx-display,inherit);color:#364942}.ppx-mini .ph .ppx-mini-heart{left:7px;bottom:7px;width:24px;height:24px}.ppx-mini .ph .ppx-mini-heart svg{width:14px;height:14px}.ppx-mini .pr.has-sv{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding-right:4px}.ppx-mini .pr small.sv{display:inline-block;padding:3px 8px;border-radius:999px;background:#EAF6F0;font:800 11.5px/1.2 Manrope,system-ui,sans-serif;letter-spacing:0;color:#0F7A51;white-space:nowrap}.ppx-mini-cmpb{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:5px 11px;border-radius:99px;border:1px solid #D2DBD5;background:#fff;color:#12211C;font:700 12px/1 var(--ppx-body,inherit);cursor:pointer;transition:background .2s,color .2s}.ppx-mini-cmpb svg{width:14px;height:14px}.ppx-mini-cmpb:hover{background:#F1F5F2}.ppx-mini-cmpb.is-on{background:#12211C;border-color:#12211C;color:#F5D489}.ppx-mini-cmpb{max-width:calc(100% - 56px);white-space:nowrap}';
+    document.head.appendChild(st);
+    document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.ppx-mini-heart,.ppx-mini-cmpb')){e.preventDefault();e.stopPropagation();e.target.click();}},true);
+    document.addEventListener('click',e=>{if(e.target.closest?.('.ppx-mini-heart')){setTimeout(window.ppMiniSyncHearts,90);setTimeout(window.ppMiniSyncHearts,600);}},true);
+  }
+  clearTimeout(ppMiniParts._t);ppMiniParts._t=setTimeout(()=>{try{window.ppMiniSyncHearts();}catch(_){}},700);
+  const sv=typeof saved!=='undefined'&&saved.has(id);
+  const on=typeof window.ppCmpHas==='function'&&window.ppCmpHas(id);
+  const ic=storeName&&typeof window.ppStoreIcon==='function'?window.ppStoreIcon(storeName):'';
+  const logo=storeName?(ic?`<img class="ppx-mini-store" data-pp79="1" src="${H(ic)}" alt="" title="Lowest price at ${H(storeName)}">`:`<span class="ppx-mini-store" title="Lowest price at ${H(storeName)}">${H(String(storeName).charAt(0).toUpperCase())}</span>`):'';
+  const heart=`<span class="ppx-mini-heart${sv?' is-on':''}" role="button" tabindex="0" data-pc-heart="${H(id)}" aria-pressed="${sv}" aria-label="${sv?'Remove from':'Add to'} wishlist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.35 10.55 19.03C5.4 14.36 2 11.27 2 7.5 2 4.42 4.42 2 7.5 2c1.74 0 3.41.81 4.5 2.09C13.09 2.81 14.76 2 16.5 2 19.58 2 22 4.42 22 7.5c0 3.77-3.4 6.86-8.55 11.54L12 20.35Z"/></svg></span>`;
+  const cmp=canCompare?`<span class="ppx-mini-cmpb${on?' is-on':''}" role="button" tabindex="0" data-pc-cmp="${H(id)}" data-cmp-style="pp" aria-pressed="${on}">${(()=>{try{return PC_SVG.cmp}catch(_){return ''}})()}<span>${on?'Added':'Compare'}</span></span>`:'';
+  return {heart,logo,cmp};
+}
+window.ppMiniParts=ppMiniParts;
+window.ppMiniSyncHearts=function(){document.querySelectorAll('.ppx-mini-heart[data-pc-heart]').forEach(b=>{const on=typeof saved!=='undefined'&&saved.has(b.dataset.pcHeart);b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',(on?'Remove from':'Add to')+' wishlist');});};
 function miniCardHTML(id,baseNum){
   const card=productCard(id);
   const btn=card?.querySelector('.compare-btn');
@@ -1115,7 +1165,9 @@ function miniCardHTML(id,baseNum){
   const st=typeof ppRetailerStripState==='function'?ppRetailerStripState(btn.dataset,id):{offers:[],inStock:[]};
   const price=Number.isFinite(st.lowest)?st.lowest:(st.inStock?.length===1?st.inStock[0].price:null);
   const n=st.offers?.length||0;
-  return `<a class="ppx-mini" href="#/product/${encodeURIComponent(id)}"><span class="ppx-mini-img ${ppxGlobalImg(id,src).surface}">${ppxGlobalImg(id,src).img}</span>${card.dataset.brandName?`<span class="ppx-mini-brand">${H(card.dataset.brandName)}</span>`:''}<span class="ppx-mini-name">${H(btn.dataset.product||'')}</span><span class="ppx-mini-price">${Number.isFinite(price)?`<b>${M(price)}</b><small>best of ${n} ${n===1?'store':'stores'}</small>${Number.isFinite(baseNum)&&baseNum>0&&price!==baseNum?`<small class="ppx-mini-diff ${price<baseNum?'is-less':'is-more'}">${M(Math.abs(price-baseNum))} ${price<baseNum?'cheaper':'more'}</small>`:''}`:`<small>Compare ${n} ${n===1?'store':'stores'}</small>`}</span><span class="ppx-mini-go" aria-hidden="true">→</span></a>`;
+  const lowName=Number.isFinite(price)?(st.uniqueLowest?.name||st.bestOffers?.[0]?.name||st.inStock?.[0]?.name||''):'';
+  const pp=ppMiniParts(id,lowName,Number.isFinite(price));
+  return `<a class="ppx-mini" href="#/product/${encodeURIComponent(id)}"><span class="ppx-mini-img ${ppxGlobalImg(id,src).surface}">${ppxGlobalImg(id,src).img}${pp.heart}${pp.logo}</span>${card.dataset.brandName?`<span class="ppx-mini-brand">${H(card.dataset.brandName)}</span>`:''}<span class="ppx-mini-name">${H(btn.dataset.product||'')}</span><span class="ppx-mini-price">${Number.isFinite(price)?`<b>${M(price)}</b><small>best of ${n} ${n===1?'store':'stores'}</small>${Number.isFinite(baseNum)&&baseNum>0&&price!==baseNum?`<small class="ppx-mini-diff ${price<baseNum?'is-less':'is-more'}">${M(Math.abs(price-baseNum))} ${price<baseNum?'cheaper':'more'}</small>`:''}`:`<small>Compare ${n} ${n===1?'store':'stores'}</small>`}</span>${pp.cmp}<span class="ppx-mini-go" aria-hidden="true">→</span></a>`;
 }
 function similarIds(id){
   const card=productCard(id);
@@ -1178,7 +1230,12 @@ function renderRecent(){
   let sec=document.getElementById('ppxRecent');
   const ids=readRecent().filter(id=>productCard(id));
   if(!ids.length){sec?.remove();return;}
-  const html=`<div class="container"><div class="ppx-home-head"><div><span class="ppx-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recently viewed</h2></div><button type="button" class="ppx-link" data-ppx-clear-recent>Clear</button></div><div class="ppx-mini-row is-scroll">${ids.map(miniCardHTML).join('')}</div></div>`;
+  /* V419: on a fresh load the deal cards get their Compare data a moment later - wait (max ~5s) and draw ONCE, never half a row */
+  clearTimeout(renderRecent._t);
+  if(readRecent().some(id=>!productCard(id)?.querySelector('.compare-btn'))&&(renderRecent._n=(renderRecent._n||0)+1)<20){renderRecent._t=setTimeout(renderRecent,250);return;}
+  renderRecent._n=0;
+  /* V421: same small card + row as Deal Radar (hlMini + .ppx-row-track) = heart, store logo, photo, size all the same */
+  const html=`<div class="container"><div class="ppx-home-head"><div><span class="ppx-eyebrow">PICK UP WHERE YOU LEFT OFF</span><h2>Recently viewed</h2></div><button type="button" class="ppx-link" data-ppx-clear-recent>Clear</button></div><div class="ppx-row-track">${ids.map(id=>{const p=productIndex().find(x=>x.id===id);if(!p)return '';let d=null;try{d=pcData(p);}catch(_){}return hlMini(p,d);}).join('')}</div></div>`;
   if(!sec){
     sec=document.createElement('section');
     sec.id='ppxRecent';
@@ -1187,8 +1244,15 @@ function renderRecent(){
     const deals=document.getElementById('deals');
     (deals||homeMain)?.insertAdjacentElement(deals?'beforebegin':'afterbegin',sec);
   }
-  sec.innerHTML=html;
+  if(sec.__ppHtml===html)return; /* V419: same cards = no redraw (no flicker, keeps the swipe position) */
+  sec.innerHTML=html;sec.__ppHtml=html;
 }
+/* V419: prices arrive after the cards - redraw Recently viewed then (only if something changed) */
+if(typeof window.ppUpdateHomeCardPrices==='function'){const oR=window.ppUpdateHomeCardPrices;window.ppUpdateHomeCardPrices=function(){const r=oR.apply(this,arguments);try{if(document.getElementById('ppxRecent'))renderRecent();}catch(_){}return r;};}
+/* V419: wishlist hearts (after sign-in), photos and store logos also settle a little later - check again; redraw only if a card changed */
+const recentAgain=()=>{try{if(document.getElementById('ppxRecent'))renderRecent();}catch(_){}};
+document.addEventListener('pp-auth-resolved',()=>[300,1500].forEach(t=>setTimeout(recentAgain,t)));
+[1500,3000,6000].forEach(t=>setTimeout(recentAgain,t));
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-ppx-clear-recent]')){try{localStorage.removeItem(RECENT_KEY)}catch(_){};renderRecent();}
 });
@@ -1226,7 +1290,7 @@ function syncHomePlusBand(){
 const baseShowHome=showHome;
 showHome=function(opts){baseShowHome(opts);renderRecent();};
 syncHomePlusBand();
-renderRecent();
+setTimeout(renderRecent,0);
 
 /* =====================================================================
    Batch 3 — Account, Preferences, Help, Brands, Stores, Info pages
@@ -1281,7 +1345,7 @@ document.addEventListener('click',e=>{
 },true);
 
 /* ---------- Info / legal pages (#/info/<key>) ---------- */
-const INFO_KEYS=['about','contact','privacy','terms','affiliate'];
+const INFO_KEYS=['about','contact','privacy','terms','affiliate','howcheck'];
 routes.info=(key)=>{
   const all=typeof infoContent!=='undefined'?infoContent:{};
   const item=all[key];
@@ -1340,6 +1404,7 @@ function accountHTML(){
         ${tile('#/wishlist',ICON.heart,'My Wishlist','Saved products &amp; price updates')}
         ${tile('#/alerts',ICON.bell,'Deal Alerts',`${alerts} of ${limit} in use`)}
         ${tile('wallet.html',ICON.check,'Wallet','Rewards, referrals &amp; redemptions')}
+        ${tile('#/gift-cards/orders','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8A2.5 2.5 0 1 0 12 6.5"/></svg>','Gift card orders','Your purchases &amp; codes','data-gc-orders')}
         ${tile('#/plus',ICON.crown,'PricePulse Plus',plus?'Membership active':'₹99/year · savings membership')}
         ${tile('#/preferences',ICON.clock,'Preferences','Language, notifications &amp; defaults')}
         ${tile('#/help',ICON.shield,'Help &amp; Support','FAQ &amp; contact')}
@@ -1515,7 +1580,7 @@ function rankMatches(q){
     let score=0;
     if(n.startsWith(query))score=100;
     else if(n.includes(query))score=80;
-    else if(words.every(w=>p.hay.includes(w)))score=60;
+    else if(words.every(w=>/\d/.test(w)?new Set(p.hay.split(/[^a-z0-9]+/)).has(w):p.hay.includes(w)))score=60; /* V414: a number is a whole word */
     else if(typeof ppSmartSearchMatch==='function'&&ppSmartSearchMatch(p.card.dataset.search||'',query))score=40;
     return {p,score};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6).map(x=>x.p);
@@ -1552,7 +1617,7 @@ function attachSuggest(input,{onSubmitAll}){
       const b=bestPrice(p);
       return `<a role="option" id="${box.id}_${i}" class="ppx-sg-item" href="#/product/${encodeURIComponent(p.id)}"><span class="ppx-sg-img">${photoOf(p)?`<img src="${H(photoOf(p))}" alt="">`:''}</span><span class="ppx-sg-copy"><b>${H(p.name)}</b><small>${H([catLabel(p.category),p.brand].filter(Boolean).join(' · '))}</small></span><span class="ppx-sg-price">${Number.isFinite(b.price)?`<b>${M(b.price)}</b><small>best of ${b.stores}</small>`:`<small>${b.stores} stores</small>`}</span></a>`;
     }).join('');
-    box.innerHTML=(rows||`<div class="ppx-sg-empty">No exact match yet. Press Enter to search all deals.</div>`)+`<button type="button" class="ppx-sg-all" data-sg-all>${SEARCH_ICON}<span>See all results for “${H(q.trim())}”</span></button>`;
+    box.innerHTML=(rows||`<div class="ppx-sg-empty">No exact match yet. Press Enter to compare prices across stores.</div>`)+`<button type="button" class="ppx-sg-all" data-sg-all>${SEARCH_ICON}<span>See all results for “${H(q.trim())}”</span></button>`;
     box.hidden=false;input.setAttribute('aria-expanded','true');active=-1;
   };
   input.addEventListener('input',render);
@@ -1719,53 +1784,6 @@ const storeSection=document.getElementById('stores');
 const oldTrust=document.querySelector('main > .trust-strip');
 let discoverTab='brands';
 let discoverSeen=false;
-function cardsData(){
-  return productIndex().map(p=>({...p,slug:p.card.dataset.brand,stores:(p.card.dataset.stores||'').toLowerCase().split(/\s+/).filter(Boolean),best:bestPrice(p)}));
-}
-function brandTilesHTML(){
-  const data=cardsData();
-  return [...document.querySelectorAll('#brandGrid .brand-card[data-brand]')].map(b=>{
-    const slug=b.dataset.brand,label=b.dataset.label||slug;
-    const items=data.filter(d=>d.slug===slug);
-    const prices=items.map(d=>d.best.price).filter(Number.isFinite);
-    const from=prices.length?Math.min(...prices):null;
-    const img=b.querySelector('img');
-    const LOGO_FIX={nutripro:'logos/official/nutripro-clean.png',oneplus:'logos/official/oneplus-trim.png',samsung:'logos/official/samsung-trim.png'};
-    const src=LOGO_FIX[slug]||img?.currentSrc||img?.getAttribute('src')||'';
-    const cat=b.querySelector('.brand-category')?.textContent?.trim()||'';
-    const n=items.length;
-    const thumbs=items.slice(0,3).map(d=>photoOf(d)).filter(Boolean);
-    return `<button type="button" class="ppx-tile" data-ppx-brand="${H(slug)}" data-logo="${H(slug)}" aria-label="Show ${H(label)} products">
-      <span class="ppx-tile-logo">${src?`<img src="${H(src)}" alt="${H(label)} logo" loading="lazy">`:`<b>${H(label)}</b>`}</span>
-      <span class="ppx-tile-name">${H(label)}</span>
-      <span class="ppx-tile-meta">${thumbs.length?`<span class="ppx-tile-thumbs" aria-hidden="true">${thumbs.map(t=>`<i><img src="${H(t)}" alt=""></i>`).join('')}</span>`:''}${n?`${n} ${n===1?'product':'products'}`:H(cat||'Coming soon')}</span>
-      ${from?`<span class="ppx-tile-from">from <b>${M(from)}</b></span>`:''}
-      <span class="ppx-tile-go" aria-hidden="true">Explore →</span>
-    </button>`;
-  }).join('');
-}
-function storeTilesHTML(){
-  const data=cardsData();
-  const wins={};
-  data.forEach(d=>{const st=d.best.state;if((st.inStock?.length||0)<2)return;(st.bestOffers||[]).forEach(o=>{const k=String(o.name||'').toLowerCase().replace(/[^a-z0-9]/g,'');wins[k]=(wins[k]||0)+1;});});
-  const top=Object.entries(wins).sort((a,b)=>b[1]-a[1])[0];
-  const topKey=top&&top[1]>0?top[0]:'';
-  return [...document.querySelectorAll('#storeGrid .store-card[data-store]')].map(s=>{
-    const key=s.dataset.store,label=s.dataset.label||key;
-    const n=data.filter(d=>d.stores.includes(key)).length;
-    const logo=typeof retailerLogo==='function'?retailerLogo(label):H(label);
-    const w=wins[key]||0;
-    const isTop=key===topKey;
-    return `<button type="button" class="ppx-tile is-store ${isTop?'is-top':''}" data-ppx-store="${H(key)}" data-logo="${H(key)}" aria-label="Show products on ${H(label)}">
-      ${isTop?`<span class="ppx-tile-badge">${ICON.crown}Most lowest prices</span>`:''}
-      <span class="ppx-tile-logo">${logo}</span>
-      <span class="ppx-tile-name">${H(label)}</span>
-      <span class="ppx-tile-meta">${n?`${n} ${n===1?'product':'products'} compared`:'Coming soon'}</span>
-      ${w?`<span class="ppx-tile-from is-win">Lowest on <b>${w}</b> ${w===1?'product':'products'}</span>`:''}
-      <span class="ppx-tile-go" aria-hidden="true">Compare →</span>
-    </button>`;
-  }).join('');
-}
 function renderDiscover(){
   let sec=document.getElementById('ppxDiscover');
   if(!brandSection||!storeSection)return;
@@ -1782,9 +1800,9 @@ function renderDiscover(){
       const tab=e.target.closest('[data-ppx-tab]');
       if(tab){discoverTab=tab.dataset.ppxTab;renderDiscover();sec.querySelector(`[data-ppx-tab="${discoverTab}"]`)?.focus();return;}
       const bt=e.target.closest('[data-ppx-brand]');
-      if(bt){document.querySelector(`#brandGrid .brand-card[data-brand="${CSS.escape(bt.dataset.ppxBrand)}"]`)?.click();return;}
+      if(bt){window.ppDxPin=bt.dataset.ppxPid||null;document.querySelector(`#brandGrid .brand-card[data-brand="${CSS.escape(bt.dataset.ppxBrand)}"]`)?.click();ppDxFocus(bt.dataset.ppxPid);return;}
       const st=e.target.closest('[data-ppx-store]');
-      if(st){document.querySelector(`#storeGrid .store-card[data-store="${CSS.escape(st.dataset.ppxStore)}"]`)?.click();}
+      if(st){window.ppDxPin=st.dataset.ppxPid||null;document.querySelector(`#storeGrid .store-card[data-store="${CSS.escape(st.dataset.ppxStore)}"]`)?.click();ppDxFocus(st.dataset.ppxPid);}
     });
     sec.addEventListener('keydown',e=>{
       if(!e.target.closest('[role="tab"]')||!['ArrowLeft','ArrowRight'].includes(e.key))return;
@@ -1832,30 +1850,53 @@ function dxDeal(p){
   const ins=priceInsight(p.id,b.price);
   return {p,b,price:b.price,sav,ins,store:low?.name||''};
 }
-function dxSpotHTML(d,{tag,logoHTML,cta,href}){
+/* V386/V387: spotlight card (Today's top brand / Most lowest prices), dark premium. Left = the same brand tile as the other cards
+   (logo, dark chip "Lowest in N days" + -x%, product on the logo-coloured stage, same auto tint), one-line name, price, saving, "lowest of N stores · next best", Buy on <store> (affiliate). */
+function dxSpotHTML(d,{tag,logoHTML,href,color,key}){
   const good=d.ins?.verdict?.tone==='good'&&d.ins.days>1;
-  const badge=good?`Lowest in ${d.ins.days} days`:(d.sav?.percent?`${d.sav.percent}% off`:'Verified price');
-  return `<a class="ppx-dx-spot" href="${href}" aria-label="${H(d.p.name)} best price">
-    <span class="ppx-dx-spot-img"><span class="ppx-dx-low">${H(badge)}</span>${photoOf(d.p)?`<img src="${H(photoOf(d.p))}" alt="" loading="lazy">`:''}</span>
-    <span class="ppx-dx-spot-info">
-      <span class="ppx-dx-tag">★ ${H(tag)}</span>
-      <span class="ppx-dx-spot-logo">${logoHTML}</span>
-      <span class="ppx-dx-pn">${H(d.p.name)}</span>
-      <span class="ppx-dx-pr"><b>${M(d.price)}</b>${d.sav?`<s>${M(d.sav.mrp)}</s>`:''}</span>
-      ${d.sav?`<span class="ppx-dx-save">Save ${M(d.sav.saving)}</span>`:''}
-      <span class="ppx-dx-btn">${H(cta)} →</span>
-    </span></a>`;
+  const badge=good?`Lowest in ${d.ins.days} days`:'Lowest price';
+  let pc=null;try{pc=pcData(d.p);}catch(_){}
+  const offs=((pc&&pc.offers)||[]).filter(o=>Number.isFinite(o.price));
+  const low=pc&&pc.low;const lowName=(low&&low.name)||d.store||'';
+  const next=offs.find(o=>o.price>d.price&&String(o.name||'')!==String(lowName));
+  const nS=Math.max(offs.length,(pc&&pc.stores)||0);
+  const vs=next?`Lowest of <b>${nS} stores</b> · next best <b>${M(next.price)}</b> on ${H(next.name)}`:nS>1?`Lowest of <b>${nS} stores</b> we checked`:`Verified price on <b>${H(lowName)}</b>`;
+  const buy=pc&&pc.url?ppAffiliateUrl(pc.url).url:'';
+  const img=photoOf(d.p);
+  return `<div class="ppx-dx-spot is-v2" style="--c:${color||'#B8862B'}">
+    <a class="ppx-dx-tile pps-tile" href="${href}" data-logo="${H(key||'')}" style="--c:${color||'#B8862B'}"${color?'':' data-ppx-autotint="1"'} aria-label="${H(d.p.name)} details">
+      <span class="ppx-dx-hd"><span class="ppx-dx-pill">${logoHTML}</span><span class="ppx-dx-cnt">${H(badge)}</span></span>
+      <span class="ppx-dx-pi">${d.sav?.percent?`<span class="ppx-dx-off">-${d.sav.percent}%</span>`:''}${img?`<img src="${H(img)}" alt="" loading="lazy">`:''}</span>
+    </a>
+    <div class="pps-r">
+      <span class="pps-tag">★ ${H(tag)}</span>
+      <a class="pps-nm" href="${href}" title="${H(d.p.name)}">${H(d.p.name)}</a>
+      <span class="pps-pr"><b>${M(d.price)}</b>${d.sav?`<s>${M(d.sav.mrp)}</s>`:''}</span>
+      ${d.sav?`<span class="pps-sv">You save ${M(d.sav.saving)}</span>`:''}
+      <span class="pps-vs">${vs}</span>
+      ${buy?`<a class="pps-buy" href="${H(buy)}" target="_blank" rel="sponsored noopener noreferrer" data-product-id="${H(d.p.id)}"><span>Buy on ${H(lowName)}</span><em aria-hidden="true">→</em></a>`:`<a class="pps-buy" href="${href}"><span>See best price</span><em aria-hidden="true">→</em></a>`}
+    </div></div>`;
 }
 function dxTileHTML({key,attr,color,logoHTML,count,d,emptyText}){
   if(!color){const m=/#ppc=([0-9a-fA-F]{6})/.exec(String(logoHTML||''));if(m)color='#'+m[1];} /* V241 J1: colour saved from Admin with the logo */
   const price=d&&Number.isFinite(d.price);
   const off=price&&d.sav?.percent?`<span class="ppx-dx-off">-${d.sav.percent}%</span>`:'';
   const img=d&&photoOf(d.p);
-  return `<button type="button" class="ppx-dx-tile" ${attr}="${H(key)}" data-logo="${H(key)}" style="--c:${color||'#B8862B'}"${color?'':' data-ppx-autotint="1"'}>
+  return `<button type="button" class="ppx-dx-tile" ${attr}="${H(key)}" data-ppx-pid="${H(d&&d.p&&d.p.id!=null?d.p.id:'')}" data-logo="${H(key)}" style="--c:${color||'#B8862B'}"${color?'':' data-ppx-autotint="1"'}>
     <span class="ppx-dx-hd"><span class="ppx-dx-pill">${logoHTML}</span><span class="ppx-dx-cnt">${H(count)}</span></span>
     <span class="ppx-dx-pi">${off}${img?`<img src="${H(img)}" alt="" loading="lazy">`:''}</span>
     <span class="ppx-dx-ft">${price?`<span class="ppx-dx-fp"><small>from</small><b>${M(d.price)}</b>${d.sav?`<s>${M(d.sav.mrp)}</s>`:''}</span>`:`<span class="ppx-dx-fp"><small>${H(emptyText||'Price coming soon')}</small><em>${ICON.bell} Track prices</em></span>`}<i class="ppx-dx-go" aria-hidden="true">→</i></span>
   </button>`;
+}
+/* V385: after a brand / store tile filters Popular deals, the tile's product is first in the list: bring it into view and flash it */
+function ppDxFocus(pid){
+  if(!pid)return;
+  setTimeout(()=>{try{
+    const p=productIndex().find(x=>String(x.id)===String(pid));const c=p&&p.card;if(!c||c.hidden)return;
+    const g=document.getElementById('dealGrid');if(g&&c.parentElement===g&&g.firstElementChild!==c)g.prepend(c);
+    const r=c.getBoundingClientRect();if(r.top<80||r.bottom>innerHeight)c.scrollIntoView({block:'center',behavior:'smooth'});
+    const v=c.querySelector('.ppx-pc')||c;v.querySelector(':scope>.ppx-pin-glow')?.remove();if(getComputedStyle(v).position==='static')v.style.position='relative';const gl=document.createElement('i');gl.className='ppx-pin-glow';gl.setAttribute('aria-hidden','true');v.appendChild(gl);setTimeout(()=>gl.remove(),3000);
+  }catch(_){}},650);
 }
 function dxAllHTML(href,labels,more,text){
   return `<a class="ppx-dx-all" href="${href}"><span class="ppx-dx-stack" aria-hidden="true">${labels.map(l=>`<i>${/^<img/.test(l)?l:H(l)}</i>`).join('')}${more>0?`<i>+${more}</i>`:''}</span><b>${text}</b><span class="ppx-dx-ar" aria-hidden="true">→</span></a>`;
@@ -1913,10 +1954,10 @@ function dxBrandsHTML(){
   const shown=rest.slice(0,3);
   const hidden=rest.slice(3);
   const logoImg=b=>b.src?`<img src="${H(b.src)}" alt="${H(b.label)}">`:`<b>${H(b.label)}</b>`;
-  const spotHTML=spot?dxSpotHTML(spot,{tag:"TODAY'S TOP BRAND",logoHTML:sb?logoImg(sb):H(spot.p.brand),cta:'See best price',href:`#/product/${encodeURIComponent(spot.p.id)}`}):'';
+  const spotHTML=spot?dxSpotHTML(spot,{tag:"TODAY'S TOP BRAND",logoHTML:sb?logoImg(sb):H(spot.p.brand),href:`#/product/${encodeURIComponent(spot.p.id)}`,color:dxColor(spotBrand),key:spotBrand}):'';
   const tiles=(spot?shown:rest.slice(0,4)).map(b=>dxTileHTML({key:b.slug,attr:'data-ppx-brand',color:dxColor(b.slug),logoHTML:logoImg(b),count:b.mine.length?`${b.mine.length} ${b.mine.length===1?'deal':'deals'}`:'New',d:b.top})).join('');
   const hid=spot?hidden:rest.slice(4);
-  return spotHTML+`<div class="ppx-dx-tiles">${tiles}${dxAllHTML('#/brands',hid.slice(0,2).map(b=>b.label.slice(0,4).toUpperCase()),hid.length-2,'View all<br>brands')}</div>`;
+  return spotHTML+`<div class="ppx-dx-tiles">${tiles}${dxAllHTML('#/brands',hid.slice(0,2).map(b=>b.label.slice(0,4).toUpperCase()),hid.length-2,'View all <br>brands')}</div>`;
 }
 function dxStoresHTML(){
   const deals=productIndex().map(dxDeal);
@@ -1927,9 +1968,9 @@ function dxStoresHTML(){
   const rest=ranked.filter(s=>!leadDeal||s!==lead);
   const shown=leadDeal?rest.slice(0,3):rest.slice(0,4);
   const hid=rest.slice(shown.length);
-  const spotHTML=leadDeal?dxSpotHTML(leadDeal,{tag:'MOST LOWEST PRICES',logoHTML:lead.logo,cta:`Compare on ${lead.label}`,href:`#/product/${encodeURIComponent(leadDeal.p.id)}`}):'';
+  const spotHTML=leadDeal?dxSpotHTML(leadDeal,{tag:'MOST LOWEST PRICES',logoHTML:lead.logo,href:`#/product/${encodeURIComponent(leadDeal.p.id)}`,color:dxColor(lead.key),key:lead.key}):'';
   const tiles=shown.map(s=>dxTileHTML({key:s.key,attr:'data-ppx-store',color:dxColor(s.key),logoHTML:s.logo,count:s.wins?`Lowest on ${s.wins}`:`${s.n} compared`,d:s.top,emptyText:s.n?`${s.n} ${s.n===1?'product':'products'} listed`:'Coming soon'})).join('');
-  return spotHTML+`<div class="ppx-dx-tiles">${tiles}${dxAllHTML('#/stores',hid.slice(0,2).map(s=>{const ic=typeof window.ppStoreIcon==='function'?window.ppStoreIcon(s.label):'';return ic?`<img class="pp79-sic" data-pp79="1" src="${ic}" alt="">`:s.label.slice(0,4).toUpperCase();}),hid.length-2,'View all<br>stores')}</div>`;
+  return spotHTML+`<div class="ppx-dx-tiles">${tiles}${dxAllHTML('#/stores',hid.slice(0,2).map(s=>{const ic=typeof window.ppStoreIcon==='function'?window.ppStoreIcon(s.label):'';return ic?`<img class="pp79-sic" data-pp79="1" src="${ic}" alt="">`:s.label.slice(0,4).toUpperCase();}),hid.length-2,'View all <br>stores')}</div>`;
 }
 renderDiscover();
 setTimeout(renderDiscover,1500);
@@ -1964,8 +2005,10 @@ pageView.addEventListener('click',e=>{
   if(!bt&&!st)return;
   window.ppGoHome();
   setTimeout(()=>{
+    const el=bt||st;window.ppDxPin=el.dataset.ppxPid||null;
     if(bt)document.querySelector(`#brandGrid .brand-card[data-brand="${CSS.escape(bt.dataset.ppxBrand)}"]`)?.click();
     else document.querySelector(`#storeGrid .store-card[data-store="${CSS.escape(st.dataset.ppxStore)}"]`)?.click();
+    ppDxFocus(el.dataset.ppxPid);
   },40);
 });
 
@@ -2079,6 +2122,16 @@ function linkKeysForProduct(p){
   ['amazonUrl','flipkartUrl','thirdUrl','fourthUrl'].forEach(k=>add(p.btn.dataset[k]||p.card.dataset[k]));
   return keys;
 }
+/* V413: a typed / photo NAME is matched on whole words, never on pieces of words.
+   Exact (straight to compare) only when every word is a whole word of ONE product, the query has a model number, and the product has no
+   extra variant word the shopper did not type (pro / max / ultra / lite / buds ...). Otherwise "Is this the product?" or Not tracked. */
+const PP_TYPE_WORDS=new Set(['buds','earbuds','watch','band','case','cover','charger','cable','tablet','tab']);
+const PP_VARIANT_WORDS=new Set(['pro','max','ultra','plus','lite','mini','fe','se','ce','neo','air','buds','earbuds','watch']);
+const ppNameTokens=s=>String(s||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+/* V433: same whole-word rule for a store title from the shared cache: every typed word, a model number, and no extra variant / type word */
+const ppGbJoin=s=>String(s||'').toLowerCase().replace(/\d+\.\d+/g,' ').replace(/(\d+)\s*(gb|tb)\b/g,'$1$2');/* "256 GB" = "256GB"; "6.3 inch" is not model 6 */
+/* only the name part of a store title counts (before " with ", "|", ":", " - "): "Charger compatible with Nord 6" is not a Nord 6; AirPods may say "earbuds" */
+function ppNameFits(q,title){const head=String(title||'').split(/\s(?:with|for|compatible|compatiable)\s|\||:|\s[-\u2013]\s/i)[0];const qt=ppNameTokens(ppGbJoin(q)),set=new Set(ppNameTokens(ppGbJoin(head)));const pods=qt.some(w=>/(pods|buds)$/.test(w));return qt.length>=2&&qt.some(w=>/\d/.test(w))&&qt.every(w=>set.has(w))&&![...set].some(w=>(PP_VARIANT_WORDS.has(w)||PP_TYPE_WORDS.has(w))&&!qt.includes(w)&&!(pods&&/^(ear)?buds$/.test(w)));}
 async function matchStoreLink(link){
   const idx=productIndex();
   for(const p of idx){const ks=linkKeysForProduct(p);if(ks.has(link.key)||ks.has((link.host+new URL(link.url).pathname.replace(/\/+$/,'')).toLowerCase()))return {p,exact:true};}
@@ -2086,8 +2139,14 @@ async function matchStoreLink(link){
   if(mapped){const p=idx.find(x=>x.id===mapped);if(p)return {p,exact:true};}
   if(link.words.length>=2){
     const ws=link.words.map(w=>w.toLowerCase());
+    const qt=link.isText?ppNameTokens(link.query||ws.join(' ')):[];
+    if(link.isText&&qt.length>=2&&qt.some(w=>/\d/.test(w))){
+      const fits=idx.filter(p=>{const pt=ppNameTokens(`${p.name} ${p.brand}`);const set=new Set(pt);const bt=new Set(ppNameTokens(p.brand));return qt.every(w=>set.has(w))&&!pt.some(w=>PP_VARIANT_WORDS.has(w)&&!qt.includes(w))&&pt.every(w=>bt.has(w)||qt.includes(w)||/^(\d+g|\d+gb|\d+tb|anc|wifi|wireless|bluetooth|gen|new)$/.test(w));});
+      if(fits.length===1)return {p:fits[0],exact:true};
+    }
+    const nums=link.isText?qt.filter(w=>/\d/.test(w)):[],qv=link.isText?qt.filter(w=>PP_VARIANT_WORDS.has(w)):[];
     let best=null,bestHits=0;
-    for(const p of idx){const hay=`${p.name} ${p.brand}`.toLowerCase();const hits=ws.filter(w=>hay.includes(w)).length;if(hits>bestHits){best=p;bestHits=hits;}}
+    for(const p of idx){const hay=`${p.name} ${p.brand}`.toLowerCase();if(nums.length||qv.length){const tk=new Set(ppNameTokens(hay));if(nums.some(w=>!tk.has(w))||qv.some(w=>!tk.has(w)))continue;}if(link.isText){const pt2=ppNameTokens(hay);if(pt2.some(w=>PP_TYPE_WORDS.has(w)&&!qt.includes(w)))continue;}const hits=ws.filter(w=>hay.includes(w)).length;if(hits>bestHits){best=p;bestHits=hits;}}
     if(best&&bestHits>=2&&bestHits>=Math.ceil(ws.length*.4))return {p:best,exact:false};
   }
   return null;
@@ -2145,7 +2204,6 @@ function ppAffiliateUrl(raw){
 }
 window.ppAffiliateUrl=ppAffiliateUrl;
 function clickSource(a){
-  if(a.closest('.ppx-link-panel'))return 'link_paste';
   const r=parseRoute();
   if(r&&r.name)return r.name;
   if(a.closest('#ppxHero,.hero'))return 'hero';
@@ -2198,7 +2256,7 @@ function ppRealStoreUrl(raw){
 }
 function ppIsSearchUrl(raw){const u=ppRealStoreUrl(raw);return !!u&&PP_SEARCH_URL.test(u);}
 window.ppIsSearchUrl=ppIsSearchUrl;
-const SEARCH_BTN_SEL='a.ppx-pc-buy,a.ppx-store-cta,.ppx-buybar a.ppx-btn,a.ppx-btn-primary[target="_blank"]';
+const SEARCH_BTN_SEL='a.ppx-pc-buy,a.ppx-store-cta,a.ppx-store-link,.ppx-buybar a.ppx-btn,a.ppx-btn-primary[target="_blank"]';
 function markSearchButtons(root){
   (root||document).querySelectorAll(SEARCH_BTN_SEL).forEach(a=>{
     if(a.dataset.ppxSearchChecked===a.getAttribute('href'))return;
@@ -2210,6 +2268,7 @@ function markSearchButtons(root){
     a.classList.add('is-search');
     a.title='Exact product link not added yet. Opens the store search.';
     const ext=a.querySelector('svg')?.outerHTML||'';
+    if(a.classList.contains('ppx-store-link')){a.innerHTML='<span class="ppx-store-arrow is-search" aria-hidden="true">Search <svg class="ppf-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></span>';return;}
     a.innerHTML=a.classList.contains('ppx-store-cta')?`Search on ${H(store)} ${ext}`:`Search on ${H(store)} <span aria-hidden="true">↗</span>`;
   });
 }
@@ -2218,24 +2277,7 @@ new MutationObserver(()=>{clearTimeout(searchMarkT);searchMarkT=setTimeout(()=>m
 setTimeout(()=>markSearchButtons(),300);
 /* other-store search links for products we don't track yet */
 const STORE_SEARCH=[['Amazon',q=>`https://www.amazon.in/s?k=${encodeURIComponent(q)}`],['Flipkart',q=>`https://www.flipkart.com/search?q=${encodeURIComponent(q)}`],['Croma',q=>`https://www.croma.com/searchB?q=${encodeURIComponent(q)}`],['Myntra',q=>`https://www.myntra.com/${encodeURIComponent(q.toLowerCase().replace(/\s+/g,'-'))}`],['AJIO',q=>`https://www.ajio.com/search/?text=${encodeURIComponent(q)}`],['Meesho',q=>`https://www.meesho.com/search?q=${encodeURIComponent(q)}`]];
-function linkQuery(link){
-  const stop=/^(buy|online|india|best|price|with|for|and|the|new|latest|offer|offers|sale|free|delivery)$/i;
-  return link.words.map(w=>w.replace(/[^\p{L}\p{N}]/gu,'')).filter(w=>w.length>1&&!stop.test(w)&&!/^[A-Z0-9]{10}$/.test(w)).slice(0,6).join(' ').trim();
-}
-function otherStoresHTML(link){
-  const q=linkQuery(link);
-  if(q.split(' ').length<2)return '';
-  const chips=STORE_SEARCH.slice(0,13).filter(([s])=>s!==link.store).map(([s,fn])=>{const r=ppAffiliateUrl(fn(q));return `<a class="ppx-lp-chip" href="${H(r.url)}" target="_blank" rel="sponsored noopener noreferrer">${storeLogoFor(s)||`<b>${H(s)}</b>`}<span>Search ${H(s)}</span></a>`;}).join('');
-  return `<div class="ppx-lp-other"><p class="ppx-lp-sub">Check it on other stores <small>· prices not verified yet</small></p><p class="ppx-lp-q">Searching for: <b>${H(q)}</b></p><div class="ppx-lp-chips">${chips}</div></div>`;
-}
-function openStoreHTML(link){
-  if(!link.known)return '';
-  const r=ppAffiliateUrl(link.url);
-  return `<a class="ppx-btn ppx-btn-ghost ppx-lp-open" href="${H(r.url)}" target="_blank" rel="sponsored noopener noreferrer">Open on ${H(link.store)} ${ICON.ext}</a>`;
-}
 
-let linkPanel=null;
-function closeLinkPanel(){linkPanel?.remove();linkPanel=null;}
 const EXTRA_STORE_LOGOS={'Reliance Digital':'logos/reliance-digital-logo.png','Tata CLiQ':'logos/tatacliq-logo.png','JioMart':'logos/jiomart-logo.png'};
 /* V277 (B2): script.js RETAILER_LOGOS knows only 6 stores, so store rows built by ppPopupRetailerRowLogo showed the NAME for
    Reliance Digital, Vijay Sales, Tata CLiQ, Nykaa... Add the logo files we already ship (script.js itself stays unchanged). */
@@ -2309,6 +2351,7 @@ const CB_COIN='<i class="pp-cb-coin" aria-hidden="true"><svg viewBox="0 0 24 24"
 function cbText(v,a){
   if(v==='chip')return '+ Cashback';
   if(v==='tag')return `${CB_COIN}<b>Earn up to ${cbMoney(a)}</b>`;
+  if(v==='stack')return `${CB_COIN}<span class="pp-cb-2"><em>CASHBACK</em><b>Earn up to ${cbMoney(a)}</b></span>`;
   if(v==='radar')return `+ up to ${cbMoney(a)} cashback`;
   return `${CB_COIN}<b>Earn up to ${cbMoney(a)} cashback</b>`;
 }
@@ -2352,53 +2395,8 @@ new MutationObserver(()=>{if(!cbRates)return;cbDecorate();if(document.querySelec
 window.ppCashback={load:cbLoad,rule:cbRule,amount:cbAmount,hasAny:cbHasAny,upTo:cbUpTo,money:cbMoney,span:cbSpan,fill:cbFill,get share(){return CB_SHARE;},blocked:cbBlocked,linked:cbLinked};
 setTimeout(()=>cbLoad(),0);
 function storeLogoFor(store){if(store&&EXTRA_STORE_LOGOS[store])return `<img src="${EXTRA_STORE_LOGOS[store]}" alt="${H(store)} logo" data-extra-store="${H(store)}">`;return store&&typeof retailerLogo==='function'?retailerLogo(store):'';}
-function showLinkPanel(anchor,html){
-  closeLinkPanel();
-  linkPanel=document.createElement('div');
-  linkPanel.className='ppx-link-panel';
-  linkPanel.setAttribute('role','dialog');
-  linkPanel.setAttribute('aria-label','Product link result');
-  linkPanel.innerHTML=`<button type="button" class="ppx-lp-close" aria-label="Close" data-lp-close>×</button>${html}`;
-  anchor.classList.add('ppx-suggest-host');
-  anchor.appendChild(linkPanel);
-  linkPanel.addEventListener('click',e=>{if(e.target.closest('[data-lp-close]')){closeLinkPanel();return;}if(e.target.closest('a[href^="#/"]'))setTimeout(closeLinkPanel,0);});
-  linkPanel.tabIndex=-1;linkPanel.focus({preventScroll:true});
-  requestAnimationFrame(()=>requestAnimationFrame(revealLinkPanel));
-}
-/* V217: show the whole popup after Enter; close it when the shopper scrolls away */
-let lpProgScrollAt=0;
 function stickyTop(){let b=0;document.querySelectorAll('.site-header,.nav-wrap').forEach(el=>{const cs=getComputedStyle(el);if(cs.position==='sticky'||cs.position==='fixed'){const r=el.getBoundingClientRect();if(r.top<=1)b=Math.max(b,r.bottom);}});return b;}
-function panelInPage(){if(!linkPanel)return false;const a=linkPanel.parentElement;return !!a&&!a.closest('.site-header')&&getComputedStyle(linkPanel).position!=='fixed';}
-function revealLinkPanel(){
-  if(!panelInPage())return;
-  const a=linkPanel.parentElement,top=stickyTop()+12,vh=window.innerHeight;
-  const ar=a.getBoundingClientRect(),pr=linkPanel.getBoundingClientRect();
-  let delta=0;
-  if(pr.bottom>vh-16)delta=pr.bottom-(vh-16);
-  if(ar.top-delta<top)delta=ar.top-top;
-  if(Math.abs(delta)<4)return;
-  lpProgScrollAt=Date.now();
-  window.scrollBy({top:delta,behavior:'smooth'});
-}
-window.addEventListener('scroll',()=>{
-  if(!panelInPage()||Date.now()-lpProgScrollAt<1200)return;
-  const pr=linkPanel.getBoundingClientRect();
-  if(pr.bottom<stickyTop()+40||pr.top>window.innerHeight-40)closeLinkPanel();
-},{passive:true});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&linkPanel)closeLinkPanel();});
-document.addEventListener('click',e=>{if(linkPanel&&!e.target.closest('.ppx-link-panel')&&!e.target.closest('form'))closeLinkPanel();});
-/* =====================================================================
-   V213 — Detected product card (customer confirms details) + "price I saw"
-   Today: details are read from the link text and confirmed by the shopper.
-   Later (API): the same card is filled automatically from the store API.
-   ===================================================================== */
-/* =====================================================================
-   V215 — Two-step compare flow (link paste + name search)
-   Step 1: verify details only (no store buttons) — store logos preview by category
-   Step 2: all category stores together (pasted store = "Your link · exact product"),
-           optional "price you saw" + "alert me below ₹X"
-   Details are read from the link / search words today; API can fill them later.
-   ===================================================================== */
+/* Product detection from a link or a typed name - used by the Price Check page (compare-v251.js) */
 const DET_BRANDS=['Apple','Samsung','OnePlus','Xiaomi','Redmi','Poco','Realme','Oppo','Vivo','iQOO','Motorola','Nothing','CMF','Google','Nokia','Lava','Infinix','Tecno','Honor','Asus','Micromax',
  'boAt','Noise','JBL','Sony','Boult','Mivi','pTron','Fire-Boltt','Fastrack','Titan','Amazfit','Bose','Sennheiser','Marshall','Skullcandy','Portronics','Ambrane','Anker','Kratos','Zebronics','Logitech','HP','Dell','Lenovo','Acer','MSI','Apple','Canon','Nikon','GoPro','Xbox','PlayStation','Mi','Syska','Wipro','Philips',
  'Havells','Bajaj','Prestige','Pigeon','Butterfly','Morphy Richards','Kent','Usha','Crompton','Orient','Agaro','Wonderchef','Milton','Cello','Borosil','Hawkins','Inalsa','Kenstar','Eureka Forbes','Aquaguard','Atomberg','Dyson','Karcher','Nutripro','NutriPro','Sujata','Preethi','Lifelong','iBELL',
@@ -2683,157 +2681,25 @@ function detectProduct(link){
 }
 window.ppDetectProduct=detectProduct;window.ppParseStoreLink=parseStoreLink;
 /* V251: helpers for the Find best price page (compare-v251.js) */
-window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
+window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
   dealAnalysis,dealInsightHTML:(...a)=>dealInsightHTML(...a),requestTrack:(...a)=>PPData.requestTrack(...a),
   lowestSeries,trackFollowup:(...a)=>PPData.trackFollowup(...a)};
 const CAT_QUERY_WORD={mobiles:'smartphone',laptops:'laptop'};
 function detQuery(d){return [d.brand,d.model,d.kind||(!d.model&&CAT_QUERY_WORD[d.category])||'',d.variant,d.category==='fashion'?d.color:''].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();}
 /* V217: other stores need brand/model + model/type/category word; brand alone mixes printers, laptops, ink… */
 function canSearchStores(d){return !!((d.brand||d.model)&&(d.model||d.kind||CAT_QUERY_WORD[d.category])&&detQuery(d).split(' ').length>=2);}
-function storeBadge(s){const logo=storeLogoFor(s);return logo&&!/pp-retailer-name/.test(logo)?logo:`<b class="ppx-st-name">${H(s)}</b>`;}
-function tileLogo(s){const logo=storeLogoFor(s);if(logo&&!/pp-retailer-name/.test(logo))return logo;const ini=s.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();return `<b class="ppx-st-ini">${H(ini)}</b>`;}
 function storesForCat(cat){return DET_STORES[cat]||DET_STORES.other;}
-function previewStoresHTML(cat,link){
-  const list=storesForCat(cat);
-  const all=link&&link.known&&!link.isText&&!list.includes(link.store)?[link.store,...list]:list;
-  return `<span class="ppx-flow-preview-l">We'll compare on</span>${all.map(s=>`<span class="ppx-flow-logo">${storeBadge(s)}</span>`).join('')}`;
-}
-function flowStepsHTML(n){return `<ol class="ppx-flow-steps" aria-label="Steps"><li class="${n===1?'is-on':'is-done'}"><i>${n>1?'✓':'1'}</i>Verify product</li><li class="${n===2?'is-on':''}"><i>2</i>Compare stores</li></ol>`;}
-function detCardHTML(d,link,opts={}){
-  const opt=Object.entries(CAT_LABELS).map(([k,v])=>`<option value="${k}" ${k===d.category?'selected':''}>${v}</option>`).join('');
-  const f=(name,label,val,ph,hint)=>`<label class="ppx-det-f"><span>${label}${hint?` <small class="ppx-det-guess">${hint}</small>`:''}</span><input name="${name}" value="${H(val)}" placeholder="${H(ph)}" autocomplete="off"></label>`;
-  const title=opts.title===''?'':opts.title||(d.isList?'This is a product list page':d.empty?'Tell us which product this is':'Is this the product you want?');
-  const sub=opts.sub||(d.isList?'This link opens a list of products, not one product. Paste the product page link for an exact match, or add brand and model here.':d.empty?'This link doesn\'t show the product name. Add brand and model.':'Read from your link. Fix anything that\'s wrong.');
-  return `<form class="ppx-det" data-det-form novalidate>
-    ${flowStepsHTML(1)}
-    ${title?`<p class="ppx-det-title">${H(title)} <small>${H(sub)}</small></p>`:''}
-    <div class="ppx-det-grid">
-      ${f('brand','Brand',d.brand,'e.g. Samsung',d.brandGuessed?'guessed':'')}
-      ${f('model','Model / name',d.model,'e.g. Galaxy S25')}
-      ${f('kind','Product type',d.kind,'e.g. Smartphone, Cream')}
-      ${f('variant','Variant / size',d.variant,'e.g. 8GB+256GB, 100ml, UK 9')}
-      ${f('color','Colour',d.color,'Optional')}
-      <label class="ppx-det-f ppx-det-cat"><span>Category</span><select name="category">${opt}</select></label>
-    </div>
-    <div class="ppx-flow-preview" data-flow-preview>${previewStoresHTML(d.category,link)}</div>
-    <div class="ppx-lp-actions"><button type="submit" class="ppx-btn ppx-btn-primary">${ICON.tick}${H(opts.cta||'Yes, this is it')} →</button></div>
-  </form>`;
-}
-function readDet(form){
-  const g=n=>String(form.elements[n]?.value||'').trim().slice(0,80);
-  const cat=g('category')||'other';
-  return {brand:g('brand'),model:g('model'),kind:g('kind'),variant:g('variant'),color:g('color'),category:cat,categoryLabel:CAT_LABELS[cat]||'Other',price:null};
-}
-PPData.requestTrackDetails=async function(link,d){
-  const details={brand:d.brand,model:d.model,variant:[d.kind,d.variant].filter(Boolean).join(' · '),color:d.color,category:d.categoryLabel,query:detQuery(d),confirmed:'yes'};
-  const r=await this.rpc('pp_request_track_details',{req_url:link.url,req_key:link.key,req_store:link.store||null,req_details:details,req_price:null});
-  if(!r.error)return {ok:true,data:r.data};
-  return this.requestTrack(link.url,link.key,link.store);
-};
-PPData.trackFollowup=async function(key,price,target){
-  const r=await this.rpc('pp_track_followup',{req_key:key,req_price:price,req_target:target});
-  return r.error?{ok:false,error:r.error}:{ok:true,data:r.data};
-};
-function compareStoresHTML(d,link){
-  const q=detQuery(d);
-  const own=link.known&&!link.isText?`<a class="ppx-flow-store is-own" href="${H(ppAffiliateUrl(link.url).url)}" target="_blank" rel="sponsored noopener noreferrer"><span class="ppx-flow-store-logo">${tileLogo(link.store)}</span><span class="ppx-flow-store-copy"><b>${H(link.store)}</b><small>Your link · exact product</small></span><i aria-hidden="true">${ICON.ext}</i></a>`:'';
-  const ok=canSearchStores(d);
-  const others=!ok?[]:storesForCat(d.category).filter(s=>s!==link.store).map(s=>{const fn=STORE_SEARCH.find(([n])=>n===s)?.[1];if(!fn)return '';const r=ppAffiliateUrl(fn(q));return `<a class="ppx-flow-store" href="${H(r.url)}" target="_blank" rel="sponsored noopener noreferrer"><span class="ppx-flow-store-logo">${tileLogo(s)}</span><span class="ppx-flow-store-copy"><b>${H(s)}</b><small>Best match search</small></span><i aria-hidden="true">${ICON.ext}</i></a>`;});
-  return `<div class="ppx-flow-stores-head"><b>Compare on ${H(d.categoryLabel==='Other'?'':d.categoryLabel+' ')}stores</b><small>${!ok?(d.brand&&!d.model?'Add the model or product type to search other stores. Brand alone gives mixed results.':'Add brand and model to search other stores.'):`Searching for: ${H(q)} · search results, prices not verified yet`}</small></div><div class="ppx-flow-stores">${own}${others.join('')}</div>`;
-}
-function followupHTML(link){
-  const signed=typeof currentUser!=='undefined'&&!!currentUser;
-  const priceF='';/* V217: "price you saw" removed */
-  const alertF=signed?`<label class="ppx-det-f"><span>Alert me when it's below <small>(optional)</small></span><span class="ppx-det-rupee"><b>₹</b><input name="target" inputmode="numeric" placeholder="e.g. 799" autocomplete="off"></span></label>`:`<div class="ppx-flow-signin">${ICON.bell}<span><b>Want an alert?</b> Sign in and we'll tell you when verified prices are added.</span><button type="button" class="ppx-lp-alt" data-flow-signin>Sign in</button></div>`;
-  return `<form class="ppx-flow-follow" data-flow-follow novalidate><div class="ppx-flow-follow-grid">${priceF}${alertF}</div>${priceF||signed?'<button type="submit" class="ppx-btn ppx-btn-ghost ppx-flow-save">Save</button>':''}<p class="ppx-flow-follow-msg" role="status"></p></form>`;
-}
-function bindFollowup(root,link){
-  root.querySelector('[data-flow-signin]')?.addEventListener('click',()=>document.getElementById('signInBtn')?.click());
-  const ff=root.querySelector('[data-flow-follow]');if(!ff)return;
-  ff.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const num=n=>{const v=Number(String(ff.elements[n]?.value||'').replace(/[^\d.]/g,''));return Number.isFinite(v)&&v>0&&v<1e7?Math.round(v):null;};
-    const price=num('price'),target=num('target');
-    const msg=ff.querySelector('.ppx-flow-follow-msg');
-    if(!price&&!target){msg.textContent='Enter the price you want to be alerted at.';return;}
-    const btn=ff.querySelector('button[type="submit"]');if(btn){btn.disabled=true;btn.textContent='Saving…';}
-    const r=await PPData.trackFollowup(link.key,price,target);
-    if(btn){btn.disabled=false;btn.textContent='Save';}
-    msg.textContent=r.ok?[price?`Thanks. ${M(price)} noted (not verified yet).`:'',target?`We'll alert you when it's below ${M(target)} once prices are added.`:''].filter(Boolean).join(' '):'Could not save right now. Please try again.';
-  });
-}
-function step2HTML(det,link,r,head){
-  const summary=[det.brand,det.model,det.kind,det.variant,det.color].filter(Boolean).join(' · ');
-  const n=r.ok&&r.data?.count>1?` <b>${r.data.count} shoppers</b> have asked for it.`:'';
-  return `${head||''}<div class="ppx-flow2">${flowStepsHTML(2)}
-    <div class="ppx-lp-done">${ICON.tick}<div><p class="ppx-lp-title">Got it, we're on it</p><p class="ppx-lp-note">${summary?`<b>${H(summary)}</b><br>`:''}${r.ok?'We will check it on every store and add verified prices soon.':'Saved on this device. We will send it as soon as you are back online.'}${n}</p></div></div>
-    ${compareStoresHTML(det,link)}
-    ${followupHTML(link)}
-    <div class="ppx-lp-actions"><button type="button" class="ppx-lp-alt" data-det-edit>Edit details</button></div></div>`;
-}
-/* one flow, two places (link panel / search results) */
-const detDrafts=new Map();
-function runCompareFlow(render,link,opts){
-  const d=opts.detected||detDrafts.get(link.key)||detectProduct(link);
-  render(`${opts.head||''}${opts.title!==undefined?'':'<p class="ppx-lp-title">We don\'t track this product yet</p>'}${detCardHTML(d,link,opts)}`);
-  const root=opts.root();
-  const form=root.querySelector('[data-det-form]');
-  const catHint=()=>{const v=readDet(form);form.querySelector('.ppx-det-cat')?.classList.toggle('is-hint',!!v.brand&&!v.model&&!v.kind&&v.category==='other');};
-  form.elements.category.addEventListener('change',()=>{form.querySelector('[data-flow-preview]').innerHTML=previewStoresHTML(form.elements.category.value,link);});
-  form.addEventListener('input',()=>{detDrafts.set(link.key,{...readDet(form),isList:d.isList});catHint();});
-  form.addEventListener('change',()=>{detDrafts.set(link.key,{...readDet(form),isList:d.isList});catHint();});
-  catHint();
-  form.addEventListener('submit',async e=>{
-    e.preventDefault();
-    const det=readDet(form);
-    if(![det.brand,det.model,det.kind].filter(Boolean).length){form.querySelector('input[name="brand"]').focus();return;}
-    const btn=form.querySelector('button[type="submit"]');btn.disabled=true;btn.textContent='Saving…';
-    detDrafts.set(link.key,det);
-    const r=await PPData.requestTrackDetails(link,det);
-    render(step2HTML(det,link,r,opts.head));
-    const root2=opts.root();
-    bindFollowup(root2,link);
-    root2.querySelector('[data-det-edit]')?.addEventListener('click',()=>runCompareFlow(render,link,{...opts,detected:det}));
-  });
-}
-async function showDetectedPanel(link,anchor,head){
-  runCompareFlow(html=>showLinkPanel(anchor,html),link,{head,root:()=>linkPanel});
-}
-
-async function handleStoreLink(link,anchor){
-  showLinkPanel(anchor,`<div class="ppx-lp-loading"><span class="ppx-lp-spin" aria-hidden="true"></span>Checking this ${H(link.store||'store')} link…</div>`);
-  const m=await matchStoreLink(link);
-  const head=`<div class="ppx-lp-head">${link.store?`<span class="ppx-lp-store">${storeLogoFor(link.store)}</span>`:''}<span class="ppx-lp-url">${H(link.host)}</span></div>`;
-  if(m){
-    const b=bestPrice(m.p);
-    const a=dealAnalysis(m.p.id,b.price,b.state.uniqueLowest&&typeof ppOfferSavings==='function'?ppOfferSavings(b.state.uniqueLowest):null,b.state.inStock?.length||0);
-    if(m.exact){location.hash=`#/product/${encodeURIComponent(m.p.id)}`;closeLinkPanel();return;}
-    showLinkPanel(anchor,`${head}<p class="ppx-lp-title">Is this the product?</p>
-      <a class="ppx-lp-product" href="#/product/${encodeURIComponent(m.p.id)}"><span class="ppx-lp-img">${photoOf(m.p)?`<img src="${H(photoOf(m.p))}" alt="">`:''}</span><span class="ppx-lp-copy"><b>${H(m.p.name)}</b><small>${Number.isFinite(b.price)?`Best verified ${M(b.price)} · ${b.stores} stores`:`${b.stores} stores compared`}</small>${a?`<em>Deal Score ${a.score} · ${H(a.label)}</em>`:''}</span><span class="ppx-lp-go">Compare →</span></a>
-      <button type="button" class="ppx-lp-alt" data-lp-request>Not this one? Ask us to track my link</button>`);
-    linkPanel.querySelector('[data-lp-request]').addEventListener('click',()=>showDetectedPanel(link,anchor,head));
-    return;
-  }
-  if(!link.known){showLinkPanel(anchor,`${head}<p class="ppx-lp-title">We don't compare this store yet</p><p class="ppx-lp-note">We compare Amazon, Flipkart, Croma, Myntra, AJIO, Meesho, Nykaa, Purplle, Reliance Digital, Tata CLiQ and JioMart. Search the product name instead.</p>`);return;}
-  showDetectedPanel(link,anchor,head);
-}
-/* =====================================================================
-   V214 — Compare by name (no link needed)
-   After a normal search: 0 results -> details card opens directly;
-   some results -> small "Can't find it?" strip that opens the same card.
-   ===================================================================== */
+/* V214: a typed name works like a link on the Price Check page (compare-v251.js) */
 function textLink(q){
   const clean=String(q||'').trim().replace(/\s+/g,' ').slice(0,120);
   return {url:`https://price-pulse.in/#search=${encodeURIComponent(clean)}`,key:`search:${clean.toLowerCase()}`,host:'',store:'',words:clean.split(' '),isShort:false,known:false,isText:true,query:clean};
 }
+window.ppLinkKit&&(window.ppLinkKit.textLink=textLink); /* V407: the Price Check page opens a name search too */
 function assistBox(){
   let box=document.getElementById('ppxSearchAssist');
   const nr=document.getElementById('noResults');
   if(!box&&nr){box=document.createElement('div');box.id='ppxSearchAssist';box.className='ppx-assist';nr.after(box);}
   return box;
-}
-function renderAssistCard(box,link,head){
-  runCompareFlow(html=>{box.innerHTML=`<div class="ppx-assist-card">${html}</div>`;},link,{head,root:()=>box,title:'',cta:'Yes, compare stores'});
 }
 function alignAssist(box){
   try{
@@ -2852,14 +2718,24 @@ function searchBar(q){
   const query=String(q||'').trim();
   if(!query||parseStoreLink(query)){bar?.remove();return;}
   if(!bar){bar=document.createElement('div');bar.id='ppxSearchBar';bar.className='ppx-search-bar';grid.before(bar);
+    bar.addEventListener('input',e=>{if(e.target.classList?.contains('ppx-sb-input'))bar.classList.toggle('has-text',!!e.target.value);});
+    bar.addEventListener('submit',e=>{ /* V411: the results bar is a search box too - change the name right here */
+      e.preventDefault();
+      const v=String(bar.querySelector('.ppx-sb-input')?.value||'').trim();
+      if(!v){clearSearchResults(true);return;}
+      if(headerInput)headerInput.value=v;
+      document.getElementById('siteSearch')?.requestSubmit();
+    });
     bar.addEventListener('click',e=>{
-      if(e.target.closest('[data-sb-clear]'))clearSearchResults(true);
+      if(e.target.closest('[data-sb-x]')){const inp=bar.querySelector('.ppx-sb-input');if(inp){inp.value='';bar.classList.remove('has-text');inp.focus();}}
+      else if(e.target.closest('[data-sb-clear]'))clearSearchResults(true);
       else if(e.target.closest('[data-sb-home]')){clearSearchResults(false);window.scrollTo({top:0,behavior:'smooth'});}
     });}
   const n=[...document.querySelectorAll('.deal-card')].filter(c=>!c.hidden).length;
   requestAnimationFrame(()=>{try{const vis=[...document.querySelectorAll('.deal-card')].some(c=>!c.hidden);if(vis){bar.style.removeProperty('--assist-left');bar.style.removeProperty('--assist-w');}else alignAssist(bar);}catch(_){}});
-  bar.innerHTML=`<div class="ppx-sb-copy">${SEARCH_ICON}<span>${n?`<b>${n}</b> ${n===1?'result':'results'} for`:'No results for'} <b>“${H(query)}”</b></span></div>
+  bar.innerHTML=`<div class="ppx-sb-copy">${SEARCH_ICON}<form class="ppx-sb-form" role="search"><input type="text" class="ppx-sb-input" value="${H(query)}" aria-label="Search products" placeholder="Search products" autocomplete="off" enterkeyhint="search"><button type="button" class="ppx-sb-x" data-sb-x>Clear</button><button type="submit" class="ppx-sb-go">Search</button></form></div>
     <div class="ppx-sb-actions"><button type="button" class="ppx-sb-btn" data-sb-clear>← Back to all deals</button><button type="button" class="ppx-sb-btn is-ghost" data-sb-home><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 11.2 12 3l9 8.2v9.3a.5.5 0 0 1-.5.5h-5.2v-6.1H8.7V21H3.5a.5.5 0 0 1-.5-.5v-9.3Z"/></svg>Home</button></div>`;
+  bar.classList.toggle('has-text',!!query);
 }
 function clearSearchResults(scrollToDeals){
   if(headerInput)headerInput.value='';
@@ -2872,21 +2748,25 @@ function clearSearchResults(scrollToDeals){
 }
 window.ppClearSearch=clearSearchResults;
 document.addEventListener('click',e=>{if(e.target.closest('.category-nav [data-cat],.deal-tabs button,#viewAllCategories,[data-ppx-brand],[data-ppx-store]'))document.getElementById('ppxSearchBar')?.remove();},true);
+/* V436 naap-tol: a name answered by our own cards (no Find page) is logged as 'site'. Find-page answers are logged in compare-v251.js */
+function ppLogSearch(q,src,n){try{if(typeof supabaseClient==='undefined'||!supabaseClient)return;const k=String(q).toLowerCase();if(ppLogSearch.k===k&&Date.now()-ppLogSearch.t<5000)return;ppLogSearch.k=k;ppLogSearch.t=Date.now();supabaseClient.rpc('pp_log_find',{p_kind:'name',p_source:src,p_q:String(q).slice(0,120),p_stores:n|0}).then(()=>{},()=>{});}catch(_){}}
 function runSearchAssist(q){
   searchBar(q);
   const box=assistBox();if(!box)return;
+  const sbar=document.getElementById('ppxSearchBar');if(sbar&&box.previousElementSibling!==sbar)sbar.after(box); /* V410: compare line sits right under the results bar */
   requestAnimationFrame(()=>alignAssist(box));
   const query=String(q||'').trim();
   if(query.length<3||parseStoreLink(query)){box.innerHTML='';box.hidden=true;return;}
   box.hidden=false;
   const visible=[...document.querySelectorAll('.deal-card')].filter(c=>!c.hidden).length;
-  const link=textLink(query);
-  if(!visible){
-    renderAssistCard(box,link,`<div class="ppx-assist-head"><b>“${H(query)}” isn't on PricePulse yet</b><span>Check the details below and we'll compare it across stores for you.</span></div>`);
-  }else{
-    box.innerHTML=`<button type="button" class="ppx-assist-strip" data-assist-open><span>${SEARCH_ICON}</span><b>Can't find the exact product?</b><em>Compare “${H(query)}” across stores →</em></button>`;
-    box.querySelector('[data-assist-open]').addEventListener('click',()=>renderAssistCard(box,link,`<div class="ppx-assist-head"><b>Compare “${H(query)}” across stores</b><span>Check the details below.</span></div>`));
-  }
+  /* V407: not on PricePulse -> the Price Check page (one flow for link, name and photo); found -> our cards + a way to compare */
+  /* a sentence like "phone under 20000" is for Smart picks (smart-search-v1.js), so it stays on this page */
+  const smartSentence=!!(window.ppSmartSearch&&window.ppSmartSearch.isSentence&&window.ppSmartSearch.isSentence(query));
+  if(!visible&&!smartSentence&&typeof window.ppOpenFind==='function'){box.innerHTML='';box.hidden=true;window.ppOpenFind(query);return;}
+  if(visible||smartSentence)ppLogSearch(query,'site',visible);
+  if(smartSentence){box.innerHTML='';box.hidden=true;return;}
+  box.innerHTML=`<button type="button" class="ppx-assist-strip" data-assist-open><span>${SEARCH_ICON}</span><b>Can't find the exact product?</b><em>Compare “${H(query)}” across stores →</em></button>`;
+  box.querySelector('[data-assist-open]').addEventListener('click',()=>window.ppOpenFind?.(query));
 }
 /* Never let the header search reload the page; if the old search handler did not run, filter here. */
 document.getElementById('siteSearch')?.addEventListener('submit',e=>{
@@ -2905,22 +2785,14 @@ document.getElementById('siteSearch')?.addEventListener('submit',e=>{
 },true);
 document.addEventListener('click',e=>{if(e.target.closest('.category-nav [data-cat],.deal-tabs button,#viewAllCategories,[data-ppx-brand],[data-ppx-store]')){const b=document.getElementById('ppxSearchAssist');if(b){b.innerHTML='';b.hidden=true;}}},true);
 
-async function requestTrackUI(link,anchor){
-  const btn=linkPanel?.querySelector('[data-lp-request]');if(btn){btn.disabled=true;btn.textContent='Sending…';}
-  const r=await PPData.requestTrack(link.url,link.key,link.store);
-  const n=r.ok&&r.data?.count>1?`<p class="ppx-lp-note"><b>${r.data.count} shoppers</b> have asked for this product. It moves up our list.</p>`:'';
-  showLinkPanel(anchor,`<div class="ppx-lp-done">${ICON.tick}<div><p class="ppx-lp-title">Request received</p><p class="ppx-lp-note">${r.ok?'We will add verified prices for this product soon.':'Saved on this device. We will send it as soon as you are back online.'}</p>${n}</div></div>
-    <div class="ppx-lp-actions">${openStoreHTML(link)}<a class="ppx-btn ppx-btn-ghost" href="#/alerts">${ICON.bell}My deal alerts</a></div>${otherStoresHTML(link)}`);
-}
 {
   const siteForm=document.getElementById('siteSearch');
   siteForm?.addEventListener('submit',e=>{
     const link=parseStoreLink(headerInput?.value);
     if(!link)return;
     e.preventDefault();e.stopImmediatePropagation();
-    /* V251: a pasted store link opens the Find best price page (old dropdown = fallback) */
+    /* V251: a pasted store link opens the Find best price page */
     if(typeof window.ppOpenFind==='function'){window.ppOpenFind(link.url);return;}
-    handleStoreLink(link,siteForm);
   },true);
   [headerInput].forEach(inp=>inp?.addEventListener('input',()=>{
     const f=inp.closest('form');
@@ -3420,13 +3292,6 @@ function dlSpecFacets(rows){
 function dlPriceOk(r,k){const v=r.price;if(k==='all')return true;if(!Number.isFinite(v))return false;return k==='u1k'?v<1000:k==='1k5k'?v>=1000&&v<5000:k==='5k20k'?v>=5000&&v<20000:v>=20000;}
 function dlFilter(rows){return rows.filter(r=>(dlState.cat==='all'||r.cat===dlState.cat)&&(!dlState.store||cbKey(r.store)===cbKey(dlState.store))&&dlPriceOk(r,dlState.price)&&r.pctOff>=Number(dlState.off)&&dlSpecOk(r));}
 function dlSort(rows){const s=dlState.sort;return [...rows].sort((a,b)=>s==='save'?(b.pctOff-a.pctOff)||((b.score??-1)-(a.score??-1)):s==='drop'?(b.drop-a.drop)||(b.pctOff-a.pctOff):s==='low'?((a.price??1e12)-(b.price??1e12)):((b.score??-1)-(a.score??-1))||(b.pctOff-a.pctOff));}
-function dlBadge(r){
-  if(r.drop>0)return `<span class="ppx-dl-badge is-drop">▼ ${M(r.drop)} cheaper</span>`;
-  if(r.atLow)return `<span class="ppx-dl-badge is-low">Lowest in ${r.days} days</span>`;
-  if(r.spread>0)return `<span class="ppx-dl-badge is-save">Save ${M(r.spread)} vs other stores</span>`;
-  if(r.pctOff)return `<span class="ppx-dl-badge">${r.pctOff}% off</span>`;
-  return '';
-}
 function dlCard(r,{big=false,locked=false}={}){
   const lockHTML=locked?`<div class="ppx-dc-lock"><span>${ICON.crown}</span><b>Plus early access</b><small>Opens for everyone ${dlLeft(r.earlyUntil)}</small><a class="ppx-btn ppx-btn-gold" href="#/plus">Unlock with Plus · ₹99/yr</a></div>`:'';
   return `<article class="ppx-dc-card${locked?' is-locked':''}" data-product-id="${H(r.p.id)}">${typeof dcInnerHTML==='function'?dcInnerHTML(r.p):''}${lockHTML}</article>`;
@@ -3446,7 +3311,6 @@ function dlSection(key,icon,title,sub,rows,opts={}){
   if(!rows.length)return '';
   return `<section class="ppx-dl-sec" data-dl-sec="${key}"><header class="ppx-dl-sechead"><span class="ppx-dl-secicon">${icon}</span><div><h2>${H(title)}</h2><p>${H(sub)}</p></div><em title="${rows.length} ${rows.length===1?'deal':'deals'} in this section">${rows.length} ${rows.length===1?'deal':'deals'}</em></header><div class="ppx-dl-grid${opts.big?' is-big':''}">${rows.map(r=>dlCard(r,opts)).join('')}</div></section>`;
 }
-function dlChips(list,key){return list.map(([k,l])=>`<button type="button" class="ppx-dl-chip${dlState[key]===k?' is-on':''}" data-dl-${key}="${k}">${H(l)}</button>`).join('');}
 /* V226: categories come from the catalog itself (new admin categories show up on their own) */
 function dlCatList(rows){
   const keys=[...new Set(rows.map(r=>r.cat).filter(Boolean))];
@@ -3800,7 +3664,7 @@ function pcHTML(d,opts={}){
     ${d.price!=null?`<div class="ppx-pc-price"><div><b>${M(d.price)}</b>${d.sav?.mrp?`<s>${M(d.sav.mrp)}</s>`:''}${cbSpan(d.store,d.price,d.p.category,'tag',d.p.id)}</div>${d.chg?`<div class="chg is-${d.chg.c}">${H(d.chg.a)}<small>${H(d.chg.b)}</small></div>`:''}</div>`:`<div class="ppx-pc-pending"><i></i>We are checking ${d.stores} ${d.stores===1?'store':'stores'} for this product</div>`}
     ${opts.meter?(()=>{const m=ppMeterHTML(d.price,lowestSeries(d.p.id),d.store,'is-card');return m?`<div class="ppx-pc-meter">${m}</div>`:'';})():pcSpark(d)}${pcLadder(d)}${opts.withPlus?plus:''}
     <div class="ppx-pc-btns">${main}<a class="ppx-pc-cmp" href="#/product/${eid}">Details</a></div>
-    <div class="ppx-pc-meta"><span><i></i>${d.price!=null?(d.stores>d.offers.length&&d.offers.length?`${d.stores} stores · ${d.stores-d.offers.length} out of stock`:`${d.offers.length||d.stores} ${(d.offers.length||d.stores)===1?'store':'stores'} verified`):`${d.stores} ${d.stores===1?'store':'stores'} listed`}${d.offers.length>3?` · <b class="ppx-pc-more">+${d.offers.length-3} more</b>`:''}</span>${d.price!=null?`<button type="button" class="ppx-pc-add${inCmp?' is-on':''}" data-pc-cmp="${H(id)}" aria-pressed="${inCmp}">${PC_SVG.cmp}${inCmp?'Added to compare':'Add to compare'}</button>`:''}</div>
+    <div class="ppx-pc-meta"><span><i></i>${d.price!=null?(d.stores>d.offers.length&&d.offers.length?`${d.stores} stores · ${d.stores-d.offers.length} out of stock`:`${d.offers.length||d.stores} ${(d.offers.length||d.stores)===1?'store':'stores'} verified`):`${d.stores} ${d.stores===1?'store':'stores'} listed`}${d.offers.length>3?` · <b class="ppx-pc-more">+${d.offers.length-3} more</b>`:''}</span>${d.price!=null?`<button type="button" class="ppx-pc-add${inCmp?' is-on':''}" data-pc-cmp="${H(id)}" aria-pressed="${inCmp}">${PC_SVG.cmp}${inCmp?'Added':'Compare'}</button>`:''}</div>
   </div>${lock}</div>`;
 }
 window.ppPremiumCardHTML=p=>pcHTML(pcData(p));
@@ -3833,7 +3697,7 @@ pcRender();setTimeout(pcRender,1500);setTimeout(pcRender,4500);
 if(typeof window.ppUpdateHomeCardPrices==='function'){const o=window.ppUpdateHomeCardPrices;window.ppUpdateHomeCardPrices=function(){const r=o.apply(this,arguments);pcRender();return r;};}
 document.querySelectorAll('#dealGrid .heart').forEach(h=>new MutationObserver(()=>{pcMountHome();document.querySelectorAll(`.ppx-pc [data-pc-heart="${CSS.escape(h.dataset.id||'')}"]`).forEach(b=>{const on=h.classList.contains('saved');b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on));});}).observe(h,{attributes:true,attributeFilter:['class']}));
 /* actions (home + pages) */
-async function pcAlert(id,target){
+async function pcAlert(id,target,force){
   if(typeof currentUser==='undefined'||!currentUser||(typeof profileComplete==='function'&&!profileComplete(currentProfile))){
     if(typeof setPendingAuthAction==='function')setPendingAuthAction({type:'deal-alert',productId:id});
     if(typeof currentUser!=='undefined'&&currentUser&&typeof renderProfileForm==='function')renderProfileForm(currentUser.email||'',currentProfile);
@@ -3841,10 +3705,10 @@ async function pcAlert(id,target){
     return;
   }
   const existing=typeof ppFindDealAlertForProduct==='function'?ppFindDealAlertForProduct(id):null;
-  if(!existing&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){if(typeof ppDealAlertLimitUpsell==='function')ppDealAlertLimitUpsell();return;}
+  if(!existing&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){if(typeof ppDealAlertLimitUpsell==='function')ppDealAlertLimitUpsell(id);return;}
   if(typeof renderDealAlertEditor==='function')await renderDealAlertEditor(id,'card');
   const inp=document.querySelector('#dealAlertForm input[name="target"]');
-  if(inp&&!inp.value&&target){inp.value=String(target);inp.dispatchEvent(new Event('input',{bubbles:true}));}
+  if(inp&&target&&(force||!inp.value)){inp.value=String(target);inp.dispatchEvent(new Event('input',{bubbles:true}));}
 }
 function pcToggleCmp(id){
   const i=pcCmp.indexOf(id);
@@ -3866,8 +3730,8 @@ function pcToggleCmp(id){
   document.querySelectorAll(`[data-pc-cmp="${CSS.escape(id)}"]`).forEach(b=>{const on=pcCmp.includes(id);b.classList.toggle('is-on',on);b.setAttribute('aria-pressed',String(on));
     const st=b.dataset.cmpStyle;
     if(st==='mini'){b.setAttribute('aria-label',`${on?'Remove from':'Add to'} compare`);b.title=on?'Added to compare':'Add to compare';}
-    else if(st==='pp'){b.innerHTML=`${PC_SVG.cmp}<span>${on?'Added to compare':'Compare'}</span>`;}
-    else b.innerHTML=`${PC_SVG.cmp}${on?'Added to compare':'Add to compare'}`;});
+    else if(st==='pp'){b.innerHTML=`${PC_SVG.cmp}<span>${on?'Added':'Compare'}</span>`;}
+    else b.innerHTML=`${PC_SVG.cmp}${on?'Added':'Compare'}`;});
   document.querySelectorAll('.ppx-pc-slot').forEach(s=>s.dataset.sig='');
   if(document.body.dataset.ppPage==='compare'){location.hash=pcCmp.length?`#/compare/${encodeURIComponent(pcCmp.join(','))}`:'#/compare/';return;}
   pcTray();
@@ -3879,7 +3743,7 @@ document.addEventListener('click',e=>{
   const h=e.target.closest('[data-pc-heart]');if(h){e.preventDefault();e.stopPropagation();const orig=document.querySelector(`.deal-card .heart[data-id="${CSS.escape(h.dataset.pcHeart)}"]`);if(orig)orig.click();return;}
   const c=e.target.closest('[data-pc-cmp]');if(c){e.preventDefault();e.stopPropagation();pcToggleCmp(c.dataset.pcCmp);return;}
   if(e.target.closest('[data-pc-tray-clear]')){pcCmp=[];pcCmpSet(pcCmp);document.querySelectorAll('.ppx-pc-slot').forEach(s=>s.dataset.sig='');
-    document.querySelectorAll('[data-pc-cmp].is-on').forEach(b=>{b.classList.remove('is-on');b.setAttribute('aria-pressed','false');const st=b.dataset.cmpStyle;if(st==='mini'){b.title='Add to compare';}else if(st==='pp'){b.innerHTML=`${PC_SVG.cmp}<span>Compare</span>`;}else b.innerHTML=`${PC_SVG.cmp}Add to compare`;});
+    document.querySelectorAll('[data-pc-cmp].is-on').forEach(b=>{b.classList.remove('is-on');b.setAttribute('aria-pressed','false');const st=b.dataset.cmpStyle;if(st==='mini'){b.title='Add to compare';}else if(st==='pp'){b.innerHTML=`${PC_SVG.cmp}<span>Compare</span>`;}else b.innerHTML=`${PC_SVG.cmp}Compare`;});
     pcRender();if(document.body.dataset.ppPage==='deals'){const y=window.scrollY;routes.deals();window.scrollTo({top:y,behavior:'instant'});}pcTray();return;}
   const x=e.target.closest('[data-pc-tray-x]');if(x){pcToggleCmp(x.dataset.pcTrayX);return;}
 },true);
@@ -3911,7 +3775,7 @@ routes.compare=(param)=>{
   const bp=best(d=>d.price),bs=best(d=>d.an?.score,false),bl=best(d=>d.series.length>=3?d.min:NaN);
   const row=(label,cells)=>`<div class="ppx-cmpx-row"><span class="ppx-cmpx-h">${label}</span>${cells.join('')}</div>`;
   const cell=(html,win)=>`<span class="ppx-cmpx-c${win?' is-win':''}">${html}${win?'<em>Best</em>':''}</span>`;
-  const body=ds.length<2?`<div class="ppx-dl-empty"><b>Pick at least 2 products</b><p>Use "Add to compare" on any deal card.</p><a class="ppx-btn ppx-btn-primary" href="#deals" data-ppx-action="home">Back to deals</a></div>`:
+  const body=ds.length<2?`<div class="ppx-dl-empty"><b>Pick at least 2 products</b><p>Use "Compare" on any deal card.</p><a class="ppx-btn ppx-btn-primary" href="#deals" data-ppx-action="home">Back to deals</a></div>`:
   `<div class="ppx-cmpx" style="--n:${ds.length}">
     ${row('',ds.map(d=>`<span class="ppx-cmpx-c ppx-cmpx-prod"><a href="#/product/${encodeURIComponent(d.p.id)}"><span class="ph">${d.photo?`<img src="${H(d.photo)}" alt="">`:''}</span><b>${H(d.p.name)}</b></a><button type="button" class="ppx-cmpx-x" data-pc-tray-x="${H(d.p.id)}">Remove</button></span>`))}
     ${row('Best price',ds.map(d=>cell(d.price!=null?`<b class="big">${M(d.price)}</b>`:'<span class="mut">Being verified</span>',bp!=null&&d.price===bp)))}
@@ -4059,6 +3923,8 @@ if(typeof ppApplyCatalogData==='function'){
 /* ---------- Home: top deals + "See all" + Deal Radar (V224: 8 on laptop/desktop = 4+4, else 6) ---------- */
 function homeTop(){return window.innerWidth>=1200?8:6;}
 function hlRank(p){
+  /* V385: the product shown on the brand / store tile that was clicked goes first in the filtered list */
+  if(window.ppDxPin&&String(p.id)===String(window.ppDxPin)&&!hlFiltersQuiet())return 1e12;
   const cfg=(typeof ppDealsCfg!=='undefined'&&ppDealsCfg)||{};
   const fi=(cfg.featured||[]).indexOf(p.id);
   let d=null;try{d=pcData(p);}catch(_){}
@@ -4078,6 +3944,7 @@ function hlApplyCap(){
   ranked.forEach(({p})=>{if(p.card.parentElement===grid)grid.appendChild(p.card);});
   const reordered=ordBefore!==[...grid.children].map(c=>c.querySelector('.heart')?.dataset.id||'').join('|');
   const quiet=hlFiltersQuiet();
+  if(quiet)window.ppDxPin=null;
   let shown=0;
   const TOP=homeTop();
   ranked.forEach(({p})=>{const c=p.card;if(!c.hidden&&quiet){shown++;c.toggleAttribute('data-pp-cap',shown>TOP);}else c.removeAttribute('data-pp-cap');});
@@ -4090,8 +3957,8 @@ function hlApplyCap(){
     const label=cat==='all'?(nDl?`See all ${nDl} deals, filters & price drops`:`See all deals, filters & price drops`):(nDl?`See all ${nDl} ${catLabel(cat)} deals`:`See all deals`);
     more.innerHTML=`<a href="#/deals" data-see-cat="${H(cat)}">${H(label)} <span aria-hidden="true">→</span></a><small>Showing the top ${TOP} by Deal Score and price drop</small>`;
   }else more?.remove();
-  /* V224: phone swipe — only while the home list is capped (no search / brand / store filter) */
-  const swipe=quiet&&visible>1;grid.toggleAttribute('data-pp-swipe',swipe);
+  /* V224: phone swipe (V417: also for search / brand / store results) */
+  const phoneW=window.matchMedia('(max-width:760px)').matches;const swipe=quiet?visible>1:(phoneW&&visible>0);grid.toggleAttribute('data-pp-swipe',swipe); /* V417: on a phone, search results swipe sideways like Popular deals */
   if(swipe&&reordered)requestAnimationFrame(()=>{grid.scrollLeft=0;});
   hlDots(grid,swipe);requestAnimationFrame(()=>document.getElementById('ppxSwipeDots')?.__paint?.());
 }
@@ -4116,8 +3983,10 @@ function lowBadge(d){const ic=d&&d.price!=null&&d.store&&typeof window.ppStoreIc
 function hlMini(p,d,o={}){
   const k=d?.v?.k||'pending';
   const lbl=k==='buy'?'Buy now':k==='wait'?'Wait':k==='fair'?'Fair price':'Verifying';
+  const pp=ppMiniParts(p.id,'',d?.price!=null);
+  const hasIc=!!(d&&d.price!=null&&(o.at||d.store)&&typeof window.ppStoreIcon==='function'&&window.ppStoreIcon(o.at||d.store));
   const sub=o.sub||(d?.price!=null?(d.drop>0?`▼ ${M(d.drop)}`:d.sav?.percent?`${d.sav.percent}% off`:`${d.offers.length} stores`):`${d?.stores||0} stores`);
-  return `<a class="ppx-mini" href="#/product/${encodeURIComponent(p.id)}"><span class="ph ${ppxGlobalImg(p.id,d?.photo).surface}">${ppxGlobalImg(p.id,d?.photo).img}${lowBadge(d&&{price:d.price,store:o.at||d.store})}</span>${p.brand?`<span class="br">${H(p.brand)}</span>`:''}<span class="nm">${H(p.name)}</span><span class="pr${d?.price!=null?'':' is-soon'}">${d?.price!=null?M(Number.isFinite(o.price)?o.price:d.price):'Price soon'}${o.at?`<small class="at">at ${H(o.at)}</small>`:''}</span><span class="ft"><i class="is-${k}"></i>${lbl}<em>${H(sub)}</em></span>${d?.price!=null?(()=>{const on=pcCmp.includes(p.id);return `<span class="ppx-mini-cmp${on?' is-on':''}" role="button" tabindex="0" data-pc-cmp="${H(p.id)}" data-cmp-style="mini" aria-pressed="${on}" aria-label="${on?'Remove from':'Add to'} compare" title="${on?'Added to compare':'Add to compare'}">${PC_SVG.cmp}</span>`;})():''}<span class="ppx-mini-go" aria-hidden="true">→</span></a>`;
+  return `<a class="ppx-mini" href="#/product/${encodeURIComponent(p.id)}"><span class="ph ${ppxGlobalImg(p.id,d?.photo).surface}">${ppxGlobalImg(p.id,d?.photo).img}${lowBadge(d&&{price:d.price,store:o.at||d.store})}${pp.heart}</span>${p.brand?`<span class="br">${H(p.brand)}</span>`:''}<span class="nm">${H(p.name)}</span><span class="pr${d?.price!=null?' has-sv':' is-soon'}">${d?.price!=null?M(Number.isFinite(o.price)?o.price:d.price):'Price soon'}${o.at&&!hasIc?`<small class="at">at ${H(o.at)}</small>`:''}${d?.price!=null?`<small class="sv">${H(sub)}</small>`:''}</span><span class="ft"><i class="is-${k}"></i>${lbl}${d?.price!=null?'':`<em>${H(sub)}</em>`}</span>${pp.cmp}<span class="ppx-mini-go" aria-hidden="true">→</span></a>`;
 }
 function hlRows(){
   const deals=document.getElementById('deals');if(!deals)return;
@@ -4173,10 +4042,23 @@ function hlRows(){
       const subOf=x=>r.lens==='total'?`Save ${M(x.t.sum)}`:r.lens==='disc'?`${x.d.sav.percent}% off MRP`:'';
       const optOf=x=>r.lens==='total'?{sub:subOf(x),price:x.t.price,at:x.t.store}:{sub:subOf(x)};
       if(r.feature){
-        const f=r.items[0],t=f.t,img=ppxGlobalImg(f.p.id,f.d.photo);
-        const parts=[t.disc?`<em>${M(t.disc)} discount</em>`:'',t.off?`<em>${M(t.off)} offers</em>`:'',t.cb?`<em class="is-cb">${CB_COIN}${cbText('radar',t.cb)}</em>`:''].join('');
+        /* V390: featured "Biggest total saving" = dark card: store logo + name, plain photo box (same image system as the small cards),
+           brand as text, total saving, the sum line by line (price, discount, offers, cashback), You pay, Buy on <store> (affiliate) */
+        const f=r.items[0],t=f.t,img=ppxGlobalImg(f.p.id,f.d.photo),ph=`#/product/${encodeURIComponent(f.p.id)}`;
+        const ic=typeof window.ppStoreIcon==='function'?window.ppStoreIcon(t.store):'';
+        const so=(f.d.offers||[]).find(o=>String(o.name)===String(t.store));const su=dlOfferUrl(so);const buy=su?ppAffiliateUrl(su).url:'';
+        const mrp=Number(f.d.sav?.mrp)||0;
+        const lines=[`<div><span>Price on ${H(t.store||'')}</span><b>${M(t.price)}</b></div>`,t.disc?`<div class="g"><span>Discount from MRP</span><b>${M(t.disc)}</b></div>`:'',t.off?`<div class="g"><span>Coupons + bank offers</span><b>−${M(t.off)}</b></div>`:'',t.cb?`<div class="g"><span>Cashback</span><b>−${M(t.cb)}</b></div>`:''].join('');
         return `<div class="ppx-row pp-lens-feature" data-row="total"><div class="ppx-row-head"><div><h3>${H(r.title)}</h3><small>${H(r.sub)}</small></div>${see}</div>
-          <div class="pp-lf-body"><a class="pp-lf-top" href="#/product/${encodeURIComponent(f.p.id)}"><span class="ph ${img.surface}">${img.img}</span><span class="pp-lf-c">${f.p.brand?`<small>${H(f.p.brand)}</small>`:''}<b>${H(f.p.name)}</b><span class="pp-lf-pr">${M(t.price)}${f.d.sav?.mrp>t.price?` <s>${M(f.d.sav.mrp)}</s>`:''} <i>at ${H(t.store||'')}</i></span><span class="pp-lf-save">Save ${t.cb?'up to ':''}${M(t.sum)} in total</span><span class="pp-lf-parts">${parts}</span></span></a>
+          <div class="pp-lf-body"><div class="pp-ts">
+            <div class="pp-ts-l"${(()=>{const c=dxColor(String(t.store||'').toLowerCase().replace(/[^a-z0-9]/g,''));return c?` style="--c:${c}"`:' style="--c:#B8862B" data-ppx-autotint="1"';})()}><span class="pp-ts-st">${ic?`<img src="${H(ic)}" alt="" loading="lazy">`:`<b aria-hidden="true">${H(String(t.store||'?').charAt(0))}</b>`}<span><b>${H(t.store||'')}</b><small>Best total price here</small></span></span>
+              <a class="pp-ts-ph" href="${ph}" aria-label="${H(f.p.name)} details"><span class="ph">${f.d.photo?`<img src="${H(f.d.photo)}" alt="" loading="lazy">`:''}</span></a></div>
+            <div class="pp-ts-r"><div class="pp-ts-hd"><span class="pp-ts-tag">★ BIGGEST TOTAL SAVING</span>${f.p.brand?`<span class="pp-ts-br">${H(f.p.brand)}</span>`:''}<a class="pp-ts-nm" href="${ph}" title="${H(f.p.name)}">${H(f.p.name)}</a></div>
+              <span class="pp-ts-tot">Save ${t.cb?'up to ':''}${M(t.sum)} in total${mrp?`<small>MRP ${M(mrp)}</small>`:''}</span>
+              <div class="pp-ts-bd">${lines}</div>
+              <div class="pp-ts-pay"><span>You pay</span><b>${M(t.pay)}</b></div>
+              ${buy?`<a class="pp-ts-buy" href="${H(buy)}" target="_blank" rel="sponsored noopener noreferrer" data-product-id="${H(f.p.id)}"><span>Buy on ${H(t.store)}</span><em aria-hidden="true">→</em></a>`:`<a class="pp-ts-buy" href="${ph}"><span>See best price</span><em aria-hidden="true">→</em></a>`}
+            </div></div>
           <div class="ppx-row-track">${r.items.slice(1).map(x=>hlMini(x.p,x.d,optOf(x))).join('')}</div></div></div>`;
       }
       return `<div class="ppx-row" data-row="${H(r.key)}"><div class="ppx-row-head"><div><h3>${H(r.title)}</h3><small>${H(r.sub)}</small></div>${see}</div><div class="ppx-row-track">${r.items.map(x=>hlMini(x.p,x.d,optOf(x))).join('')}</div></div>`;
@@ -4309,7 +4191,7 @@ function goHomeFresh(){
    nothing to go back to (opened from a link) → Home */
 function navCanBack(){const s=navSnaps[navKey()];return !!(s&&s.prev&&navSnaps[s.prev]);}
 function goBack(){closeAllPanels();if(navCanBack())history.back();else goHomeFresh();}
-window.ppGoBack=goBack;
+window.ppGoBack=goBack;window.ppCanBack=navCanBack;
 window.ppGoHomeFresh=goHomeFresh;
 document.addEventListener('click',e=>{
   const t=e.target.closest&&e.target.closest('a.brand,#homeNavBtn,[data-ppx-nav="home"],.footer [data-scroll="#home"]');
@@ -4399,7 +4281,7 @@ navEnsureKey();
   }
   async function tintTile(tile){
     if(!tile||tile.dataset.ppxAutotint!=='1')return;
-    const im=tile.querySelector('.ppx-dx-pill img');const src=im&&(im.currentSrc||im.getAttribute('src'));
+    const im=tile.querySelector('.ppx-dx-pill img,.pp-ts-st>img');const src=im&&(im.currentSrc||im.getAttribute('src'));
     if(!src){tile.dataset.ppxAutotint='x';return;}
     tile.dataset.ppxAutotint='p';
     const col=await colorFor(src);

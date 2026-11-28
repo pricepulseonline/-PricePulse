@@ -85,5 +85,5 @@
     setTimeout(()=>{try{render(v);}catch(_){}},90);
   });
   document.addEventListener('click',e=>{if(e.target.closest('[data-sb-clear],.category-nav [data-cat],.deal-tabs button'))document.getElementById('ppsBox')?.remove();},true);
-  window.ppSmartSearch={parse,picks,render};
+  window.ppSmartSearch={parse,picks,render,isSentence:q=>{try{return isSentence(q,parse(q));}catch(_){return false;}}};
 })();

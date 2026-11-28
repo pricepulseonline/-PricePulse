@@ -10,7 +10,6 @@
 /* ===== L47 line icons (replace emoji) ===== */
 .ppf-ei{display:inline-flex;vertical-align:-.14em;font-style:normal;margin-right:.35em}
 .ppf-ei svg{width:1.05em;height:1.05em;display:block}
-.ppf-cp-soon>span .ppf-ei{margin:0}.ppf-cp-soon>span .ppf-ei svg{width:34px;height:34px}
 
 /* ===== L38 Price Check store list: no bubbles, two fixed groups ===== */
 .ppf-stores{display:block!important;max-width:1000px;margin:22px auto 0!important;text-align:center}
@@ -33,7 +32,6 @@ section.ppf-os .ppf-lchip{background:transparent!important;border-color:transpar
 section.ppf-os .ppf-lchip:hover{background:rgba(255,255,255,.08)!important}
 section.ppf-os .ppf-lchip.is-on{background:rgba(246,217,138,.16)!important;color:#F6D98A!important;box-shadow:inset 0 -2px 0 #F6D98A!important}
 /* type chips (All / Coupons / Bank offers / Gift cards) */
-.ppf-tchip{display:inline-flex;align-items:center}
 
 /* ===== L31 "Works with": icons stand alone (no extra white ring box) ===== */
 .pp-ob-ic{width:36px!important;height:36px!important;margin-left:6px!important;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:visible!important}
@@ -73,7 +71,7 @@ body .category-nav .pp-home-nav.is-on::after{transform:scaleX(0)!important}
 .ppx-dx-hd .ppx-dx-pill .pp79-sname{overflow:visible!important;text-overflow:clip!important;font-size:15px;white-space:normal;line-height:1.15}
 
 /* ===== L42 sentence case: badges, labels and card tags are not ALL CAPS (only tiny eyebrow labels stay capitals) ===== */
-.ppx-badge,.ppx-verdict,.ppx-pc-verdict,.ppx-det-f span,.ppx-det-price>span:first-child,.ppx-dl-selects label,.ppx-dl-cat,.ppx-pc-prod .nm small,.ppx-mini-brand,.ppx-mini .br,.ppf-okind,.pp-sale-chip,.ppx-dx-tag,.ppx-hero-kicker,.ppx-tag,.ppx-v-pre,.ppx-tile-badge,.ppx-dx-low,.pp-soon,.pcs-scene small,.pp-lf-c small,.ppf-os-row,.ppx-pc-score small,.ppx-pc-meta span{text-transform:none!important;letter-spacing:.005em!important}
+.ppx-badge,.ppx-verdict,.ppx-pc-verdict,.ppx-dl-selects label,.ppx-dl-cat,.ppx-pc-prod .nm small,.ppx-mini-brand,.ppx-mini .br,.ppf-okind,.pp-sale-chip,.ppx-dx-tag,.ppx-hero-kicker,.ppx-tag,.ppx-v-pre,.ppx-tile-badge,.ppx-dx-low,.pp-soon,.pcs-scene small,.pp-lf-c small,.ppf-os-row,.ppx-pc-score small,.ppx-pc-meta span{text-transform:none!important;letter-spacing:.005em!important}
 
 /* ===== L32 Deal Radar "Biggest total saving" (desktop): white photo box hugs the photo, no empty white sides ===== */
 @media (min-width:901px){.pp-lf-top .ph{display:flex!important;align-items:center;justify-content:center;width:fit-content!important;min-width:0;max-width:100%;margin-inline:auto!important}
@@ -137,8 +135,6 @@ body .category-nav .pp-home-nav.is-on::after{transform:scaleX(0)!important}
 
 /* ===== L39 + L39b phone: coupons / card rewards = compact cards. Coupons page = 2 per row; Home dark strip = swipe row with ~2 narrow cards visible ===== */
 @media (max-width:640px){
-  .ppf-cp-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
-  .ppf-cp-cards{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
   .ppf-tk{padding:10px 10px 9px!important;border-radius:15px}
   .ppf-tk::before{top:10px;bottom:10px;width:3px}
   .ppf-tk-top{min-height:24px;gap:4px}
@@ -156,16 +152,14 @@ body .category-nav .pp-home-nav.is-on::after{transform:scaleX(0)!important}
   .ppf-tk-go{font-size:11.5px!important;height:32px!important;padding:0 8px!important;width:100%;justify-content:center;margin-top:6px}
   .ppf-tk-act{display:flex;flex-direction:column;align-items:stretch}
   /* card reward tiles on the Coupons page: 2 per row, name under the badge */
-  .ppf-cp-card{display:grid!important;grid-template-columns:auto 1fr;grid-template-areas:"b v" "n n";gap:6px 8px;padding:10px!important;margin:0!important;align-items:center}
   .ppf-cp-card>.ppf-bk{grid-area:b}
-  .ppf-cp-card>.ppf-cp-pct{grid-area:v;justify-self:end;text-align:right;display:grid;justify-items:end;padding:0}
   .ppf-cp-card>.ppf-cr-n{grid-area:n}
   .ppf-cp-cards .ppf-cr-n b{font-size:12px}
   .ppf-cp-cards .ppf-cr-n small{font-size:10.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .ppf-cp-cards .ppf-cr-v b{font-size:13px}
   /* Home dark strip: narrower cards so about two fit on the screen */
   .ppf-sc .ppf-ocs>.ppf-tk{flex:0 0 min(44vw,176px)!important}
-  .ppf-sc .ppf-cr,.ppf-sc .ppf-crt{flex:0 0 min(44vw,176px)!important}
+  .ppf-sc .ppf-cr{flex:0 0 min(44vw,176px)!important}
   .ppf-sc .ppf-oc{flex:0 0 min(44vw,176px)!important}
 }
 
@@ -195,7 +189,6 @@ body .category-nav .pp-home-nav.is-on::after{transform:scaleX(0)!important}
 }
 
 /* ===== L41 phone: product page ===== */
-.pp80-buybar{display:none}
 @media (max-width:760px){
   .pp80-titlerow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
   .pp80-titlerow h1{flex:1 1 auto;min-width:0;margin:0}
@@ -211,11 +204,6 @@ body .category-nav .pp-home-nav.is-on::after{transform:scaleX(0)!important}
   .pp80-fold.is-folded .ppx-panel-head~*{display:none!important}
   .pp80-fold.is-folded{padding-bottom:14px!important}
   /* sticky buy bar sits right above the bottom navigation */
-  .pp80-buybar{display:flex;position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:60;align-items:center;justify-content:space-between;gap:12px;padding:8px 8px 8px 14px;border-radius:16px;background:#10211B;color:#fff;box-shadow:0 14px 30px -10px rgba(0,0,0,.55);transform:translateY(140%);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease}
-  .pp80-buybar.is-on{transform:none;opacity:1;pointer-events:auto}
-  .pp80-buybar small{display:block;font:700 10.5px/1 Manrope,system-ui,sans-serif;color:#9FB8AD;margin-bottom:3px}
-  .pp80-buybar b{font:800 19px/1 Sora,Manrope,system-ui,sans-serif;letter-spacing:-.01em}
-  .pp80-buybar button{border:0;border-radius:12px;padding:0 16px;height:42px;font:800 13.5px Manrope,system-ui,sans-serif;color:#2A1E05;background:linear-gradient(135deg,#F6D98A,#E8B954);white-space:nowrap}
 }
 
 /* Live deals filters: never wider than the screen at tablet width */
@@ -262,15 +250,20 @@ body .pp-retailers>.pp-retailer-chip .pp-retailer-status,body .pp-retailers>.pp-
 }
 @media (max-width:359px){body .site-header .brand-copy small{font-size:6.5px!important;letter-spacing:.09em!important}body .site-header .brand-mark{width:42px!important;height:42px!important}}
 
-/* ===== V281 L9 phone menu: ONE swipe row like desktop - All categories, Sales, Coupons, Gift cards (Soon), Price check, Live deals (last) ===== */
+/* ===== V281 L9 phone menu: ONE swipe row like desktop - All categories, Sales, Coupons, Gift cards (Soon), Price check, Live deals (last, V418 sticky on the right) ===== */
 @media (max-width:700px){
   body .category-nav{justify-content:flex-start!important;overflow-x:auto!important;flex-wrap:nowrap!important;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity;padding-right:14px!important}
   body .category-nav::-webkit-scrollbar{display:none}
   body .category-nav>*{flex:0 0 auto!important;scroll-snap-align:start}
-  body .category-nav a.pp-mnav,body .category-nav #allCategoriesBtn{min-width:64px;padding:6px 8px 7px!important}
+  body .category-nav a.pp-mnav,body .category-nav #allCategoriesBtn{min-width:0;padding:6px 7px 7px!important} /* V423: no fixed width - every item = its label + 7px each side, so the gaps between labels are equal */
   body .category-nav a.pp-mnav[data-pp-mnav="gift-cards"]{display:flex!important}
   body .category-nav .pp-soon{display:inline-block!important;font-size:8px!important;line-height:1;padding:2px 4px;border-radius:6px;margin-top:1px}
-  body .category-nav .deals-nav{margin-left:6px!important;flex:0 0 auto!important}
+  body .category-nav .deals-nav{margin-left:6px!important;flex:0 0 auto!important;position:sticky!important;right:0;z-index:2;box-shadow:-14px 0 12px -4px #fff} /* V418: Live deals always in view on the right, the menu scrolls under it */
+  /* V422: Live deals = same shape as the other menu items (dot on top like their icons, same small text), gold kept; small gap before it */
+  html body .category-nav .deals-nav.ppx-deals-pill{flex-direction:column!important;justify-content:center!important;gap:2px!important;padding:6px 9px 7px!important;font-size:10.5px!important;font-weight:800!important;line-height:1.15!important;border-radius:12px!important;min-height:0!important}
+  html body .category-nav .deals-nav.ppx-deals-pill .pp-live-dot{margin:6px 0 5px!important}
+  html body .category-nav .pp-mnav-space{flex:1 0 4px!important;min-width:4px!important}
+  body .category-nav #pp84App{position:sticky!important;z-index:2;background:#fff;box-shadow:-14px 0 12px -4px #fff} /* V421: Get app sticks right beside Live deals (right = Live width, set in polish-v284.js) */
 }
 
 /* ===== V281 L5: Top brands / Top stores spotlight = old look on desktop too: BIG photo box left, info right ===== */

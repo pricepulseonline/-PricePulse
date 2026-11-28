@@ -29,6 +29,12 @@
       <p id="ppReqMsg" class="muted" role="status"></p>
       <div id="ppReqList" class="pp-deals-list"></div>
     </section>
+    <section class="pp-deals-admin-card pp-growth-card" id="ppFindCard">
+      <div class="pp-deals-admin-head"><div><h2>Find page answers</h2><p class="muted">Where each Price check search got its prices from. <b>Site</b> = verified catalog, <b>Cache</b> = a price an extension user saw in the last 48 h, <b>Extension</b> = live check, <b>AI</b> = web search, <b>None</b> = no price found. Names with no data are the products to add next.</p></div><span class="pp-deals-admin-badge">📊 SOURCES</span></div>
+      <div class="pp-growth-tabs" role="tablist"><button type="button" data-find-days="1">Today</button><button type="button" data-find-days="7" class="is-on">7 days</button><button type="button" data-find-days="30">30 days</button></div>
+      <p id="ppFindMsg" class="muted" role="status"></p>
+      <div id="ppFindList" class="pp-deals-list"></div>
+    </section>
     <section class="pp-deals-admin-card pp-growth-card">
       <div class="pp-deals-admin-head"><div><h2>Sale countdown + Sales page</h2><p class="muted">Shown as a strip above the home hero from 21 days before the sale starts until it ends, and on the Sales page (#/sales) with the store's colours. Only <b>Active</b> sales are shown.</p></div><span class="pp-deals-admin-badge">⏱ SALES</span></div>
       <form id="ppSaleForm" class="pp-deals-form">
@@ -99,12 +105,28 @@
     $('ppCbSave').addEventListener('click',saveCb);$('ppCbClear').addEventListener('click',clearCb);$('ppCbSetSave').addEventListener('click',saveCbSet);$('ppCbReload').addEventListener('click',loadCb);$('ppCbNoMatchBtn').addEventListener('click',loadNoMatch);$('ppAppSave').addEventListener('click',saveApps);
     $('ppSaleReset').addEventListener('click',resetSale);
     $('ppReqRefresh').addEventListener('click',loadAll);
+    $('ppFindCard').addEventListener('click',e=>{const b=e.target.closest('[data-find-days]');if(!b)return;findDays=Number(b.dataset.findDays)||7;$('ppFindCard').querySelectorAll('[data-find-days]').forEach(x=>x.classList.toggle('is-on',x===b));loadFind();});
     document.querySelector('[data-admin-view="growth"]')?.addEventListener('click',()=>setTimeout(loadAll,0));
     resetSale();
     [0,900,2200].forEach(t=>setTimeout(()=>{if(document.body.dataset.adminView==='growth')loadAll()},t));
   }
   const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e'}};
-  async function loadAll(){await Promise.all([loadReqs(),loadSales(),loadCb()]);}
+  async function loadAll(){await Promise.all([loadReqs(),loadSales(),loadCb(),loadFind()]);}
+  /* V434 STEP 6: Find page answers (pp_admin_find_summary) */
+  let findDays=7;
+  async function loadFind(){
+    if(!ready())return;
+    msg('ppFindMsg','Loading…');
+    const q=await api.rpc('pp_admin_find_summary',{p_days:findDays});
+    if(q.error){msg('ppFindMsg',missing(q.error)?'Run supabase-find-log-v1.sql once in Supabase, then refresh.':q.error.message,true);return}
+    const d=q.data||{},t=Number(d.total)||0,bs=d.by_source||{},bk=d.by_kind||{};
+    msg('ppFindMsg',`${t} search${t===1?'':'es'} · ${Number(bk.name)||0} by name · ${Number(bk.link)||0} by link`);
+    const pct=n=>t?Math.round(n*100/t)+'%':'0%';
+    const src=[['site','Site (verified)'],['cache','Cache (seen in 48 h)'],['extension','Extension (live)'],['amazon','Amazon API'],['ai','AI (web)'],['none','None (no price)']];
+    const none=Array.isArray(d.none_top)?d.none_top:[];
+    $('ppFindList').innerHTML=`<div class="pp-deals-row"><div style="min-width:0;width:100%;max-width:520px">${src.map(([k,n])=>{const c=Number(bs[k])||0;return `<p style="display:flex;justify-content:space-between;gap:12px;margin:4px 0"><span>${h(n)}</span><b>${c} · ${pct(c)}</b></p>`}).join('')}</div></div>
+      <div class="pp-deals-row"><div style="min-width:0"><h3>No price found: most searched names</h3>${none.length?none.map(x=>`<p style="margin:3px 0">${h(x.q)} <span class="pp-deals-chip">${h(x.n)}×</span></p>`).join(''):'<p class="muted">Nothing yet.</p>'}</div></div>`;
+  }
   /* V278: cashback - synced Cuelinks rules + own rules + share setting + status + products with no match + app links */
   let cbRows=[],cbStat=null;
   const rs=v=>'₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2});

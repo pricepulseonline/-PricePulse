@@ -81,10 +81,12 @@ Deno.serve(async (req) => {
     const stale = asins.filter((a) => !have.has(a) || now - new Date(have.get(a).checked_at).getTime() > FRESH_MS);
 
     const fresh = new Map<string, any>();
+    const dbg: any = {};
     if (stale.length) {
       try {
         const t = await fetch(TOKEN_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ grant_type: "client_credentials", client_id: id, client_secret: secret, scope: "creatorsapi::default" }) });
         const tj = await t.json().catch(() => ({}));
+        dbg.token = { status: t.status, error: tj.error, description: tj.error_description || tj.message, has_token: !!tj.access_token };
         if (t.ok && tj.access_token) {
           const r = await fetch(API_URL, {
             method: "POST",
@@ -92,6 +94,7 @@ Deno.serve(async (req) => {
             body: JSON.stringify({ itemIds: stale, itemIdType: "ASIN", partnerTag: tag, marketplace: MARKETPLACE, resources: ["offersV2.listings.price", "itemInfo.title", "images.primary.small"] }),
           });
           const rj = await r.json().catch(() => ({}));
+          dbg.api = { status: r.status, body: JSON.stringify(rj).slice(0, 700) };
           for (const it of rj?.itemResults?.items || []) {
             const s = shapeItem(it, tag);
             if (s.asin && s.price) {
@@ -102,7 +105,7 @@ Deno.serve(async (req) => {
             }
           }
         }
-      } catch (_) { /* API down or access paused: fall back to what is stored (max 24h old) */ }
+      } catch (e) { dbg.exception = String(e).slice(0, 300); /* API down or access paused: fall back to what is stored (max 24h old) */ }
     }
 
     const items: any[] = [], missing: string[] = [];
@@ -111,7 +114,7 @@ Deno.serve(async (req) => {
       else if (have.has(a)) { const r = have.get(a); items.push({ asin: a, price: Math.round(Number(r.price)), title: r.title, image: r.image_url, url: r.detail_url, checked_at: new Date(r.checked_at).toISOString(), cached: true }); }
       else missing.push(a);
     }
-    return json({ ok: true, items, missing });
+    return json({ ok: true, items, missing, ...(body?.debug === true ? { debug: dbg } : {}) });
   } finally {
     await sql.end({ timeout: 2 });
   }

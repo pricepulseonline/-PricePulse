@@ -14,7 +14,9 @@
     const host=$('ppGrowthAdmin');if(!host)return false;if($('ppAiAdmin'))return true;
     const w=document.createElement('section');w.id='ppAiAdmin';w.className='pp-deals-admin-card pp-growth-card';
     w.innerHTML=`<div class="pp-deals-admin-head"><div><h2>AI link compare</h2><p class="muted">Price Check page: AI finds the same product on other stores, our server reads each store page for the price. AI prices are never shown. Over the monthly budget the site shows normal search links only.</p></div><span class="pp-deals-admin-badge">🤖 AI</span></div>
+      <div id="ppAiMaster" class="pp-ai-master"></div>
       <div id="ppAiStats" class="pp-ai-stats"></div>
+      <h3 class="pp-ai-h3">Where the money went</h3><div id="ppAiKinds" class="pp-ai-list"></div>
       <form id="ppAiForm" class="pp-so-form" autocomplete="off">
         <label>AI on<select name="enabled"><option value="true">On</option><option value="false">Off</option></select></label>
         <label>Main finder<select name="provider"><option value="claude">Claude</option><option value="gemini">Gemini</option></select></label>
@@ -36,7 +38,7 @@
       </form><div id="ppAiTestOut"></div>
       <h3 class="pp-ai-h3">Last links</h3><div id="ppAiList" class="pp-ai-list"></div>`;
     const st=document.createElement('style');
-    st.textContent=`.pp-ai-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}.pp-ai-stats div{border:1px solid #e3ebe7;border-radius:10px;padding:8px 10px;background:#fbfdfc}.pp-ai-stats b{display:block;font-size:18px}.pp-ai-stats small{color:#64756e}.pp-ai-bar{height:6px;border-radius:9px;background:#e8efeb;margin-top:6px;overflow:hidden}.pp-ai-bar i{display:block;height:100%;background:#1f7a55}.pp-ai-bar i.hot{background:#c2410c}.pp-ai-h3{margin:14px 0 6px;font-size:15px}.pp-ai-list{overflow-x:auto}.pp-ai-list table,#ppAiTestOut table{width:100%;border-collapse:collapse;font-size:12.5px}.pp-ai-list td,.pp-ai-list th,#ppAiTestOut td,#ppAiTestOut th{border-bottom:1px solid #edf2ef;padding:5px 6px;text-align:left;vertical-align:top}.pp-ai-list .bad{color:#a33}.pp-ai-url{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}#ppAiTestOut{margin:6px 0 4px}#ppAiTestOut pre{white-space:pre-wrap;font-size:11.5px;background:#f6f8f7;padding:8px;border-radius:8px;max-height:220px;overflow:auto}`;
+    st.textContent=`.pp-ai-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}.pp-ai-stats div{border:1px solid #e3ebe7;border-radius:10px;padding:8px 10px;background:#fbfdfc}.pp-ai-stats b{display:block;font-size:18px}.pp-ai-stats small{color:#64756e}.pp-ai-bar{height:6px;border-radius:9px;background:#e8efeb;margin-top:6px;overflow:hidden}.pp-ai-bar i{display:block;height:100%;background:#1f7a55}.pp-ai-bar i.hot{background:#c2410c}.pp-ai-h3{margin:14px 0 6px;font-size:15px}.pp-ai-master{display:flex;gap:12px;align-items:center;flex-wrap:wrap;border:2px solid #1f7a55;border-radius:12px;padding:10px 14px;margin:10px 0;background:#f2faf6}.pp-ai-master.off{border-color:#b91c1c;background:#fef2f2}.pp-ai-master b{font-size:16px}.pp-ai-master small{color:#64756e;flex:1;min-width:200px}.pp-ai-master button{padding:9px 18px;border-radius:9px;border:0;font-weight:800;color:#fff;background:#b91c1c;cursor:pointer}.pp-ai-master.off button{background:#1f7a55}.pp-ai-list{overflow-x:auto}.pp-ai-list table,#ppAiTestOut table{width:100%;border-collapse:collapse;font-size:12.5px}.pp-ai-list td,.pp-ai-list th,#ppAiTestOut td,#ppAiTestOut th{border-bottom:1px solid #edf2ef;padding:5px 6px;text-align:left;vertical-align:top}.pp-ai-list .bad{color:#a33}.pp-ai-url{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}#ppAiTestOut{margin:6px 0 4px}#ppAiTestOut pre{white-space:pre-wrap;font-size:11.5px;background:#f6f8f7;padding:8px;border-radius:8px;max-height:220px;overflow:auto}`;
     w.appendChild(st);
     const anchor=$('ppCardRewards')||$('ppStoreOffers');if(anchor)anchor.after(w);else host.prepend(w);
     $('ppAiForm').addEventListener('submit',save);
@@ -64,6 +66,13 @@
       <div><small>Cost per new link</small><b>${rs(per)}</b><small>${S.enabled===false?'AI is OFF':'AI is on'} · ${h(S.provider||'claude')}</small></div>
       <div><small>Stores with a price</small><b>${m.priced_rows||0} / ${m.rows||0}</b><small>rows read from store pages</small></div>
       <div><small>Links in cache</small><b>${data.cache||0}</b><small>re-used free for ${S.cache_hours||12} h</small></div>`;
+    const on=S.enabled!==false;
+    $('ppAiMaster').className='pp-ai-master'+(on?'':' off');
+    $('ppAiMaster').innerHTML=`<b>${on?'AI is ON':'AI is OFF'}</b><small>${on?'Every AI call can spend money: visitors, Telegram bot, admin tests, AI fill, offers, captions, reels, photo search.':'Everything is stopped, admin tests too. No AI money is spent. Prices come only from the extension and our own data.'}</small><button type="button" id="ppAiMasterBtn">${on?'Turn AI OFF':'Turn AI ON'}</button>`;
+    $('ppAiMasterBtn').onclick=()=>setEnabled(!on);
+    const KN={compare:'Price Check (visitors)',bot:'Telegram bot',test:'Admin test button',fill:'Admin AI fill',offer:'Offer reader',caption:'Instagram / WhatsApp caption',reel:'Reel hooks'};
+    const bk=data.by_kind||[],tot=bk.reduce((a,r)=>({n:a.n+Number(r.all_n||0),rs:a.rs+Number(r.all_rs||0)}),{n:0,rs:0});
+    $('ppAiKinds').innerHTML=bk.length?`<table><thead><tr><th>Used for</th><th>Calls (all time)</th><th>Today ₹</th><th>This month ₹</th><th>All time ₹</th></tr></thead><tbody>${bk.map(r=>`<tr><td>${h(KN[r.kind]||r.kind||'other')}</td><td>${r.all_n||0}</td><td>${rs(r.today_rs)}</td><td>${rs(r.month_rs)}</td><td>${rs(r.all_rs)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td><b>${tot.n}</b></td><td><b>${rs(bk.reduce((a,r)=>a+Number(r.today_rs||0),0))}</b></td><td><b>${rs(bk.reduce((a,r)=>a+Number(r.month_rs||0),0))}</b></td><td><b>${rs(tot.rs)}</b></td></tr></tbody></table><p class="muted">This is our own estimate of every call. The real bill is in the Anthropic Console (Usage page); if the two differ a lot, tell me.</p>`:'<p class="muted">No AI calls logged yet.</p>';
     const last=data.last||[];
     $('ppAiList').innerHTML=last.length?`<table><thead><tr><th>Time</th><th>Kind</th><th>Model</th><th>Link</th><th>Stores</th><th>Priced</th><th>₹</th><th>Note</th></tr></thead><tbody>${last.map(r=>`<tr class="${r.ok?'':'bad'}"><td>${h(t(r.created_at))}</td><td>${h(r.kind||'compare')}</td><td>${h(String(r.model||'').replace(/^claude-|^gemini-/,''))}</td><td><a class="pp-ai-url" href="${h(r.url)}" target="_blank" rel="noopener" title="${h(r.url)}">${h(r.url)}</a></td><td>${r.rows||0}</td><td>${r.priced||0}</td><td>${Number(r.cost_inr||0).toFixed(2)}</td><td><small>${h(noteText(r.note))}</small></td></tr>`).join('')}</tbody></table>`:'<p class="muted">No AI links yet.</p>';
     msg('ppAiMsg','');
@@ -76,12 +85,19 @@
   async function save(e){
     e.preventDefault();if(!ready())return;
     const d=Object.fromEntries(new FormData(e.target).entries());
-    const p={...d,enabled:d.enabled==='true'};
+    const p={...d};delete p.enabled;
     ['max_searches','cache_hours','per_ip_daily'].forEach(k=>{p[k]=d[k]===''?null:parseInt(d[k],10);});
     ['monthly_budget_inr','usd_inr'].forEach(k=>{p[k]=d[k]===''?null:Number(d[k]);});
     const {data,error}=await api.rpc('pp_ai_settings_save',{p});
     if(error||!data?.ok){msg('ppAiMsg',error?(notRun(error)?'Run supabase-ai-link-v1.sql first.':error.message):data?.error||'Not saved',true);return;}
     msg('ppAiMsg','Saved.');load();
+  }
+  async function setEnabled(v){
+    if(!ready())return;
+    if(v&&!confirm('Turn AI ON? Calls will start spending money again.'))return;
+    const {data,error}=await api.rpc('pp_ai_settings_save',{p:{enabled:v}});
+    if(error||!data?.ok){msg('ppAiMsg',error?error.message:(data?.error||'Not saved'),true);return;}
+    msg('ppAiMsg',v?'AI is ON.':'AI is OFF. Everything stopped.');load();
   }
   async function clearCache(){
     if(!ready()||!confirm('Clear all saved AI results? The next visit of each link runs the AI again (costs money).'))return;
@@ -92,6 +108,8 @@
     e.preventDefault();if(!ready())return;
     const d=Object.fromEntries(new FormData(e.target).entries());
     if(!/^https?:\/\//i.test(d.url||'')){$('ppAiTestOut').innerHTML='<p class="muted">Paste a full product link.</p>';return;}
+    if(S&&S.enabled===false){$('ppAiTestOut').innerHTML='<p class="muted" style="color:#a33">AI is OFF. Turn it ON first (a test costs about ₹3-5).</p>';return;}
+    if(!confirm('This test spends real money (about ₹3-5). Run it?'))return;
     const b=$('ppAiTestBtn');b.disabled=true;b.textContent='Running… (up to 60 s)';
     $('ppAiTestOut').innerHTML='';
     let r;

@@ -3,15 +3,38 @@
 //   CUELINKS_OFFERS_URL (optional, default below), CUELINKS_AUTH ('token' default, or 'bearer').
 // Cron note: Supabase Cron times out after 5 s, but the sync still finishes (checked 29 Oct 2026).
 // Test first:  .../functions/v1/cuelinks-sync?dry=1   (shows what it would save, saves nothing)
-// Only coupons WITH a code, only stores in STORES below (Cuelinks-approved). A coupon you Hide in Admin stays hidden.
+// Only coupons WITH a code. V300 (21 Nov 2026): ALL Cuelinks stores (no store list any more). Known store names map to our store keys
+// (STORES), any other store gets a key made from its campaign name. The saved url is the PLAIN store page; the site adds the
+// affiliate part only for stores the Admin auto-scan allows (ppAffOn / ppAffiliateUrl). A coupon you Hide in Admin stays hidden.
 import postgres from "npm:postgres@3.4.4";
 
 const STORES: [RegExp, string][] = [
-  [/nykaa\s*fashion/i, "nykaa-fashion"],
-  [/nykaa/i, "nykaa"],
-  [/tata\s*cliq/i, "tata-cliq"],
-  [/vijay\s*sales/i, "vijay-sales"],
+  [/nykaa\s*fashion/i, "nykaa-fashion"], [/nykaa\s*man/i, "nykaa-man"], [/nykaa/i, "nykaa"],
+  [/tata\s*cliq/i, "tata-cliq"], [/vijay\s*sales/i, "vijay-sales"], [/reliance\s*digital/i, "reliance-digital"],
+  [/^\s*flipkart/i, "flipkart"], [/^\s*amazon\b(?!\s*(pay|prime|fresh))/i, "amazon"], [/myntra/i, "myntra"], [/^\s*ajio(?!\s*luxe)/i, "ajio"],
+  [/croma/i, "croma"], [/jio\s*mart/i, "jiomart"], [/purplle/i, "purplle"], [/meesho/i, "meesho"], [/shopsy/i, "shopsy"],
+  [/\bboat\b/i, "boat"], [/bewakoof/i, "bewakoof"], [/decathlon/i, "decathlon"], [/first\s*cry/i, "firstcry"], [/^\s*nike/i, "nike"],
+  [/adidas/i, "adidas"], [/^\s*puma/i, "puma"], [/pepperfry/i, "pepperfry"], [/lenskart/i, "lenskart"], [/snapdeal/i, "snapdeal"],
+  [/big\s*basket/i, "bigbasket"], [/^\s*samsung/i, "samsung"], [/xiaomi|^\s*mi\s*(store|\.com)/i, "xiaomi"], [/one\s*plus/i, "oneplus"],
+  [/^\s*dell\b/i, "dell"], [/^\s*hp\b/i, "hp"], [/lenovo/i, "lenovo"], [/ikea/i, "ikea"], [/^\s*tira\b/i, "tira"],
+  [/apollo\s*pharmacy/i, "apollo-pharmacy"], [/pharm\s*easy/i, "pharmeasy"],
 ];
+/* any other store: a key from its campaign name ("Ajio Luxe - CPS (India)" -> "ajio-luxe") */
+const cleanName = (n: string) => n.replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s[-|–]\s/)[0]
+  .replace(/\b(cps|cpa|cpl|cpi|cpr|cpo|india|in|app|apps|web|new|only|affiliate|campaign|program|offers?)\b/gi, " ").replace(/\s+/g, " ").trim();
+const slugOf = (n: string) => STORES.find(([re]) => re.test(n))?.[1] ?? cleanName(n).toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+/* the plain store page: Cuelinks redirect links carry it in ?url= */
+function plainUrl(o: any): string | null {
+  for (const k of ["url", "landing_url", "destination_url", "affiliate_url"]) {
+    let v = pick(o, k); if (!v) continue;
+    try {
+      let u = new URL(String(v));
+      if (/(^|\.)(linksredirect\.com|clnk\.in|cuelinks\.com)$/i.test(u.hostname)) { const inner = u.searchParams.get("url"); if (!inner) continue; u = new URL(inner); }
+      if (/^https?:$/.test(u.protocol)) return u.toString();
+    } catch (_) { /* next field */ }
+  }
+  return null;
+}
 const URL_DEFAULT = "https://www.cuelinks.com/api/v2/offers.json";
 
 const pick = (o: any, ...keys: string[]) => { for (const k of keys) { const v = k.split(".").reduce((a: any, p) => a?.[p], o); if (v != null && v !== "") return v; } return null; };
@@ -30,8 +53,11 @@ function money(title: string, desc: string) {
   let flat: number | null = null;
   if (!pct) {
     for (const m of title.matchAll(new RegExp(RS, "ig"))) {
-      const before = title.slice(Math.max(0, (m.index ?? 0) - 16), m.index ?? 0);
-      if (!/(up\s*to|upto|max(?:imum)?|above|over|min(?:imum)?(?:\s*order)?(?:\s*of)?|worth|on)\s*$/i.test(before)) { flat = Number(m[1].replace(/,/g, "")); break; }
+      const at = m.index ?? 0, before = title.slice(Math.max(0, at - 16), at), after = title.slice(at + m[0].length, at + m[0].length + 14);
+      /* V300: a product PRICE is not a discount ("iPhone 17 from Rs. 94,900", "now Rs. 1999"): the amount must be followed by off / discount / cashback / savings */
+      if (/(up\s*to|upto|max(?:imum)?|above|over|min(?:imum)?(?:\s*order)?(?:\s*of)?|worth|on|from|at|only|now|for|price[ds]?|starting|starts|just|@|costs?)\s*$/i.test(before)) continue;
+      if (!/^\s*(extra\s*|instant\s*|flat\s*)?(off|discount|cash\s*back|savings?|less)\b/i.test(after)) continue;
+      const v = Number(m[1].replace(/,/g, "")); if (v > 0 && v <= 25000) { flat = v; break; }
     }
   }
   const cap = pct ? toNum(all.match(new RegExp("(?:up\\s*to|upto|max(?:imum)?(?:\\s*discount)?(?:\\s*of)?)\\s*" + RS, "i"))) : null;
@@ -61,22 +87,43 @@ function kindOf(title: string): { kind: string; bank: string | null } {
   if (b && pay) return { kind: "bank", bank: b.replace(/^upi$/i, "UPI") };
   return { kind: "coupon", bank: null };
 }
+/* not shopping stores (foreign software / hosting tools): skipped */
+const SKIP = /helium\s*10|omnisend|similarweb|namecheap|domain\.?com|pacdora|host\w*|\w*hosting|godaddy|semrush|\w*vpn\w*|nord\w*|grammarly|canva|\bwix\b|shopify|\bseo\b|chemicloud|cloudways|invideo|picwish|clevguard|wondershare|antivirus|norton|mcafee|kaspersky|bitdefender|\bsaas\b/i;
+/* Cuelinks' own campaign categories: software / hosting / VPN stores are skipped too */
+const SKIP_CAT = /hosting|software|vpn|web\s*(services?|tools?)|domains?|saas|antivirus|cyber\s*security|online\s*tools|b2b/i;
+const catText = (o: any) => { const c = o?.categories; return Array.isArray(c) ? c.map((x: any) => (typeof x === "string" ? x : x?.name ?? "")).join(" ") : c && typeof c === "object" ? Object.values(c).join(" ") : String(c ?? ""); };
+/* V300: a deal without a code ("Up to 60% off on shoes"): only the headline value, never counted in the net price (kind 'other') */
+function dealMoney(title: string) {
+  const p = [...title.matchAll(/(\d{1,2})\s*%\s*(?:off|discount)/gi)].map((m) => Number(m[1])).filter((v) => v > 0 && v <= 90);
+  if (p.length) return { pct: Math.max(...p), flat: null as number | null };
+  return { pct: null as number | null, flat: money(title, "").flat };
+}
 function mapOffer(o: any) {
   const store = String(pick(o, "campaign", "campaign_name", "campaign.name", "merchant", "store", "advertiser_name") ?? "");
-  const slug = STORES.find(([re]) => re.test(store))?.[1];
+  const slug = store.trim() ? slugOf(store) : "";
   const code = String(pick(o, "coupon_code", "code", "voucher_code") ?? "").trim();
-  if (!slug || !code || code.length > 30 || /no\s*code|not\s*required|n\/?a/i.test(code)) return null;
+  if (!slug || SKIP.test(store) || SKIP_CAT.test(catText(o)) || code.length > 30) return null;
+  const noCode = !code || /no\s*code|not\s*required|^n\/?a$/i.test(code);
   const title = String(pick(o, "title", "name", "offer_title") ?? "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
   const desc = String(pick(o, "description", "terms_and_condition", "terms") ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;|&amp;/g, " ");
   const till = day(pick(o, "end_date", "expiry_date", "valid_till", "end_at"));
   if (!title || (till && till < new Date().toISOString().slice(0, 10))) return null;
   const link = decodeURIComponent(String(pick(o, "url", "affiliate_url") ?? ""));
   if (slug === "tata-cliq" && (/luxury\.tatacliq/i.test(link) || /\bluxury\b/i.test(title))) return null; // Tata CLiQ Luxury codes do not work on tatacliq.com
+  const url = plainUrl(o);
+  const k = kindOf(title);
+  if (noCode) { /* no code: a bank offer keeps its value rules; anything else is a deal (kind 'other') */
+    if (k.kind === "emi" || !url) return null;
+    if (k.kind === "bank") { const m = money(title, desc); if (!m.pct && !m.flat) return null;
+      return { store: slug, kind: "bank", bank: k.bank, title, code: null, pct: m.pct, flat: m.flat, cap: m.cap, min_order: m.min, valid_till: till, category: null, source: "cuelinks", ext_id: String(pick(o, "id", "offer_id") ?? `${slug}:${title}`), url }; }
+    const d = dealMoney(title);
+    return { store: slug, kind: "other", bank: null, title, code: null, pct: d.pct, flat: d.flat, cap: null, min_order: null, valid_till: till, category: catOf(o, title, "", slug),
+      source: "cuelinks", ext_id: String(pick(o, "id", "offer_id") ?? `${slug}:${title}`), url };
+  }
   const m = money(title, desc);
   if (!m.pct && !m.flat) return null; // the code's own value is not clear: skip, never guess
-  const k = kindOf(title);
   return { store: slug, kind: k.kind, bank: k.bank, title, code, pct: m.pct, flat: m.flat, cap: m.cap, min_order: m.min, valid_till: till, category: k.kind === "coupon" ? catOf(o, title, code, slug) : null,
-    source: "cuelinks", ext_id: String(pick(o, "id", "offer_id") ?? `${slug}:${code}`), url: pick(o, "affiliate_url", "url") };
+    source: "cuelinks", ext_id: String(pick(o, "id", "offer_id") ?? `${slug}:${code}`), url };
 }
 
 Deno.serve(async (req) => {
@@ -97,8 +144,9 @@ Deno.serve(async (req) => {
     if (list.length < 100) break;
   }
   const rows = all.map(mapOffer).filter(Boolean) as any[];
-  const ours = all.filter((o) => STORES.some(([re]) => re.test(String(pick(o, "campaign", "campaign_name") ?? ""))));
-  if (dry) return Response.json({ ok: true, dry: true, fetched: all.length, our_stores: ours.length, with_code: ours.filter((o) => String(o.coupon_code ?? "").trim()).length, usable: rows.length, our_sample: ours.slice(0, 3).map((o) => ({ campaign: o.campaign, title: o.title, code: o.coupon_code, end: o.end_date })), sample_raw: (Array.isArray(raw0) ? raw0 : (raw0?.offers ?? raw0?.data ?? raw0))?.slice?.(0, 3) ?? raw0, rows: rows.slice(0, 20) });
+  const ours = all.filter((o) => String(pick(o, "campaign", "campaign_name") ?? "").trim());
+  const perStore = Object.entries(rows.reduce((a: any, r: any) => { a[r.store] = (a[r.store] || 0) + 1; return a; }, {})).sort((a: any, b: any) => b[1] - a[1]);
+  if (dry) return Response.json({ ok: true, dry: true, fetched: all.length, our_stores: ours.length, with_code: ours.filter((o) => String(o.coupon_code ?? "").trim()).length, usable: rows.length, by_kind: rows.reduce((a: any, r: any) => { a[r.kind] = (a[r.kind] || 0) + 1; return a; }, {}), stores: perStore.length, per_store: perStore.slice(0, 60), our_sample: ours.slice(0, 3).map((o) => ({ campaign: o.campaign, title: o.title, code: o.coupon_code, end: o.end_date })), sample_raw: (Array.isArray(raw0) ? raw0 : (raw0?.offers ?? raw0?.data ?? raw0))?.slice?.(0, 3) ?? raw0, rows: rows.slice(0, 20) });
   // write straight to the database (no API keys needed). Same coupon id = update; "active" is never changed, so Hidden stays hidden.
   const dbUrl = Deno.env.get("SUPABASE_DB_URL");
   if (!dbUrl) return Response.json({ ok: false, error: "SUPABASE_DB_URL is missing" }, { status: 500 });

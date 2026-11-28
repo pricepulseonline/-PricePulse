@@ -15,12 +15,16 @@
 .pp-cb-coin svg circle{display:none}
 .pp-cb b{font-weight:800}
 /* light surfaces: store rows, Saving stack, wishlist, compare, Price Check rows */
-.pp-cb-row,.pp-cb-stack,.pp-cb-tag{display:inline-flex!important;align-items:center;gap:6px;width:max-content;max-width:100%;
+.pp-cb-row,.pp-cb-tag{display:inline-flex!important;align-items:center;gap:6px;width:max-content;max-width:100%;
   padding:4px 11px 4px 5px;border-radius:999px;background:var(--pp78-gold-bg)!important;border:1px solid var(--pp78-gold-b);
   color:var(--pp78-gold-d)!important;font:700 12.5px/1.2 Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 10px -8px rgba(160,110,10,.6)}
 .pp-cb-row{margin-top:6px}
-.pp-cb-stack{margin:10px 0 0;padding:6px 14px 6px 6px;font-size:13.5px}
-.pp-cb-stack .pp-cb-coin{width:20px;height:20px}.pp-cb-stack .pp-cb-coin svg{width:12px;height:12px}
+.pp-cb-stack{display:inline-flex!important;align-items:center;gap:7px;flex:0 1 auto;min-width:0;margin:0;padding:6px 11px 6px 7px;border-radius:12px;background:linear-gradient(135deg,#F6D98A,#EBC25F)!important;border:0;color:#10211B!important;white-space:nowrap;box-shadow:0 6px 14px -8px rgba(0,0,0,.6)}
+.pp-cb-stack .pp-cb-coin{width:24px;height:24px;background:#10211B;box-shadow:none}.pp-cb-stack .pp-cb-coin svg{width:14px;height:14px;stroke:#F6D98A}
+.pp-cb-stack .pp-cb-2{display:grid;line-height:1.15}
+.pp-cb-stack em{font:800 9.5px Manrope,system-ui,sans-serif;letter-spacing:.09em;font-style:normal;opacity:.75}
+.ppf-stk-best .pp-cb-stack,.ppf-stk-best .pp-cb-stack .pp-cb-2{opacity:1}
+.ppf-stk-best .pp-cb-stack b{font:800 13px/1.15 Manrope,system-ui,sans-serif!important;color:#10211B!important}
 .pp-cb-tag{margin:4px 0 0;padding:3px 9px 3px 4px;font-size:11.5px;gap:5px;vertical-align:middle}
 .pp-cb-tag .pp-cb-coin{width:15px;height:15px}.pp-cb-tag .pp-cb-coin svg{width:9px;height:9px}
 .pp-cb small{display:none!important} /* V277 had "est. / after the return period" lines: never shown now */
@@ -35,7 +39,6 @@
 .pp-cb-chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;background:var(--pp78-gold-bg)!important;border:1px solid var(--pp78-gold-b);
   color:var(--pp78-gold-d)!important;font:800 11px Manrope,system-ui,sans-serif;font-style:normal}
 /* Deal Radar featured box parts */
-.pp-lf-parts em.is-cb{display:inline-flex;align-items:center;gap:5px;color:#F4D27E!important;border-color:rgba(232,185,84,.45)!important;background:rgba(232,185,84,.12)!important}
 .pp-lf-parts em.is-cb .pp-cb-coin{width:14px;height:14px}.pp-lf-parts em.is-cb .pp-cb-coin svg{width:8px;height:8px}
 
 /* ======================================================================================================

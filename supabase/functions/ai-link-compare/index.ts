@@ -2,7 +2,7 @@
 // Site (Price Check page) sends {url, cat}. Answer = same shape the extension gives the site:
 //   {ok, product:{title,brand,variant,image,store,storeName,price,mrp,category[]}, rows:[{store,url,price,mrp,inStock,seenAt,match,src:'web'}], offers:[]}
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY and/or GEMINI_API_KEY (at least one). Never put keys in the site or in chat.
-// Modes: compare (Price Check page, everyone), fill (Admin AI fill, admin only: {url, mode:'fill'}), expand (short share link -> real link, free), offer (admin: offer text -> fields), caption (admin: Instagram caption from our facts), reel (admin: reel hooks + script from our deal facts), photo (everyone: product name from a photo; budget + per-visitor limit apply).
+// Modes: compare (Price Check page, everyone), fill (Admin AI fill, admin only: {url, mode:'fill'}), expand (short share link -> real link, free), offer (admin: offer text -> fields), caption (admin: Instagram caption from our facts), reel (admin: reel hooks + script from our deal facts).
 // Settings: table pp_ai_settings (SQL supabase-ai-link-v1.sql) - on/off, model, budget cap, per-IP limit, cache hours, rates.
 // Test: POST {"url":"<store link>","dry":true} returns the engine answer without saving the cache (usage is still logged).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -611,40 +611,6 @@ Reply with ONLY: {"hooks":["",""],"script":""}`;
   return { ok: true, hooks: ai.ident.hooks.map((h: any) => String(h).slice(0, 140)).slice(0, 6), script: String(ai.ident.script).slice(0, 2500), usages, provider: model };
 }
 
-/* ---------------- P10: photo search - what product is in this photo? (name only, never a price) ---------------- */
-const SYS_PHOTO = "You identify a retail product from a photo for an Indian price-comparison site. Only name what you can read or clearly see (brand, model, size on the pack). If unsure, say so. Answer with JSON only.";
-export async function runPhoto(b64: string, media: string, cfg: RunCfg) {
-  const usages: Usage[] = [];
-  const prompt = `What product is this? Reply with ONLY: {"brand":"","model":"","variant":"","category":"mobiles|laptops|electronics|appliances|fashion|beauty|home|other","query":"short search text to find it in a store","sure":true}`;
-  const tries = plan(cfg, false);
-  for (const c of tries) {
-    const f = c.fetcher || fetch;
-    let j: any = null, ok = false;
-    const u: Usage = { provider: c.provider, model: c.model, input: 0, output: 0, searches: 0 };
-    try {
-      if (c.provider === "claude") {
-        const r = await f("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": c.apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model: c.model, max_tokens: 400, system: SYS_PHOTO, messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: media, data: b64 } }, { type: "text", text: prompt }] }] }) });
-        j = await r.json().catch(() => ({})); ok = r.ok;
-        u.input = Number(j?.usage?.input_tokens || 0); u.output = Number(j?.usage?.output_tokens || 0);
-        j = ok ? parseJson((j.content || []).map((b: any) => b.text || "").join("")) : null;
-      } else {
-        const r = await f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent`, { method: "POST", headers: { "x-goog-api-key": c.apiKey, "content-type": "application/json" },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: SYS_PHOTO }] }, contents: [{ role: "user", parts: [{ inline_data: { mime_type: media, data: b64 } }, { text: prompt }] }] }) });
-        j = await r.json().catch(() => ({})); ok = r.ok;
-        u.input = Number(j?.usageMetadata?.promptTokenCount || 0); u.output = Number(j?.usageMetadata?.candidatesTokenCount || 0);
-        j = ok ? parseJson((j?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || "").join("")) : null;
-      }
-    } catch { j = null; }
-    usages.push(u);
-    if (j && (j.query || j.model)) {
-      const str = (v: any, n: number) => String(v ?? "").trim().slice(0, n);
-      return { ok: true, usages, provider: c.model, product: { brand: str(j.brand, 60), model: str(j.model, 80), variant: str(j.variant, 80), category: str(j.category, 20), query: str(j.query || [j.brand, j.model, j.variant].filter(Boolean).join(" "), 90), sure: j.sure !== false } };
-    }
-  }
-  return { ok: false, error: "could not tell the product", usages, provider: "" };
-}
-
 /* ---------------- short share links (phone apps share these) -> the real product link ---------------- */
 // Only the redirect address is read (redirect: manual), never the page itself - also for amzn.in.
 export const SHORT = /^(amzn\.in|amzn\.to|amzn\.eu|a\.co|dl\.flipkart\.com|fkrt\.it|fkrt\.cc|fktr\.in|myntr\.it|ajio\.me|ajiio\.in|nyk\.aa|nykaa\.me|bit\.ly|tinyurl\.com|t\.co|cutt\.ly|shorturl\.at|meesho\.com\/s|wsli\.nk|extp\.in|bitli\.in|ekaro\.in|earnkaro\.com)$/i;
@@ -688,12 +654,11 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (!/^https?:\/\//i.test(url)) return out({ ok: false, error: "not a link" }, 400);
     return out({ ok: true, url: isShort(url) ? await expand(url) : url });
   }
-  const mode = body.mode === "fill" ? "fill" : body.mode === "offer" ? "offer" : body.mode === "caption" ? "caption" : body.mode === "reel" ? "reel" : body.mode === "photo" ? "photo" : "compare";
+  const mode = body.mode === "fill" ? "fill" : body.mode === "offer" ? "offer" : body.mode === "caption" ? "caption" : body.mode === "reel" ? "reel" : "compare";
   const offerText = String(body.text || "").trim().slice(0, 4000);
   let key = "";
   if (mode === "offer") { if (offerText.length < 8) return out({ ok: false, error: "no text" }, 400); key = "offer"; }
   else if (mode === "caption" || mode === "reel") { key = mode; }
-  else if (mode === "photo") { const im = String(body.image || ""); if (!/^[A-Za-z0-9+/=]{200,2000000}$/.test(im) || !/^image\/(jpeg|png|webp)$/.test(String(body.media || ""))) return out({ ok: false, error: "bad image" }, 400); key = "photo"; }
   else { try { if (!/^https?:\/\//i.test(url)) throw 0; key = linkKey(url); } catch { return out({ ok: false, error: "not a link" }, 400); } }
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -702,7 +667,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
 
   // Admin-only calls (fill, test runs): checked with the caller's own sign-in
   let admin = false;
-  if ((mode !== "compare" && mode !== "photo") || body.dry) {
+  if (mode !== "compare" || body.dry) {
     const auth = req.headers.get("authorization") || "";
     try {
       const as = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
@@ -711,7 +676,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     } catch { admin = false; }
     if (!admin) return out({ ok: false, error: "admin only" }, 403);
   }
-  if (s.enabled === false && !admin) return out({ ok: false, error: "off" });
+  if (s.enabled === false) return out({ ok: false, error: "off" }); // master switch: stops everything, admin tests included
 
   // 1. cache (same link for everyone)
   const cacheH = Number(s.cache_hours ?? 12);
@@ -752,7 +717,6 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (mode === "offer") res = await runOffer(offerText, cfg);
     else if (mode === "caption") res = await runCaption(body.facts || {}, body.lang === "hinglish" ? "hinglish" : "english", cfg);
     else if (mode === "reel") res = await runReel(body.facts || [], body.lang === "english" ? "english" : "hinglish", cfg);
-    else if (mode === "photo") res = await runPhoto(String(body.image), String(body.media), cfg);
     else {
       const real = isShort(url) ? await expand(url) : url;
       res = mode === "fill" ? await runFill(real, cfg) : await run(real, cat, cfg);
@@ -763,12 +727,13 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const usages: Usage[] = res.usages || [];
   const cost = costInr(usages, s.rates || {}, Number(s.usd_inr ?? 88));
   const sum = (k: "input" | "output" | "searches") => usages.reduce((a, u) => a + (u[k] || 0), 0);
-  await db.from("pp_ai_usage").insert({
-    ip_hash: ipHash, link_key: key, url: mode === "offer" ? offerText.slice(0, 200) : mode === "caption" ? String(body.facts?.name || "").slice(0, 200) : mode === "photo" ? "photo search" : mode === "reel" ? "reel: " + (Array.isArray(body.facts) ? body.facts.map((f: any) => f?.name).join(", ") : "").slice(0, 190) : url.slice(0, 600), kind: mode, model: usages.map((u) => u.model).join(" > ") || res.provider || "",
+  const { error: logErr } = await db.from("pp_ai_usage").insert({
+    ip_hash: ipHash, link_key: key, url: mode === "offer" ? offerText.slice(0, 200) : mode === "caption" ? String(body.facts?.name || "").slice(0, 200) : mode === "reel" ? "reel: " + (Array.isArray(body.facts) ? body.facts.map((f: any) => f?.name).join(", ") : "").slice(0, 190) : url.slice(0, 600), kind: viaBot ? "bot" : body.dry ? "test" : mode, model: usages.map((u) => u.model).join(" > ") || res.provider || "",
     input_tokens: sum("input"), output_tokens: sum("output"), searches: sum("searches"),
     cost_inr: cost, ok: !!res.ok, rows: res.rows?.length || 0, priced: (res.rows || []).filter((x: any) => x.price != null).length,
     note: res.error ? String(res.error).slice(0, 200) : (res.dropped?.length ? JSON.stringify(res.dropped).slice(0, 900) : null),
   });
+  if (logErr) console.error("pp_ai_usage insert failed:", logErr.message);
   if (!res.ok) return out({ ok: false, error: res.error || "failed" });
   if (mode !== "compare") return out({ ...res, cost_inr: cost });
   const result = { ok: true, product: res.product, rows: res.rows.map(({ title: _t, slug: _s, ...x }: any) => x), offers: [], provider: res.provider, at: new Date().toISOString() };

@@ -146,15 +146,17 @@ function ppSearchDistance(a,b,maxDistance=2){
 }
 
 function ppSearchWordMatches(queryWord,searchWords,searchText){
+  /* V414: a model number (6, s25, 5g, 128gb) must be a whole word of the product, never a piece of another word or a typo of it */
+  if(/\d/.test(queryWord))return searchWords.some(w=>w===queryWord);
   const variants=[queryWord,...(PP_SEARCH_ALIASES[queryWord]||[])];
   for(const variant of variants){
     if(searchText.includes(variant))return true;
     for(const word of searchWords){
       if(word===variant)return true;
       // Partial typing remains useful ("moist" -> moisturizer), but only from 3 chars.
-      if(Math.min(variant.length,word.length)>=3 && (word.startsWith(variant)||variant.startsWith(word)))return true;
+      if(Math.min(variant.length,word.length)>=3 && (word.startsWith(variant)||(word.length>=5&&variant.startsWith(word))))return true; /* V414: typing a piece of a word is ok; a short word (air) is not the start of airpods */
       const maxTypos=Math.max(variant.length,word.length)>=7?2:1;
-      if(Math.min(variant.length,word.length)>=4 && ppSearchDistance(variant,word,maxTypos)<=maxTypos)return true;
+      if(Math.min(variant.length,word.length)>=4 && variant[0]===word[0] && ppSearchDistance(variant,word,maxTypos)<=maxTypos)return true; /* V414: a typo keeps the first letter (iphone != phone) */
     }
   }
   // If the typed word itself is a small typo of an alias key (e.g. "crem" -> cream),
@@ -162,7 +164,7 @@ function ppSearchWordMatches(queryWord,searchWords,searchText){
   if(queryWord.length>=4){
     for(const [aliasKey,aliasValues] of Object.entries(PP_SEARCH_ALIASES)){
       const maxTypos=Math.max(queryWord.length,aliasKey.length)>=7?2:1;
-      if(ppSearchDistance(queryWord,aliasKey,maxTypos)<=maxTypos){
+      if(queryWord[0]===aliasKey[0]&&ppSearchDistance(queryWord,aliasKey,maxTypos)<=maxTypos){
         for(const variant of [aliasKey,...aliasValues]){
           if(searchText.includes(variant))return true;
           if(searchWords.some(word=>word===variant||(Math.min(variant.length,word.length)>=3&&(word.startsWith(variant)||variant.startsWith(word)))))return true;
@@ -179,7 +181,7 @@ function ppSmartSearchMatch(searchText,query){
   const normalizedText=ppNormalizeSearch(searchText);
   if(normalizedText.includes(normalizedQuery))return true;
   const searchWords=normalizedText.split(" ").filter(Boolean);
-  const queryWords=normalizedQuery.split(" ").filter(word=>word.length>1&&!PP_SEARCH_STOPWORDS.has(word));
+  const queryWords=normalizedQuery.split(" ").filter(word=>(word.length>1||/\d/.test(word))&&!PP_SEARCH_STOPWORDS.has(word));
   if(!queryWords.length)return true;
   return queryWords.every(word=>ppSearchWordMatches(word,searchWords,normalizedText));
 }
@@ -251,7 +253,8 @@ $("#siteSearch")?.addEventListener("submit",e=>{
   setTopCategoryActive("");
   filterProducts("all",search.value);
   go("#deals");
-  showToast(search.value?`Showing matches for "${search.value}"`:"Showing all products");
+  /* the "Showing matches" line is for the home deals only; a search that opens the Price Check page shows nothing here */
+  setTimeout(()=>{if(/^#\/find/.test(location.hash))return;showToast(search.value?`Showing matches for "${search.value}"`:"Showing all products");},200);
 });
 
 $$(".category-nav [data-cat]").forEach(btn=>{
@@ -3649,13 +3652,67 @@ function ppProUpgradePopup(reason){
     document.body.appendChild(el);
   }catch(e){showToast(ppDealAlertLimitMsg())}
 }
-function ppDealAlertLimitUpsell(){
-  if(ppPlusIsActive()){ppProUpgradePopup('alerts');return}
-  ppCloseWishlistDealAlertPopover();
-  closeDealAlertsPanel({silent:true});
-  renderPlusPanel();
-  showToast(ppDealAlertLimitMsg());
+/* V285: when the alert limit is hit, first explain WHY (which product, how many slots), then let the person choose.
+   Free -> Plus page (only after the click) | Plus -> Pro offer popup. */
+function ppLimitProductName(id){
+  try{if(!id)return '';const p=typeof getWishlistProduct==='function'?getWishlistProduct(String(id)):null;const n=p&&(p.name||p.title||p.product_name);return n?String(n).slice(0,80):''}catch(e){return ''}
 }
+function ppAlertLimitPopup(productId){
+  try{
+    const old=document.getElementById('ppAlertLimitPopup');if(old)old.remove();
+    const plus=ppPlusIsActive();
+    const lim=ppDealAlertLimit();const n=Number.isFinite(lim)?lim:DEAL_ALERT_PLUS_LIMIT;
+    const name=ppLimitProductName(productId);
+    const title=plus?`You've reached your ${n} Plus alerts`:`You've reached your free alert limit`;
+    const sub=plus?`Plus includes ${n} active Deal Alerts`:`Free plan includes ${n} active Deal Alerts`;
+    const slot=plus?`all ${n} Plus slots are in use`:`all ${n} free slots are in use`;
+    const why=name?`your new alert for <b>${escapeHTML(name)}</b> needs one more slot, and ${slot}.`:`your new alert needs one more slot, and ${slot}.`;
+    const next=plus?{l:'Pro',b:'Unlimited alerts',s:'Pro is ₹99 a month',cta:'Get Pro · ₹99 / month'}:{l:'Plus · ₹99/yr',b:`${DEAL_ALERT_PLUS_LIMIT} alerts`,s:'About ₹8 a month',cta:'Get Plus · ₹99 / year'};
+    const el=document.createElement('div');
+    el.id='ppAlertLimitPopup';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+    el.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(10,20,16,.58);display:flex;align-items:center;justify-content:center;padding:16px';
+    el.innerHTML=`<div class="pp-lm">
+      <div class="pp-lm-h"><span class="pp-lm-i"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><div><b>${title}</b><small>${sub}</small></div></div>
+      <div class="pp-lm-b">
+        <div class="pp-lm-why"><b>Why you're seeing this:</b> ${why}</div>
+        <div class="pp-lm-u"><span>Alerts in use</span><span>${n} of ${n}</span></div>
+        <div class="pp-lm-bar"><i></i></div>
+        <div class="pp-lm-c"><div><span>${plus?'Plus':'Free'}</span><b>${n} alerts</b><em>Your plan now</em></div><div class="pp-lm-n"><span>${next.l}</span><b>${next.b}</b><em>${next.s}</em></div></div>
+        <div class="pp-lm-btn"><button type="button" id="ppLmGo" class="pp-lm-go">${next.cta}</button><button type="button" id="ppLmMine" class="pp-lm-no">Manage my alerts</button></div>
+        <p class="pp-lm-f">Not now? <button type="button" id="ppLmClose">Close this</button> and remove an alert to free a slot.</p>
+      </div></div>
+      <style>
+      .pp-lm{background:#fff;max-width:470px;width:100%;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35);color:#10211B}
+      .pp-lm-h{display:flex;gap:12px;align-items:center;padding:16px 18px;background:linear-gradient(180deg,#14291F,#10211B);border-bottom:2px solid #E8B954;color:#fff}
+      .pp-lm-h b{display:block;font-size:17px;line-height:1.25}.pp-lm-h small{display:block;color:#C9DAD1;font-size:12.5px;margin-top:2px}
+      .pp-lm-i{flex:none;width:40px;height:40px;border-radius:12px;background:rgba(232,185,84,.16);border:1px solid #E8B954;color:#E8B954;display:flex;align-items:center;justify-content:center}
+      .pp-lm-b{padding:16px 18px}
+      .pp-lm-why{background:#F4F7F5;border-radius:12px;padding:11px 13px;font-size:13px;line-height:1.45;color:#33443C}.pp-lm-why b{color:#10211B}
+      .pp-lm-u{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:#33443C;margin:14px 0 6px}
+      .pp-lm-bar{height:8px;border-radius:8px;background:#E4EAE6;overflow:hidden}.pp-lm-bar i{display:block;height:100%;width:100%;background:#C99A2E}
+      .pp-lm-c{display:flex;gap:10px;margin:14px 0}.pp-lm-c>div{flex:1;border:1px solid #DDE4DF;border-radius:12px;padding:10px 12px;font-size:12.5px;color:#4A5A52}
+      .pp-lm-c span{display:block}.pp-lm-c b{display:block;font-size:20px;color:#10211B;margin:2px 0}.pp-lm-c em{font-style:normal}
+      .pp-lm-c .pp-lm-n{border-color:#E8B954;background:#FFF8E6}
+      .pp-lm-btn{display:flex;gap:10px}
+      .pp-lm-go{flex:1.4;border:0;border-radius:12px;padding:11px;background:#1F5A3A;color:#fff;font-weight:800;font-size:14px;cursor:pointer}.pp-lm-go:hover{background:#17482E}
+      .pp-lm-no{flex:1;border:1px solid #CBD5CF;border-radius:12px;padding:11px;background:#fff;color:#33443C;font-weight:700;font-size:13.5px;cursor:pointer}
+      .pp-lm-f{text-align:center;font-size:11.5px;color:#7A887F;margin:10px 0 0}.pp-lm-f button{all:unset;cursor:pointer;text-decoration:underline}
+      @media(max-width:480px){.pp-lm-btn{flex-direction:column}.pp-lm-c{flex-direction:column}}
+      </style>`;
+    const close=()=>el.remove();
+    el.addEventListener('click',e=>{if(e.target===el||e.target.id==='ppLmClose')close()});
+    document.body.appendChild(el);
+    document.getElementById('ppLmGo').onclick=()=>{
+      close();
+      if(plus){ppProUpgradePopup('alerts');return}
+      try{ppCloseWishlistDealAlertPopover()}catch(e){}
+      try{closeDealAlertsPanel({silent:true})}catch(e){}
+      renderPlusPanel();
+    };
+    document.getElementById('ppLmMine').onclick=()=>{close();try{location.hash='#/alerts'}catch(e){}};
+  }catch(e){showToast(ppDealAlertLimitMsg())}
+}
+function ppDealAlertLimitUpsell(productId){ppAlertLimitPopup(productId)}
 async function ppLoadMyPlan(){
   ppPlan={plan:'free',pro_active:false,pro_expires_at:null,offer:'new',renewal_window:false};
   try{
@@ -4246,7 +4303,7 @@ async function ppOpenWishlistDealAlertPopover(productId,anchor){
     }
   }
   if(!product)return;
-  if(!existing&&ppDealAlertAtLimit()){ppDealAlertLimitUpsell();return}
+  if(!existing&&ppDealAlertAtLimit()){ppDealAlertLimitUpsell(typeof id!=='undefined'?id:undefined);return}
   const retailerNames=ext?[]:[...new Set(retailerOffers(product.data).map(o=>o.name).filter(Boolean))];
   const preferredScope=ppReadLocalPreferences().preferred_retailer_scope||'any';
   const selectedScope=existing?.retailer_scope||(retailerNames.includes(preferredScope)?preferredScope:'any');
@@ -4290,7 +4347,7 @@ async function renderDealAlertEditor(productId,origin='wishlist'){
   const product=getWishlistProduct(id);
   const existing=ppFindDealAlertForProduct(id);
   if(!product&&!existing){showToast('Product details unavailable');return}
-  if(!existing&&ppDealAlertAtLimit()){ppDealAlertLimitUpsell();return}
+  if(!existing&&ppDealAlertAtLimit()){ppDealAlertLimitUpsell(typeof id!=='undefined'?id:undefined);return}
   if(window.PP_PRICE_PILOT_ENABLED===true)await ppFetchLivePrices(id);
   const p=product||ppDealAlertProduct(id,existing);
   const retailerNames=[...new Set((product?retailerOffers(product.data):[]).map(o=>o.name).filter(Boolean))];
@@ -4308,7 +4365,7 @@ async function renderDealAlertEditor(productId,origin='wishlist'){
       <label class="pp-dae-field"${isExt?' hidden':''}><span>Track price on</span><select name="scope">${storeOptions}</select></label>
       <div class="pp-dae-now"><span>${isExt?'Last seen price':'Current verified price'}</span><strong id="dealAlertCurrentPrice">${Number.isFinite(current.price)&&current.price>0?money(current.price):'Waiting for verified price'}</strong><small id="dealAlertCurrentStore">${escapeHTML(current.retailer||ppDealAlertStoreLabel(selectedScope))}</small></div>
       <div class="pp-dae-note"><i>✓</i><span>This alert is saved to your PricePulse account. You can see it anytime under Deal alerts.</span></div>
-      <div class="pp-dae-actions"><button type="button" data-dae-action="cancel">Cancel</button><button class="is-primary" type="submit">${existing?'Update Alert':'Create Alert'}</button></div>
+      <div class="pp-dae-actions"><button type="button" data-dae-action="cancel">Cancel</button><button class="is-primary" type="submit">${existing?'Update alert':'Set alert'}</button></div>
       <p class="pp-dae-status" id="dealAlertEditorStatus" aria-live="polite"></p>
     </form>
   </div>`);

@@ -46,7 +46,7 @@ const FONT = "font-family:Arial,Helvetica,sans-serif;";
 // Header logo + Telegram icon are served by this function itself (?img=logo / ?img=tg) - nothing to host on the site.
 // Images are not colour-inverted by Gmail dark mode, so the logo stays readable.
 const IMG_BASE = "https://akdrydxbvdtadmcphhxj.supabase.co/functions/v1/send-deal-alerts";
-const img = (k: string) => `https://price-pulse.in/mail/${k}.png?v=6`; // static files on the site (fast, own domain); ?img= endpoint below stays as a fallback
+const img = (k: string) => `https://price-pulse.in/mail/${k}.png?v=7`; // static files on the site (fast, own domain); ?img= endpoint below stays as a fallback
 
 // ---------- shared pieces ----------
 function footerHtml(links: Any, reason: string, unsubUrl = "") {
@@ -136,7 +136,7 @@ function renderWelcome(_d: Any, site: string, links: Any): Mail {
     + note(`Free plan: 3 price alerts. Need more? <a href="${site}/#/plus" style="color:#13805A">PricePulse Plus</a> gives you 12.`);
   return {
     subject: "Welcome to PricePulse",
-    html: layout({ preheader: "Your account is ready. Set your first price alert.", headSub: "Right Price, Right Choice", body, footer: footerHtml(links, "You are receiving this because you created a PricePulse account.") }),
+    html: layout({ preheader: "Your account is ready. Set your first price alert.", headSub: "Welcome", body, footer: footerHtml(links, "You are receiving this because you created a PricePulse account.") }),
     text: plain("Welcome to PricePulse", "Your account is ready.", "- Set a price alert: we email you when it reaches your target.", "- Compare stores side by side.", "- Check the price history.", "", `Today's deals: ${site}/#/deals`),
   };
 }
@@ -215,7 +215,7 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
     + p(`Your ${esc(d.plan || "PricePulse Plus")} is now active.`)
     + box(kv(rows))
     + button(`${site}/#/account`, "Go to my account")
-    + note(`Keep this email as your receipt. Questions about this payment? Write to <a href="mailto:${SUPPORT}" style="color:#13805A">${SUPPORT}</a>.`);
+    + note(`Keep this email as your receipt. Questions about this payment? Write to <a href="mailto:${SUPPORT}" style="color:#13805A;white-space:nowrap">${SUPPORT}</a>.`);
   return {
     subject: `Your PricePulse receipt: ${String(d.plan || "Plus")} ${inr(d.amount)}`,
     html: layout({ preheader: `Payment of ${inr(d.amount)} received. Your plan is active.`, headSub: "Payment receipt", body, footer: footerHtml(links, "You are receiving this because you made a payment on PricePulse.") }),

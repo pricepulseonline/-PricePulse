@@ -1,7 +1,6 @@
-// PricePulse AI-PLAN Q10 + M + P8 sender (cron every hour, supabase-alerts-extra-v1.sql). Verify JWT OFF.
+// PricePulse AI-PLAN Q10 + M sender (cron every hour, supabase-alerts-extra-v1.sql). Verify JWT OFF.
 //  Q10: "back in stock" - a waiting stock alert whose product now has a published, in-stock, fresh verified price -> email (+ Telegram if linked), once.
 //  M:   deal alerts that are triggered (existing pp_deal_alerts) -> Telegram message to users who linked Telegram, once per trigger.
-//  P8:  weekly price email -> moved to send-deal-alerts (13 Nov 2026).
 // Secrets: BREVO_API_KEY, ALERT_FROM (same as send-deal-alerts), TELEGRAM_BOT_TOKEN (optional), SITE_URL (optional).
 // Test without sending: .../functions/v1/alerts-extra?dry=1
 import postgres from "npm:postgres@3.4.4";
@@ -12,18 +11,6 @@ const parseFrom = (v: string) => { const m = v.match(/^\s*(?:"?([^"<]*?)"?\s*)?<
 export function mailHtml(title: string, body: string, site: string) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#10211B"><div style="background:#10211B;color:#fff;padding:16px 20px;border-radius:12px 12px 0 0;font-size:18px;font-weight:700">Price<span style="color:#3DDC97">Pulse</span></div><div style="border:1px solid #D2DAD5;border-top:0;padding:20px;border-radius:0 0 12px 12px"><p style="margin:0 0 12px;font-size:16px;font-weight:700">${esc(title)}</p>${body}<p style="margin:16px 0 0;font-size:12px;color:#7E8C84">Prices can change at any time. Store links may earn us a commission. Manage your alerts on <a href="${site}/#/alerts">price-pulse.in</a>.</p></div></div>`;
 }
-export function digestRows(items: any[], site: string) {
-  return items.map((x) => {
-    const diff = x.week != null && x.now != null ? x.now - x.week : null;
-    const change = diff == null ? "" : diff < 0 ? ` <span style="color:#16774d">▼ ${inr(-diff)} this week</span>` : diff > 0 ? ` <span style="color:#b45309">▲ ${inr(diff)} this week</span>` : " (same as last week)";
-    return `<p style="margin:0 0 10px;font-size:14px"><a href="${site}/#/product/${encodeURIComponent(x.product_id)}" style="color:#10211B;font-weight:700">${esc(x.name)}</a><br>${x.now != null ? `${inr(x.now)} at ${esc(x.retailer)}${change}` : "No verified price right now"}</p>`;
-  }).join("");
-}
-export function isDigestTime(d: Date) {
-  const ist = new Date(d.getTime() + 5.5 * 3600e3);
-  return ist.getUTCDay() === 0 && ist.getUTCHours() >= 10;
-}
-
 if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const dry = new URL(req.url).searchParams.get("dry") === "1";
   const key = Deno.env.get("BREVO_API_KEY") || "", from = Deno.env.get("ALERT_FROM") || "", tg = Deno.env.get("TELEGRAM_BOT_TOKEN") || "";
@@ -32,7 +19,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const json = (b: unknown, s = 200) => new Response(JSON.stringify(b, null, 1), { status: s, headers: { "content-type": "application/json" } });
   if (!dbUrl) return json({ error: "SUPABASE_DB_URL missing" }, 500);
   const sql = postgres(dbUrl, { max: 1, prepare: false });
-  const out: any = { dry, stock: 0, telegram: 0, digest: 0, errors: [] as string[] };
+  const out: any = { dry, stock: 0, telegram: 0, errors: [] as string[] };
   const mail = async (to: string, subject: string, html: string, text: string) => {
     if (dry || !key || !from || !to) return false;
     const r = await fetch("https://api.brevo.com/v3/smtp/email", { method: "POST", headers: { "api-key": key, "Content-Type": "application/json", accept: "application/json" }, body: JSON.stringify({ sender: parseFrom(from), to: [{ email: to }], subject, htmlContent: html, textContent: text }) });
@@ -69,7 +56,6 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
       const ok = await tgSend(Number(r.chat_id), `🔔 <b>Price alert</b>\n${esc(r.product_name)} is now <b>${inr(r.triggered_price)}</b>${r.triggered_retailer ? " at " + esc(r.triggered_retailer) : ""} (your target ${inr(r.target_price)})\n${site}/#/product/${encodeURIComponent(r.product_id)}\n<i>Prices change often.</i>`);
       if (ok) { await sql`insert into public.pp_tg_alert_sent (alert_id, triggered_at) values (${r.id}, ${r.triggered_at}) on conflict do nothing`; out.telegram++; }
     }
-    // P8 weekly email: moved to send-deal-alerts (new design + unsubscribe), 13 Nov 2026
     return json(out);
   } catch (e) {
     return json({ ...out, error: String((e as Error)?.message || e).slice(0, 300) }, 500);

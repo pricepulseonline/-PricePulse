@@ -1,0 +1,21 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Demo checkout</title>
+<style>*{box-sizing:border-box}body{margin:0;font:600 14px Manrope,Inter,system-ui,sans-serif;background:#fff;color:#0f1f1a;display:grid;place-items:center;min-height:100vh;padding:20px}
+.c{width:100%;max-width:420px;display:grid;gap:14px}.t{background:#fff3d6;color:#8a5a00;border-radius:10px;padding:8px 12px;font-weight:800;font-size:12.5px;text-align:center}
+h1{font-size:20px;margin:0}.r{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #eef2f0}.r b{font-weight:800}
+button{font-family:inherit;font-weight:800;font-size:15px;border:0;border-radius:12px;padding:14px;cursor:pointer;background:#0f1f1a;color:#fff}button.g{background:#fff;color:#24352e;border:1px solid #d5ddd9}
+.ok{text-align:center;display:grid;gap:10px}.ok i{font-size:42px;font-style:normal;color:#1f7a55}[hidden]{display:none!important}</style></head><body>
+<div class="c" id="a"><div class="t">DEMO checkout. No money is taken.</div><h1 id="n"></h1>
+<div class="r"><span>Gift card value</span><b id="v"></b></div><div class="r"><span>You pay</span><b id="p"></b></div>
+<button id="pay" type="button"></button><button class="g" id="cl" type="button">Close</button></div>
+<div class="c ok" id="b" hidden><div class="t">DEMO checkout. No money was taken.</div><i>&#10003;</i><h1>Payment successful</h1><span>Your gift card code will come by email.</span><button id="done" type="button">Done</button></div>
+<script>
+var q=new URLSearchParams(location.search),N=q.get('n')||'Gift card',A=Number(q.get('a'))||0,P=Number(q.get('p'))||0,m=function(x){return '₹'+x.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})};
+document.getElementById('n').textContent=N+' gift card';document.getElementById('v').textContent=m(A);document.getElementById('p').textContent=m(P);
+document.getElementById('pay').textContent='Pay '+m(P)+' (test)';
+function send(o){try{parent.postMessage(o,'*')}catch(e){}}
+setTimeout(function(){send({type:'action',action:'app_ready'})},700);
+document.getElementById('cl').onclick=document.getElementById('done').onclick=function(){send({type:'action',action:'close'})};
+document.getElementById('pay').onclick=function(){var b=this;b.disabled=true;b.textContent='Processing…';setTimeout(function(){
+ document.getElementById('a').hidden=true;document.getElementById('b').hidden=false;
+ send({type:'analytics',event:'payment_success',properties:{amount:P,orderId:'DEMO-'+Date.now().toString(36).toUpperCase()}});},1200);};
+</script></body></html>
