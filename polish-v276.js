@@ -599,14 +599,17 @@ const gcIcoMail='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 const gcIcoBag='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg>';
 const gcIcoOk='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const gcMini=(b,cls)=>`<span class="ppg-mc ${cls||''}"><img src="${H(b&&(b.thumb_url||b.thumb)||'')}" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('is-noimg')"><i>${H(b&&b.name||'')}</i></span>`;
-function gcCoSteps(n){return `<ol class="ppg-cs">${[['Pay securely',gcIcoLock],['Code by email',gcIcoMail],['Saved in My orders',gcIcoBag]].map((s,i)=>`<li class="${i<n?'is-done':i===n?'is-on':''}"><span>${i<n?gcIcoOk:s[1]}</span>${s[0]}</li>`).join('')}</ol>`;}
+function gcCoSteps(n){return `<ol class="ppg-cs">${[['Pay securely',gcIcoLock],['Card created',gcIcoBag],['Code by email',gcIcoMail]].map((s,i)=>`<li class="${i<n?'is-done':i===n?'is-on':''}"><span>${i<n?gcIcoOk:s[1]}</span>${s[0]}</li>`).join('')}</ol>`;}
+/* 1 Dec: partner page opens faster - connection to the partner is made while the shopper is still on our page */
+function gcPre(){if(gcPre.done)return;gcPre.done=1;['https://sdk.myhubble.money','https://sdk.dev.myhubble.money'].forEach(h=>{const l=document.createElement('link');l.rel='preconnect';l.href=h;l.crossOrigin='';document.head.appendChild(l);});}
+const gcLoadBox='<div class="ppg-co-msg" id="ppgCoLd"><span class="ppg-co-spin"></span>Opening secure checkout…<small>Usually 2-3 seconds</small><i class="ppg-co-sk"><i></i><i></i><i></i><i></i></i></div>';
 async function renderGiftBuy(id){
   document.title='Checkout | PricePulse';
   if(!GC.list)window.ppShowPage('gift-cards',gcSkeleton());
   const L=await gcLoad();if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   const b=L&&L.find(x=>x.id===id),back='#/gift-cards/'+encodeURIComponent(id);
   if(!b||GC.mode!=='sdk'){location.replace(back);return;}
-  await gcFresh(b);if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
+  const fresh=gcFresh(b);gcPre();
   if(!GC.amt||GC.cur!==b){GC.cur=b;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||1000);}
   const q=gcSdkQ(b,GC.amt),pay=q.methods[0].pay,save=Math.max(0,GC.amt-pay);gcCoDone=false;GC.coPay=pay;
   /* opened straight on this link: the login session comes back a moment after the page */
@@ -617,34 +620,63 @@ async function renderGiftBuy(id){
     <section class="ppg-bh ppg-co-hero">${gcMini(b)}<div class="ppg-bh-tx"><div class="ppg-eb">${gcIcoLock}SECURE CHECKOUT</div><h1>${H(b.name)} gift card</h1><p>${M(GC.amt)} gift card · code sent to your email</p></div>
       <div class="ppg-bh-bd ppg-co-pay"><small>YOU PAY</small><b>${M2(pay)}</b>${save>0?`<em>You save ${M2(save)}</em>`:''}</div></section>
     <div class="ppg-co-box">${gcCoSteps(0)}
-    <div class="ppg-co-fr" id="ppgCoFr">${signed?'<div class="ppg-co-msg"><span class="ppg-co-spin"></span>Opening secure checkout…</div>':`<div class="ppg-co-msg"><b>Sign in to buy</b><span>Your gift card code is sent to your email and saved in My orders.</span><button type="button" class="ppg-pay" data-ppg-signin>Sign in</button></div>`}</div></div>
+    <div class="ppg-co-fr" id="ppgCoFr">${signed?gcLoadBox:`<div class="ppg-co-msg"><b>Sign in to buy</b><span>Your gift card code is sent to your email and saved in My orders.</span><button type="button" class="ppg-pay" data-ppg-signin>Sign in</button></div>`}</div></div>
     <ul class="ppg-co-tr"><li>${gcIcoLock}Secure payment by our gift card partner</li><li>${gcIcoMail}Code by email in minutes</li><li>${gcIcoBag}Every order saved in My orders</li></ul>
     <p class="ppf-off-note"><a href="${back}">‹ Back to ${H(b.name)} gift card</a> · Check the amount before you pay. Gift cards cannot be refunded once delivered.</p></div>`);
   document.title=b.name+' gift card checkout | PricePulse';active();scrollTo(0,0);
   if(!signed)return;
   let url='';
   let why='';
+  /* fresh % and the checkout link at the same time; a new % only updates the price shown */
+  fresh.then(ch=>{if(!ch||GC.cur!==b)return;const p2=gcSdkQ(b,GC.amt).methods[0].pay,s2=Math.max(0,GC.amt-p2);GC.coPay=p2;const bd=document.querySelector('.ppg-co-pay');if(bd)bd.innerHTML=`<small>YOU PAY</small><b>${M2(p2)}</b>${s2>0?`<em>You save ${M2(s2)}</em>`:''}`;});
   try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'url',brand:b.id,amount:GC.amt}});url=r&&!r.error&&r.data&&r.data.ok?r.data.url:'';why=r&&r.data&&r.data.error||'';}catch(_){url='';}
   const fr=document.getElementById('ppgCoFr');if(!fr)return;
   if(why==='mobile'){fr.innerHTML='<div class="ppg-co-msg"><b>Add your mobile number</b><span>Our gift card partner needs your 10-digit mobile number to deliver your gift card.</span><button type="button" class="ppg-pay" data-ppg-mobile>Add mobile number</button></div>';return;}
   GC.demo=url==='demo';
   if(GC.demo)url='gift-demo.html?n='+encodeURIComponent(b.name)+'&a='+GC.amt+'&p='+pay;
   if(!url){fr.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}
-  fr.innerHTML='<div class="ppg-co-msg" id="ppgCoLd"><span class="ppg-co-spin"></span>Opening secure checkout…</div><iframe id="ppgCoIf" title="Secure checkout" allow="clipboard-write *; payment *" src="'+H(url)+'"></iframe>';
+  fr.innerHTML='<div class="ppg-co-sh"><b>Card details</b><span>'+H(b.name)+' · '+M(GC.amt)+'</span><button type="button" data-ppg-cdx aria-label="Close">✕</button></div>'+gcLoadBox+'<iframe id="ppgCoIf" title="Secure checkout" allow="clipboard-write *; payment *" src="'+H(url)+'"></iframe>';
 }
-/* our success card: replaces the demo frame; for the partner it sits above the partner's own page */
-function gcCoSuccess(b,pay){
-  const save=Math.max(0,GC.amt-(pay||0)),em=typeof currentUser!=='undefined'&&currentUser&&currentUser.email;
-  const st=document.querySelector('.ppg-cs');if(st)st.outerHTML=gcCoSteps(2);
-  const hero=document.querySelector('.ppg-co-hero .ppg-eb');if(hero)hero.innerHTML=gcIcoOk+'ORDER PLACED';
-  const html=`<div class="ppg-ok" id="ppgOk"><span class="ppg-ok-ic">${gcIcoOk}</span><h2>Payment successful</h2>
-    <p>Your ${H(b.name)} gift card code is on its way${em?` to <b>${H(em)}</b>`:' to your email'}.</p>
-    <dl class="ppg-ok-sum"><div><dt>Gift card</dt><dd>${M(GC.amt)}</dd></div><div><dt>You paid</dt><dd>${M2(pay||0)}</dd></div>${save>0?`<div class="is-save"><dt>You saved</dt><dd>${M2(save)}</dd></div>`:''}</dl>
-    <div class="ppg-ok-bt"><a class="ppg-pay" href="#/gift-cards/orders">View my orders</a><a class="ppg-ok-alt" href="#/gift-cards">Buy another gift card</a></div>
-    ${GC.demo?'<small class="ppg-ok-demo">Test order. No money was taken.</small>':''}</div>`;
-  const fr=document.getElementById('ppgCoFr');if(!fr||document.getElementById('ppgOk'))return;
-  if(GC.demo){fr.innerHTML=html;fr.classList.add('is-ok');}else fr.insertAdjacentHTML('beforebegin',html);
-  const ok=document.getElementById('ppgOk');if(ok)scrollTo({top:ok.getBoundingClientRect().top+scrollY-(typeof stickOff==='function'?stickOff()+12:90),behavior:'smooth'});
+/* 1 Dec: after payment the partner page is hidden (kept loaded: it later shows card number + PIN in our "Card details" sheet).
+   Our own screen: creating -> ready (webhook sets the order to delivered) / failed. Codes and PINs are never read or stored by us. */
+function gcResHTML(b,st,pay){
+  const save=Math.max(0,GC.amt-(pay||0)),em=typeof currentUser!=='undefined'&&currentUser&&currentUser.email,mail=em?`<b>${H(em)}</b>`:'your email';
+  const art=`<div class="ppg-rs-art${st==='make'||st==='slow'?' is-make':''}"><div class="ppg-cd ppg-pc"><img src="${H(b.thumb_url||'')}" alt="${H(b.name)} gift card" onerror="this.closest('.ppg-cd').classList.add('is-noimg')"><span class="ppg-cd-nm">${H(b.name)}</span><i class="ppg-shine" aria-hidden="true"></i><b class="ppg-amt">${M(GC.amt)}</b></div>${st==='ready'?`<span class="ppg-rs-bdg">${gcIcoOk}</span>`:''}</div>`;
+  const tiles=`<div class="ppg-rs-t"><div><small>GIFT CARD</small><b>${M(GC.amt)}</b></div><div><small>YOU PAID</small><b>${M2(pay||0)}</b></div>${save>0?`<div class="is-sv"><small>YOU SAVED</small><b>${M2(save)}</b></div>`:''}</div>`;
+  const till=b.expiry_months?(()=>{const d=new Date();d.setMonth(d.getMonth()+Number(b.expiry_months));return 'Valid till '+d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});})():'Validity in terms';
+  const facts=`<div class="ppg-rs-f"><span>🛍️ ${b.redeem==='OFFLINE'?'Use at '+H(gcStoreName(b))+' stores':'Use on '+H(gcStoreName(b))+(b.redeem==='ONLINE'?' (online)':'')}</span><span>📅 ${till}</span></div>`;
+  const cd=GC.demo?'':'<button type="button" class="ppg-pay" data-ppg-cd>Show card number &amp; PIN</button>';
+  const prog=(n)=>`<div class="ppg-rs-pg">${[['Payment received'],['Creating your gift card'],['Code by email + saved in My orders']].map((x,i)=>`<div class="${i<n?'is-ok':i===n?'is-on':''}"><i>${i<n?gcIcoOk:i===n?'<span class="ppg-co-spin"></span>':i+1}</i>${x[0]}</div>`).join('')}</div>`;
+  let tx='';
+  if(st==='make')tx=`<div class="ppg-rs-eb"><span class="ppg-co-spin"></span>CREATING YOUR CARD</div><h2>Almost there</h2><p>Payment of <b>${M2(pay||0)}</b> received. Your ${H(b.name)} gift card is being created.</p>${prog(1)}<div class="ppg-rs-note">Usually under a minute. You can close this page: the code comes to ${mail} and stays in My orders.</div>`;
+  else if(st==='slow')tx=`<div class="ppg-rs-eb">${gcIcoMail}TAKING A LITTLE LONGER</div><h2>Your card is on its way</h2><p>Payment of <b>${M2(pay||0)}</b> received. The ${H(b.name)} gift card is taking longer than usual.</p>${prog(1)}<div class="ppg-rs-note">No need to wait here. The code comes to ${mail} and shows in My orders as soon as it is ready.</div><div class="ppg-rs-b">${cd}<a class="ppg-ok-alt" href="#/gift-cards/orders">View my orders</a></div>`;
+  else if(st==='fail')tx=`<div class="ppg-rs-eb is-bad">PAYMENT NOT COMPLETED</div><h2>The gift card could not be created</h2><p>If money was taken, it is refunded to you automatically by our gift card partner.</p><div class="ppg-rs-b"><a class="ppg-pay" href="#/gift-cards/${encodeURIComponent(b.id)}">Try again</a><a class="ppg-ok-alt" href="#/gift-cards/orders">View my orders</a></div>`;
+  else tx=`<div class="ppg-rs-eb">${gcIcoOk}CARD READY</div><h2>Your ${H(b.name)} gift card is ready</h2><p>Code sent to ${mail} and saved in My orders.</p>${tiles}${facts}<div class="ppg-rs-b">${cd}<a class="ppg-ok-alt" href="#/gift-cards/orders">View my orders</a><a class="ppg-ok-alt" href="#/gift-cards">Buy another</a></div>${GC.demo?'<small class="ppg-rs-demo">Test order. No money was taken.</small>':''}`;
+  return `<div class="ppg-rs" id="ppgRes" data-st="${st}">${art}<div class="ppg-rs-tx">${tx}</div></div>`;
+}
+function gcCoShow(b,st,pay){
+  const fr=document.getElementById('ppgCoFr');if(!fr)return;
+  fr.classList.add('is-hide');fr.classList.remove('is-sheet');document.body.classList.remove('ppg-sheet-open');
+  const old=document.getElementById('ppgRes'),html=gcResHTML(b,st,pay);
+  if(old)old.outerHTML=html;else fr.insertAdjacentHTML('beforebegin',html);
+  const cs=document.querySelector('.ppg-co .ppg-cs');if(cs)cs.outerHTML=gcCoSteps(st==='ready'?3:st==='fail'?0:1);
+  const eb=document.querySelector('.ppg-co-hero .ppg-eb'),bd=document.querySelector('.ppg-co-pay'),save=Math.max(0,GC.amt-(pay||0));
+  if(eb)eb.innerHTML=st==='ready'?gcIcoOk+'ORDER COMPLETE':st==='fail'?'ORDER NOT COMPLETED':gcIcoOk+'PAYMENT RECEIVED';
+  if(bd&&st!=='fail')bd.innerHTML=st==='ready'&&save>0?`<small>YOU SAVED</small><b>${M2(save)}</b>`:`<small>YOU PAID</small><b>${M2(pay||0)}</b>${save>0?`<em>You saved ${M2(save)}</em>`:''}`;
+  if(!old){const r=document.getElementById('ppgRes');if(r)scrollTo({top:Math.max(0,r.getBoundingClientRect().top+scrollY-(typeof stickOff==='function'?stickOff()+80:160)),behavior:'smooth'});}
+}
+/* order status from our DB (the partner's webhook sets delivered / failed / refunded); every 3 s for 2 min */
+async function gcCoWatch(b,pay,since){
+  const tk=GC.coTk=Date.now(),here=()=>GC.coTk===tk&&/^#\/gift-cards\/.+\/buy$/.test(location.hash||'');
+  if(GC.demo){await new Promise(r=>setTimeout(r,2500));if(here())gcCoShow(b,'ready',pay);return;}
+  for(let i=0;i<40;i++){
+    await new Promise(r=>setTimeout(r,3000));if(!here())return;
+    let o=null;try{const r=await supabaseClient.rpc('pp_gift_my_orders');o=r&&!r.error&&Array.isArray(r.data)?r.data.find(x=>x.brand===b.id&&!x.demo&&new Date(x.at).getTime()>=since-120000):null;}catch(_){}
+    if(!here())return;
+    if(o&&o.status==='delivered'){gcCoShow(b,'ready',o.pay!=null?Number(o.pay):pay);return;}
+    if(o&&(o.status==='failed'||o.status==='refunded')){gcCoShow(b,'fail',pay);return;}
+  }
+  if(here())gcCoShow(b,'slow',pay);
 }
 /* partner frame events: app_ready / close / error; analytics payment_success (or voucher_generation_fail = paid, code delayed) -> one row in My orders.
    Hubble's webhook (gift-sdk) later sets the real status: delivered / failed / refunded. */
@@ -661,7 +693,7 @@ window.addEventListener('message',e=>{
   if(d.type==='analytics'&&/^(payment_success|voucher_generation_fail)$/.test(String(d.event||''))&&!gcCoDone){gcCoDone=true;GC.newOrder=Date.now();
     const pr=d.properties||{},paid=Number(pr.amount)||GC.coPay||0;
     try{supabaseClient.rpc('pp_gift_order_log',{p:{brand:b.id,amount:GC.amt,pay:pr.amount??null,event:String(d.event),ref:String(pr.referenceId||pr.orderId||''),props:pr}}).then(r=>{const x=r&&(r.error||(r.data&&r.data.ok===false&&r.data));if(x)console.warn('[PP gift] order not saved',x);},e=>console.warn('[PP gift] order not saved',e));}catch(_){}
-    if(d.event==='payment_success')gcCoSuccess(b,paid);}
+    gcCoShow(b,d.event==='payment_success'?'make':'slow',paid);gcCoWatch(b,paid,GC.newOrder);}
 });
 /* V372: My orders (#/gift-cards/orders), premium. Rows come from pp_gift_my_orders. */
 const gcOrdSt={reported:['Placed','Your code is sent to your email by our gift card partner.'],paid:['Paid','Payment received. Your code is on its way.'],delivered:['Delivered','Your code was sent to your email.'],failed:['Failed','You were not charged. Please try again.'],refunded:['Refunded','Your money is on its way back.']};
@@ -828,6 +860,8 @@ document.addEventListener('click',e=>{
   if(t.closest('[data-ppg-buy]')){if(!GC.cur)return;if(!(typeof currentUser!=='undefined'&&currentUser)){if(typeof renderAuthStart==='function')renderAuthStart();return;}location.hash='#/gift-cards/'+encodeURIComponent(GC.cur.id)+'/buy';return;}
   if(t.closest('[data-ppg-signin]')){if(typeof renderAuthStart==='function')renderAuthStart();return;}
   if(t.closest('[data-ppg-mobile]')){if(typeof renderProfileForm==='function'&&typeof currentUser!=='undefined'&&currentUser)renderProfileForm(currentUser.email,typeof currentProfile!=='undefined'?currentProfile:null);return;}
+  if(t.closest('[data-ppg-cd]')){const fr=document.getElementById('ppgCoFr');if(fr){fr.classList.add('is-sheet');document.body.classList.add('ppg-sheet-open');}return;}
+  if(t.closest('[data-ppg-cdx]')||t.id==='ppgCoFr'&&t.classList.contains('is-sheet')){const fr=document.getElementById('ppgCoFr');if(fr)fr.classList.remove('is-sheet');document.body.classList.remove('ppg-sheet-open');return;}
   if(t.closest('[data-ppg-retry]')){if(GC.cur)renderGiftBuy(GC.cur.id);return;}
   if(t.closest('[data-ppg-ordretry]')){const m=/^#\/gift-cards\/orders\/(.+)$/.exec(location.hash||'');if(m)renderGiftOrder(m[1]);else renderGiftOrders();return;}
 
