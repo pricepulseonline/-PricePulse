@@ -231,6 +231,7 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
   .ppf-row a,.ppf-row.is-noprice a{grid-template-columns:minmax(0,1fr) auto auto!important}
   .ppf-row .ppf-logo{width:auto!important;max-width:100%;justify-self:start;height:34px}
   .ppf-row a:has(.ppf-logo) .ppf-meta:not(:has(b,strong,.ppf-seen,em)){display:none}
+  .ppf-row a>.ppf-meta{grid-column:1/-1;grid-row:2}/* V446: badges (LOWEST / YOUR LINK) on their own line under the store name, so they never squeeze the logo */
   .ppf-row .ppf-logo img.pp79-sic,.ppf-row .ppf-logo img.pp79-sic-inline{width:24px!important;height:24px!important}
   .ppf-row .ppf-logo .pp79-sname,.ppf-row .ppf-logo .ppf-st-name{font-size:12px!important}
 }

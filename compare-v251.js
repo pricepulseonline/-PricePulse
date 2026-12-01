@@ -347,23 +347,11 @@ function recentHTML(exceptUrl){
 function historyHTML(p,current){
   let s=[];try{s=K.lowestSeries(p.id)||[];}catch(_){}
   const now=Date.now(),DAY=86400000;
-  const pts=s.filter(x=>now-x.time<=60*DAY);
-  if(pts.length<2)return '';
-  const all=[...pts.map(x=>x.price),...(Number.isFinite(current)?[current]:[])];
-  const last30=s.filter(x=>now-x.time<=30*DAY).map(x=>x.price);
-  const lo=Math.min(...all),hi=Math.max(...all);
-  const avgArr=last30.length?last30:all;const avg=Math.round(avgArr.reduce((a,b)=>a+b,0)/avgArr.length);
-  const t0=pts[0].time,t1=Math.max(now,pts[pts.length-1].time);
-  const W=600,Hh=110,pad=8;
-  const xy=pts.map(x=>[pad+(W-2*pad)*(x.time-t0)/Math.max(1,t1-t0),pad+(Hh-2*pad)*(hi===lo?.5:(hi-x.price)/(hi-lo))]);
-  if(Number.isFinite(current))xy.push([W-pad,pad+(Hh-2*pad)*(hi===lo?.5:(hi-current)/(hi-lo))]);
-  const line=xy.map(([x,y],i)=>`${i?'L':'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-  const area=`${line} L${xy[xy.length-1][0].toFixed(1)} ${Hh} L${xy[0][0].toFixed(1)} ${Hh} Z`;
-  const days=Math.max(1,Math.round((t1-t0)/DAY));
-  return `<section class="ppf-card ppf-hist"><div class="ppf-sec-h"><h2>Price history</h2><small>Lowest verified price · last ${days} days</small></div>
-    <svg class="ppf-spark" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" role="img" aria-label="Price history chart"><defs><linearGradient id="ppfG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2EA06E" stop-opacity=".28"/><stop offset="1" stop-color="#2EA06E" stop-opacity="0"/></linearGradient></defs><path d="${area}" fill="url(#ppfG)"/><path d="${line}" fill="none" stroke="#1E7A55" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
-    <div class="ppf-hist-stats"><span><small>LOWEST</small><b class="is-low">${M(lo)}</b></span><span><small>AVERAGE</small><b>${M(avg)}</b></span><span><small>HIGHEST</small><b class="is-high">${M(hi)}</b></span></div>
-    <a class="ppf-link" href="#/product/${encodeURIComponent(p.id)}">Full price history and details →</a></section>`;
+  const a=s.filter(x=>now-x.time<=60*DAY).map(x=>({t:x.time,p:x.price})).filter(x=>x.t&&x.p>0);
+  if(a.length<2)return '';
+  if(Number.isFinite(current)&&current>0){const last=a[a.length-1];if(now-last.t>DAY*0.5||last.p!==current)a.push({t:now,p:current});}
+  const days=Math.max(1,Math.round((a[a.length-1].t-a[0].t)/DAY));
+  return ppHistDraw(a,'<span class="ppf-hist-tag is-ok">Verified retailer checks only</span>',`<p class="ppf-muted ppf-hist-note">Lowest verified price · last ${days} day${days>1?'s':''}. <a class="ppf-link" href="#/product/${encodeURIComponent(p.id)}">Full price history and details →</a></p>`,'section','ppf-card');
 }
 
 /* ---------- store rows ---------- */
@@ -397,38 +385,37 @@ function netCalc(offers,price){
 }
 const OFFER_KIND={bank:'Bank offer',emi:'EMI',cashback:'Cashback',exchange:'Exchange',coupon:'Coupon',giftcard:'Gift card',other:'Offer'};
 const OFF_SEC=[['giftcard','Gift card offers'],['bank','Bank offers'],['emi','EMI offers'],['coupon','Coupons'],['exchange','Exchange'],['cashback','Cashback'],['other','Other offers']];
-const offOpenMap=new Map();
-function offerCardHTML(o,price){
-  const v=offerSave(o,price);
-  const money=x=>M(x);
-  const big=v?`<b class="is-save">-${money(v)}</b>`:o.pct&&['bank','coupon','giftcard'].includes(o.kind)?`<b>${o.pct}% off</b>`:['bank','coupon','giftcard'].includes(o.kind)&&(o.cap||o.amount)?`<b>${o.amount&&!o.cap?'':'Up to '}${money(o.cap||o.amount)}${o.amount&&!o.cap?' off':''}</b>`:o.kind==='exchange'&&o.cap?`<b>Up to ${money(o.cap)}</b>`:o.kind==='cashback'&&o.pct?`<b>${o.pct}% back</b>`:'';
-  const sub=v&&o.pct?`${o.pct}% off${o.cap?' · up to '+money(o.cap):''}${o.min?' · min '+money(o.min):''}`:o.min?`Min order ${money(o.min)}`:'';
-  const title=o.kind==='coupon'?'Coupon':o.bank?o.bank+(o.kind==='bank'?' card':''):OFFER_KIND[o.kind]||'Offer';
-  const fl=offFlag(o),flag=fl==='new'?'<em class="ppf-oc-f">New users only</em>':fl==='nocap'?'<em class="ppf-oc-f">Max saving not stated</em>':'';
-  const code=o.code?`<button type="button" class="ppf-code" data-ppf-copy="${H(o.code)}" title="Copy code">${H(o.code)} <i aria-hidden="true">⧉</i></button>`:'';
-  return `<div class="ppf-oc"><span class="ppf-oc-t">${o.kind==='bank'||o.kind==='emi'?bankBadge(o.bank||'Bank'):o.kind==='coupon'?'<i class="ppf-bk is-cp" aria-hidden="true">%</i>':o.kind==='giftcard'?'<i class="ppf-bk is-gc" aria-hidden="true">GC</i>':''}${H(title)}${o.src==='cuelinks'?'':''}</span>${big}${sub?`<small>${H(sub)}</small>`:''}${flag}${code}<span class="ppf-oc-x">${H(o.text)}</span></div>`;
-}
 function scroller(inner){return `<div class="ppf-sc"><button type="button" class="ppf-sc-b is-prev" data-ppf-sc="-1" aria-label="Previous offers">‹</button><div class="ppf-ocs">${inner}</div><button type="button" class="ppf-sc-b is-next" data-ppf-sc="1" aria-label="More offers">›</button></div>`;}
 /* shows the ‹ › buttons only when a row of offers is wider than the box */
 function markScrollers(root){(root||document).querySelectorAll('.ppf-sc').forEach(w=>{const s=w.querySelector('.ppf-ocs');if(!s||!s.clientWidth)return;const more=s.scrollWidth>s.clientWidth+4;w.classList.toggle('can-scroll',more);w.classList.toggle('at-start',s.scrollLeft<4);w.classList.toggle('at-end',s.scrollLeft+s.clientWidth>=s.scrollWidth-4);if(!s.dataset.ppfScw){s.dataset.ppfScw=1;s.addEventListener('scroll',()=>{w.classList.toggle('at-start',s.scrollLeft<4);w.classList.toggle('at-end',s.scrollLeft+s.clientWidth>=s.scrollWidth-4);},{passive:true});}});}
 if(!window.__ppfScr){window.__ppfScr=1;let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>markScrollers(),150);});}
-function offersPanelHTML(offers,price,calc,storeName,fromPage,key,open,cards){
-  const net=calc&&calc.save?price-calc.save:null;
-  const secs=OFF_SEC.map(([k,t])=>{const l=offers.filter(o=>(OFF_SEC.some(x=>x[0]===o.kind)?o.kind:'other')===k);return l.length?`<div class="ppf-os"><h3>${t} <i>${l.length}</i></h3>${scroller(l.map(o=>offerCardHTML(o,price)).join(''))}</div>`:'';}).join('')+(cards&&cards.length?`<div class="ppf-os"><div class="ppf-stk-sh"><h3>Card rewards <i>${cards.length}</i></h3><button type="button" class="ppf-addc" data-ppf-cards>${myCards().length?'My cards':'+ Add your cards'}</button></div>${scroller(cards.map(cardRowHTML).join(''))}</div>`:'');
-  const sum=net!=null?`<div class="ppf-off-net"><div><span>Total savings</span><b>${M(calc.save)}</b></div><div><span>Net effective price</span><b>${M(net)}</b></div></div>`:'';
-  const gift=calc&&calc.gift&&net!=null?`<p class="ppf-off-gift">Extra with a ${H(storeName||'store')} gift card: save ${M(calc.gift.save)} more (${M(net-calc.gift.save)}). You buy the gift card first.</p>`:'';
-  const o=offOpenMap.has(key)?offOpenMap.get(key):open;
-  const what=net!=null?'<b>Offers · Net '+M(net)+'</b>':offers.length?`<b>Offers (${offers.length})</b>`:cards&&cards.length?`<b>Save up to ${M(cards[0].save)} more with a card</b>`:'<b>Card rewards</b>';
-  return `<div class="ppf-off" data-ppf-offkey="${H(key)}"><button type="button" class="ppf-off-t" data-ppf-off aria-expanded="${o}">${what}<span>${o?'Hide':'Show'} <i aria-hidden="true">${o?'▴':'▾'}</i></span></button><div class="ppf-off-b"${o?'':' hidden'}>${secs}${sum}${gift}${offers.length?'':'<p class="ppf-off-note">Card rewards come after you pay and follow each bank\'s limits.</p>'}<p class="ppf-off-note"${offers.length?'':' hidden'}>${fromPage?`Bank offers are read from the ${H(storeName||'store')} page. `:''}Other offers are added by PricePulse and can change. Net price = best bank offer + best coupon. Check at checkout.</p></div></div>`;
+function offersPanelHTML(offers,price,calc,storeName,fromPage,key,open,cards,pl){
+  const gk=!(calc&&calc.gift)&&storeName&&window.ppGiftKit?(window.ppGiftKit.warm(),window.ppGiftKit.forStore(storeName)):null;
+  /* the store's gift card counts for the product price, max ₹10,000 (GC_MAX) */
+  const gkPct=gk?Number(window.ppGiftKit.pct(gk.user_disc))||0:0,gkAmt=gk&&Number.isFinite(price)?Math.min(Math.round(price),GC_MAX):0,gkSave=Math.round(gkAmt*gkPct/100);
+  /* saving = card/bank + coupon + gift card + PricePulse cashback; card + coupon + bank = plan() (same as the Saving stack) */
+  const pc=pl&&pl.calc,cbk=window.ppCashback,cbH=document.querySelector('.ppf-card.ppf-main h1');/* same cashback as the row's "Earn up to ₹X" chip (product name decides the brand rate) */
+  const cb=pl&&Number.isFinite(price)&&cbk?cbk.upTo(Number(cbk.amount(storeName||key,price,stackCats[0]||'',{name:cbH?cbH.textContent.trim():'',brand:''}))||0):0;
+  const its=pl&&Number.isFinite(price)?[
+    pl.card?[H(pl.card.card.replace(/ credit card$/i,'')),pl.card.save]:null,
+    pc&&pc.bank&&!pl.dropBank?[`${H(pc.bank.offer.bank||'Bank')} card offer`,pc.bank.save]:null,
+    pc&&pc.coupon&&pl.offers?[`Coupon${pc.coupon.offer&&pc.coupon.offer.code?' '+H(pc.coupon.offer.code):''}`,pc.coupon.save]:null,
+    pc&&pc.gift?['Gift card offer',pc.gift.save]:gkSave>0?[`Gift card ${M(gkAmt)}`,gkSave]:null,
+    cb>0?['PricePulse cashback',cb]:null].filter(x=>x&&x[1]>0):[];
+  const tot=its.reduce((t,x)=>t+x[1],0);
+  /* v392: no popup - one green line with arrow; click opens Saving stack on this store */
+  const kk=[];if((pl&&pl.card&&pl.card.save>0)||(pc&&pc.bank&&pl&&!pl.dropBank&&pc.bank.save>0))kk.push('card');if(pc&&pc.coupon&&pl&&pl.offers)kk.push('coupon');if((pc&&pc.gift&&pc.gift.save>0)||gkSave>0)kk.push('gift card');if(cb>0&&its.some(x=>/cashback/i.test(x[0])))kk.push('cashback');
+  const kl=kk.length>1?kk.slice(0,-1).join(', ')+' &amp; '+kk[kk.length-1]:(kk[0]||'card');
+  const amt=tot>0?tot:cards&&cards.length?cards[0].save:0;
+  if(!(amt>0))return '';
+  return `<div class="ppf-off" data-ppf-offkey="${H(key)}"><button type="button" class="ppf-off-go" data-ppf-gostk="${H(key)}">Save up to <b>${M(amt)}</b> extra with ${tot>0?kl:'card'} offers <i aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M14 6l6 6-6 6"/></svg></i></button></div>`;
 }
 if(!window.__ppfOffToggle){window.__ppfOffToggle=1;document.addEventListener('click',e=>{
+  const gs=e.target.closest&&e.target.closest('[data-ppf-gostk]');if(gs){e.preventDefault();stackPick=gs.dataset.ppfGostk;stkPg=null;gcOpen=null;if(stackRepaint)stackRepaint();if(!openSheet()){const st=document.querySelector('.ppf-stack');if(st){const r=st.getBoundingClientRect();if(r.top<0||r.top>window.innerHeight*.6)st.scrollIntoView({behavior:'smooth',block:'start'});}}return;}/* row line -> Saving stack on this store */
   const cp=e.target.closest&&e.target.closest('[data-ppf-copy]');
   if(cp){e.preventDefault();const c=cp.dataset.ppfCopy;try{navigator.clipboard.writeText(c);}catch(_){}const old=cp.innerHTML;cp.textContent='Copied';setTimeout(()=>{cp.innerHTML=old;},1200);return;}
   const sb=e.target.closest&&e.target.closest('[data-ppf-sc]');
   if(sb){e.preventDefault();const s=sb.parentElement.querySelector('.ppf-ocs');s.scrollBy({left:Number(sb.dataset.ppfSc)*Math.max(220,s.clientWidth*.8),behavior:'smooth'});return;}
-  const t=e.target.closest&&e.target.closest('[data-ppf-off]');if(!t)return;e.preventDefault();
-  const w=t.closest('.ppf-off'),bd=w.querySelector('.ppf-off-b'),o=bd.hidden;bd.hidden=!o;offOpenMap.set(w.dataset.ppfOffkey,o);
-  t.setAttribute('aria-expanded',o);t.querySelector('span').innerHTML=(o?'Hide':'Show')+' <i aria-hidden="true">'+(o?'▴':'▾')+'</i>';if(o)markScrollers(w);
 });}
 /* offers added in Admin (pp_store_offers) */
 let adminOffers=null,adminOffersP=null;
@@ -542,7 +529,7 @@ function decorateRows(rows,ownOffers,srcRow,cats,snOf){
     if(r===srcRow&&all.length)srcHasPanel=true;
     const sn=snOf(r);
     return {...r,all,net:calc&&calc.save?{save:calc.save}:null,more:extra>0?{save:extra,gift:!!gift,card:!!card}:null,plan:pl,
-      offHTML:offersPanelHTML(all,priced?r.price:NaN,calc,sn,r===srcRow&&own.length>0,r.store,r===srcRow,pl?cardsFor(r.store,pl.listPay,null).slice(0,6):[])};
+      offHTML:offersPanelHTML(all,priced?r.price:NaN,calc,sn,r===srcRow&&own.length>0,r.store,r===srcRow,pl?cardsFor(r.store,pl.listPay,null).slice(0,6):[],pl)};
   });
   return {rows:out,srcHasPanel};
 }
@@ -563,7 +550,11 @@ function stackHTML(rows){
   const P=x=>x.plan||plan(x.store,x.price,adminOffersFor(x.store,stackCats));
   const lo=pr.slice().sort((a,b)=>P(a).final-P(b).final)[0];
   const r=(stackPick&&pr.find(x=>sameStore(x.store,stackPick)))||lo;
-  const pl=P(r),calc=pl.calc,bc=pl.card,final=pl.final;
+  const pl=P(r),calc=pl.calc,bc=pl.card,final0=pl.final;
+  /* 30 Nov 2026: "Best you can pay" also counts the store gift card (bought for the product price, max ₹10,000 = GC_MAX) */
+  const sLab=storeLabel(r.store),xgk=!(calc&&calc.gift)&&window.ppGiftKit?(window.ppGiftKit.warm(),window.ppGiftKit.forStore(sLab)):null;
+  const xgPct=xgk?Number(window.ppGiftKit.pct(xgk.user_disc))||0:0,xgAmt=xgk?Math.min(Math.round(r.price),GC_MAX):0,xgSave=Math.round(xgAmt*xgPct/100);
+  const final=Math.max(0,final0-xgSave);
   const cards=cardsFor(r.store,pl.listPay,null);const mine=myCards();
   const shown=mine.length?cards.filter(c=>mine.includes(c.card)).concat(cards.filter(c=>!mine.includes(c.card))):cards;
   const tabSorted=pr.slice().sort((a,b)=>P(a).final-P(b).final).slice(0,9);
@@ -579,7 +570,7 @@ function stackHTML(rows){
   const offsec=offs.length?`<div class="ppf-stk-s ppf-stk-offs"><div class="ppf-stk-sh"><h3>Coupons and bank offers</h3>${offs.length>1?`<button type="button" class="ppf-addc" data-ppf-vall="offers" data-store="${H(r.store)}">View all (${offs.length})</button>`:''}</div>${stkTicketHTML(topOff,r.price)}</div>`:'';
   return `<aside class="ppf-stack" aria-label="Saving stack" data-store="${H(storeLabel(r.store))}" data-price="${r.price}">
     <div class="ppf-stk-h"><b>Saving stack</b></div>${tabs}
-    <div class="ppf-stk-best"><span>Best you can pay${final<r.price?' <i class="ppf-stk-aft">after savings</i>':''}</span><div class="ppf-stk-pr"><b>${M(final)}</b>${window.ppCashback?window.ppCashback.span(r.store,r.price,stackCats[0]||'','stack'):''}</div>${final<r.price?`<small class="ppf-stk-lp">Store price ${M(r.price)}</small>`:''}<small>${[calc.coupon&&pl.offers?`coupon -${M(calc.coupon.save)}`:'',calc.bank&&!pl.dropBank?`${H(calc.bank.offer.bank||'bank')} card offer -${M(calc.bank.save)}`:'',calc.gift?`gift card -${M(calc.gift.save)}`:'',bc?`${H(bc.card.replace(/ credit card$/i,''))} -${M(bc.save)}`:''].filter(Boolean).join(' · ')||'No extra savings found'}</small>${calc.bank&&!pl.dropBank&&!pl.card?`<small class="ppf-stk-why">This price needs a ${H(calc.bank.offer.bank||'bank')} card. The card rewards below are other ways to pay, not extra on top.</small>`:''}${pl.dropBank?`<small class="ppf-stk-why">Paying with this card saves more than the ${H(calc.bank.offer.bank||'bank')} offer, so that offer is left out.</small>`:''}</div>
+    <div class="ppf-stk-best"><span>Best you can pay${final<r.price?' <i class="ppf-stk-aft">after savings</i>':''}</span><div class="ppf-stk-pr"><b>${M(final)}</b>${window.ppCashback?window.ppCashback.span(r.store,r.price,stackCats[0]||'','stack'):''}</div>${final<r.price?`<small class="ppf-stk-lp">Store price ${M(r.price)}</small>`:''}<small>${[calc.coupon&&pl.offers?`coupon -${M(calc.coupon.save)}`:'',calc.bank&&!pl.dropBank?`${H(calc.bank.offer.bank||'bank')} card offer -${M(calc.bank.save)}`:'',calc.gift?`gift card -${M(calc.gift.save)}`:'',bc?`${H(bc.card.replace(/ credit card$/i,''))} -${M(bc.save)}`:'',xgSave>0?`gift card -${M(xgSave)}`:''].filter(Boolean).join(' · ')||'No extra savings found'}</small>${calc.bank&&!pl.dropBank&&!pl.card?`<small class="ppf-stk-why">This price needs a ${H(calc.bank.offer.bank||'bank')} card. The card rewards below are other ways to pay, not extra on top.</small>`:''}${pl.dropBank?`<small class="ppf-stk-why">Paying with this card saves more than the ${H(calc.bank.offer.bank||'bank')} offer, so that offer is left out.</small>`:''}</div>
     ${offsec}
     ${calc.gift?`<div class="ppf-stk-s ppf-stk-gc"><h3>Gift card</h3><div class="ppf-cr">${bankBadge('GC')}<span class="ppf-cr-n"><b>${H(storeLabel(r.store))} gift card</b><small>${H(calc.gift.offer.text||'')}</small></span><span class="ppf-cr-v"><b>-${M(calc.gift.save)}</b><em>${calc.gift.offer.pct?calc.gift.offer.pct+'% off':''}</em></span></div></div>`:stkGiftRow(r)}
     <div class="ppf-stk-s ppf-stk-cards"><div class="ppf-stk-sh"><h3>Card rewards</h3><span class="ppf-hb"><button type="button" class="ppf-addc" data-ppf-cards>${mine.length?`My cards (${mine.length})`:'+ Add card'}</button>${shown.length>3?`<button type="button" class="ppf-addc" data-ppf-vall="cards" data-total="${shown.length}" data-store="${H(r.store)}">View all (${shown.length})</button>`:''}</span></div>
@@ -589,11 +580,12 @@ function stackHTML(rows){
 }
 /* Saving stack gift row: the store's gift card brand from the Gift cards page list (online brands only). No brand = no row. Extra saving, never counted in "Best you can pay". */
 let gcOpen=null,gcPm='',gcCtx=null;const gcQres={};
+const GC_MAX=10000;/* 30 Nov 2026 (user): a gift card is bought for the product price, at most ₹10,000 */
 const gcM2=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const gcR2=n=>Math.round(n*100)/100;
 function stkGiftPanel(b,r){
-  const k=window.ppGiftKit,key=b.id+'|'+Math.round(r.price);let res=gcQres[key];
-  if(res===undefined){gcQres[key]='load';res='load';k.quote(b,r.price).then(q=>{gcQres[key]=q||'fail';gcRedraw();});}
+  const k=window.ppGiftKit,gp=Math.min(Math.round(r.price),GC_MAX),key=b.id+'|'+gp;let res=gcQres[key];
+  if(res===undefined){gcQres[key]='load';res='load';k.quote(b,gp).then(q=>{gcQres[key]=q||'fail';gcRedraw();});}
   let inner;
   const ok=res&&res.methods?res.methods.filter(m=>m.available):[];
   if(res==='load')inner='<p class="ppf-gcx-ld is-ld">Working out your price…</p>';
@@ -610,7 +602,7 @@ function stkGiftPanel(b,r){
     <div class="ppf-gcx-w"><span>Wallet cashback</span><em>Coming soon</em></div>
     <ol class="ppf-gcx-st">${k.how(b).map(s=>`<li>${H(s)}</li>`).join('')}</ol>
     <a class="ppf-gcx-buy" href="#/gift-cards/${encodeURIComponent(b.id)}">Buy gift card ${res.sdk?'<span aria-hidden="true">→</span>':'<em>Opens soon</em>'}</a>
-    <p class="ppf-gcx-n">${mx>0&&mx<1e9?'Max '+M(mx)+' per card. ':''}Extra saving, not counted in "Best you can pay".</p>`;
+    <p class="ppf-gcx-n">${mx>0&&mx<1e9?'Max '+M(mx)+' per card. ':''}Counted in "Best you can pay" (gift card for the product price, up to ₹10,000).</p>`;
   }
   return `<div class="ppf-gcx-b" id="ppfGcx">${inner}</div>`;
 }
@@ -648,19 +640,77 @@ function cardsPickerHTML(){
     <div class="ppf-cp-f"><button type="button" class="ppf-act" data-ppf-cpclear>Clear</button><button type="button" class="ppx-btn ppx-btn-primary" data-ppf-cpok>Done</button></div>
   </div></div>`;
 }
+/* 30 Nov 2026: no blink - the store list is only rebuilt when its HTML really changed (live checks repaint many times a second) */
+function setRowsHTML(box,html){if(!box)return;if(box._ppH===html)return;box._ppH=html;
+  if(!box.firstChild){box.innerHTML=html;}else{const t=document.createElement('div');t.innerHTML=html;ppMorph(box,t);}
+  if(box.hasAttribute('data-ppf-rows'))ppLimitRows(box);}
+/* 30 Nov 2026: Price Check store list = 5 stores, "See all N stores" opens the rest inside the same box (scrolls), so the page height stays and the Saving stack lines up */
+const PP_ROWS_MAX=5;
+function ppLimitRows(rb){
+  if(!rb||!rb.isConnected||!rb.closest('#ppfResult'))return;
+  const rows=[...rb.querySelectorAll('li.ppf-row')];let btn=rb.nextElementSibling&&rb.nextElementSibling.classList.contains('ppf-rows-all')?rb.nextElementSibling:null;
+  if(rows.length<=PP_ROWS_MAX){rb.classList.remove('ppf-lim','is-all');btn&&btn.remove();return;}
+  if(!rb.classList.contains('is-all'))rb.classList.add('ppf-lim');
+  if(!btn){btn=document.createElement('button');btn.type='button';btn.className='ppf-rows-all';btn.setAttribute('data-ppf-rowsall','');rb.after(btn);}
+  const open=rb.classList.contains('is-all'),hid=rows.slice(PP_ROWS_MAX);
+  const lg=hid.map(r=>{const im=r.querySelector('.ppf-logo img');return im&&im.getAttribute('src')?`<i><img src="${H(im.getAttribute('src'))}" alt=""></i>`:'';}).filter(Boolean).slice(0,4).join('');
+  const chev=`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${open?'M6 15l6-6 6 6':'M6 9l6 6 6-6'}"/></svg>`;
+  const html=open?`<b>Show less</b>${chev}`:`${lg?`<span class="ppf-ra-lg">${lg}</span>`:''}<b>See ${hid.length} more store${hid.length>1?'s':''}</b>${chev}`;
+  if(btn._ppH!==html){btn._ppH=html;btn.innerHTML=html;}
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ppf-rowsall]');if(!b)return;e.preventDefault();const rb=b.previousElementSibling;if(!rb)return;
+  const ol=rb.querySelector('ol.ppf-rows');
+  if(rb.classList.contains('is-all')){rb.classList.remove('is-all');if(ol)ol.scrollTop=0;}
+  else{const ok=ol&&ol.offsetHeight>0;if(ok)rb.style.setProperty('--pp-lim-h',ol.offsetHeight+'px');rb.classList.add('is-all');
+    const nx=ol&&ol.querySelectorAll('li.ppf-row')[PP_ROWS_MAX];if(nx)requestAnimationFrame(()=>ol.scrollTo({top:nx.getBoundingClientRect().top-ol.getBoundingClientRect().top+ol.scrollTop-8,behavior:'smooth'}));}/* box keeps the height of the 5 shown stores; it scrolls by itself to the newly shown stores */
+  ppLimitRows(rb);});
+/* no blink: rows that are the same stay in place; a changed row is updated inside (only the changed text / part); new stores are added - the list grows step by step */
+function ppKey(n){if(n.nodeType!==1)return '#'+n.nodeType;const a=n.matches('li')&&n.querySelector('a[data-ppf-store]');return a?'S:'+String(a.dataset.ppfStore).toLowerCase().replace(/[^a-z0-9]/g,''):'E:'+n.tagName+'.'+n.getAttribute('class');}
+function ppSame(o,n){if(o.isEqualNode(n))return true;
+  if(o.classList&&o.classList.contains('pp-cb')&&n.classList.contains('pp-cb')&&o.dataset.cbS===n.dataset.cbS&&o.dataset.cbP===n.dataset.cbP&&o.dataset.cbC===n.dataset.cbC)return true;/* cashback chip filled later by its own script */
+  return false;}
+function ppMorph(oldP,newP){
+  const olds=[...oldP.childNodes],news=[...newP.childNodes],used=new Set(),keep=[];
+  const take=k=>{const i=olds.findIndex((o,j)=>!used.has(j)&&ppKey(o)===k);if(i<0)return null;used.add(i);return olds[i];};
+  news.forEach(n=>{const o=take(ppKey(n));let node=n;
+    if(o&&o.nodeType===3&&n.nodeType===3){if(o.data!==n.data)o.data=n.data;node=o;}
+    else if(o&&o.nodeType===1&&n.nodeType===1&&o.tagName===n.tagName){
+      if(!ppSame(o,n)){
+        if(o.tagName==='IMG'||o.tagName==='svg'||o.tagName==='SVG'){if(o.outerHTML!==n.outerHTML)node=n;else node=o;}
+        else{[...o.attributes].forEach(at=>{if(!n.hasAttribute(at.name)&&!(at.name==='data-done'||at.name==='data-cb-n'))o.removeAttribute(at.name);});[...n.attributes].forEach(at=>{if(o.getAttribute(at.name)!==at.value)o.setAttribute(at.name,at.value);});ppMorph(o,n);node=o;}
+      }else node=o;}
+    else if(o&&o.nodeType===n.nodeType&&o.nodeType!==1&&o.nodeType!==3)node=o;
+    keep.push(node);});
+  olds.forEach(o=>{if(!keep.includes(o))o.remove();});
+  let ref=oldP.firstChild;
+  keep.forEach(node=>{if(node===ref){ref=ref.nextSibling;}else oldP.insertBefore(node,ref);});
+}
+/* 30 Nov 2026: Price Check on desktop = product page layout: the Saving stack sits only next to the product + store list; price history and everything below it get the full width (own card under the list) */
+function ppSplitFind(out){
+  if(!out||out.id!=='ppfResult'||window.innerWidth<1100)return;
+  const m=out.querySelector(':scope>.ppf-main'),rb=m&&m.querySelector(':scope>[data-ppf-rows]');if(!rb)return;
+  let st=rb.nextElementSibling;while(st&&(st.classList.contains('ppf-catpick')||st.classList.contains('ppf-rows-all')))st=st.nextElementSibling;/* the list's own "See all" button and "Wrong stores?" stay with the list */
+  let more=out.querySelector(':scope>.ppf-below');if(!more){more=document.createElement('div');more.className='ppf-card ppf-below';m.after(more);}
+  while(st){const nx=st.nextElementSibling;if(!st.classList.contains('ppf-catpick')&&!st.classList.contains('ppf-rows-all')&&!st.hasAttribute('data-ppf-live'))more.appendChild(st);st=nx;}/* Similar products stay at the end of the store list */
+  const rb2=m.querySelector(':scope>[data-ppf-rows]');if(rb2)ppLimitRows(rb2);
+  if(window.ResizeObserver&&!m._ppRo){m._ppRo=new ResizeObserver(()=>{const sk=out.querySelector(':scope>.ppf-stack');if(sk)fitFind(sk);});m._ppRo.observe(m);}/* stack follows the left card height (list limit, See all, results opening) */
+}
 let stackRepaint=null;
 function paintStack(out,rows,cats){
   const host=out;if(!host)return;if(cats)stackCats=cats;
   let a=host.querySelector(':scope>.ppf-stack');const html=stackHTML(rows);
   stackRepaint=()=>paintStack(out,rows);
+  if(a&&html&&a._ppH===html&&host.classList.contains('has-stack'))return;/* same stack = keep it (no blink) */
   let bar=host.querySelector(':scope>.ppf-stkbar');
-  if(!html){a&&a.remove();bar&&bar.remove();closeSheet();host.classList.remove('has-stack');return;}
+  if(!html){if(a&&!host.dataset.ppfDone)return;/* live check still running: keep the stack we already show (no blink); a new search builds a new page anyway */a&&a.remove();bar&&bar.remove();closeSheet();host.classList.remove('has-stack');return;}
   const sheet=!!(a&&a.classList.contains('is-sheet'));
   const t=document.createElement('div');t.innerHTML=html;const n=t.firstElementChild;
   if(sheet)n.classList.add('is-sheet');
   n.querySelector('.ppf-stk-h').insertAdjacentHTML('beforeend','<button type="button" class="ppf-stk-x" data-ppf-sheetx aria-label="Close">×</button>');
+  n._ppH=html;
   if(a)a.replaceWith(n);else{const m=host.querySelector(':scope>.ppf-main');m?m.after(n):host.appendChild(n);}
   host.classList.add('has-stack');
+  ppSplitFind(host);
   /* V326: Price Check stack = the product page stack: "Open store" button next to No-cost EMI, and card rewards fill the desktop column (at least 3, the rest behind "View all") */
   {const pr=rows.filter(x=>Number.isFinite(x.price)&&x.inStock!==false);const P=x=>x.plan||plan(x.store,x.price,adminOffersFor(x.store,stackCats));
    const lo=pr.slice().sort((a,b)=>P(a).final-P(b).final)[0],r=(stackPick&&pr.find(x=>sameStore(x.store,stackPick)))||lo,best=n.querySelector('.ppf-stk-best');
@@ -674,7 +724,8 @@ function paintStack(out,rows,cats){
   bar.innerHTML=`<span><small>Best you can pay${sn?' at '+H(sn):''}</small><b>${H(best)}</b></span><em>View savings <i aria-hidden="true">›</i></em>`;
 }
 function fitFind(st){
-  if(!st||!st.isConnected)return;const rows=[...st.querySelectorAll('.ppf-stk-cards .ppf-cr')];if(!rows.length)return;
+  if(!st||!st.isConnected)return;
+  {const host=st.parentElement,m=host&&host.querySelector(':scope>.ppf-main');if(m&&host.querySelector(':scope>.ppf-below')&&window.innerWidth>=1100&&!st.classList.contains('is-sheet')){st.style.setProperty('--pp-stkmax',m.offsetHeight+'px');st.querySelectorAll('.ppf-stk-cards .ppf-cr.is-fit-off').forEach(r=>r.classList.remove('is-fit-off'));return;}else st.style.removeProperty('--pp-stkmax');}/* split layout: every card shows and the stack scrolls inside *//* 30 Nov 2026: stack as tall as the product + store list card */const rows=[...st.querySelectorAll('.ppf-stk-cards .ppf-cr')];if(!rows.length)return;
   rows.forEach((r,i)=>r.classList.toggle('is-fit-off',i>=3));
   if(window.innerWidth>=1100&&!st.classList.contains('is-sheet'))for(let i=3;i<rows.length;i++){rows[i].classList.remove('is-fit-off');if(st.scrollHeight>st.clientHeight+1){rows[i].classList.add('is-fit-off');break;}}
   const vb=st.querySelector('[data-ppf-vall="cards"]');if(vb)vb.hidden=rows.filter(r=>!r.classList.contains('is-fit-off')).length>=(Number(vb.dataset.total)||rows.length);
@@ -714,7 +765,7 @@ function rowsHTML(rows,link,noLow){
     const tag=r.kind==='verified'?`Verified ${ago(r.checkedAt)||''}`.trim():r.kind==='live'?`Seen ${ago(r.seenAt)||'just now'}${r.match==='similar'?' · similar product':''}`:r.kind==='web'?(Number.isFinite(r.price)?`From the web · ${ago(r.seenAt)||'just now'}`:r.quick?'Price depends on your area':'Check price on store'):r.kind==='search'?'Search results':'Product page';
     const extra=[r.delivery?`Delivery ${H(r.delivery)}`:'',r.deliveryCharge?H(r.deliveryCharge):''].filter(Boolean).join(' · ');
     const more=!noLow&&priced.length>1&&minP!=null&&Number.isFinite(r.price)&&r.inStock!==false&&r.price>minP?`<small class="ppf-more">${M(r.price-minP)} more</small>`:'';
-    const net=r.net?`<small class="ppf-netline">Net ${M(r.price-r.net.save)} with offer</small>`:'';
+    const net='';/* 30 Nov 2026: old "Net ₹X with offer" removed - the green line under the row gives the full saving */
     const moreS=r.more&&r.inStock!==false&&!r.offHTML?`<button type="button" class="ppf-moreS" data-ppf-stk="${H(r.store)}">Save ${M(r.more.save)} more with ${r.more.gift&&r.more.card?'gift card &amp; card rewards':r.more.gift?'a gift card':'card rewards'} <i aria-hidden="true">›</i></button>`:'';
     const cbx=Number.isFinite(r.price)&&r.inStock!==false&&window.ppCashback?window.ppCashback.span(r.store,r.price,stackCats[0]||'','tag'):'';
     const price=r.inStock===false?'<span class="ppf-oos">Out of stock</span>':Number.isFinite(r.price)?`<b class="ppf-price">${M(r.price)}</b>${more}${net}${cbx}`:'';
@@ -784,7 +835,13 @@ function routeFind(param){
   if(inp&&inp.value!==raw){inp.value=raw;inp.ppfPlace?.();inp.closest('form')?.classList.toggle('is-link',!!link&&!link.isText);}
   const out=page.querySelector('#ppfResult');
   if(!link){out.innerHTML=noteHTML('This does not look like a product link','Copy the full address of the product page (it starts with https://) and paste it in the search bar.');return;}
-  if(!link.known&&!link.isText){out.innerHTML=noteHTML(`We don't compare ${H(link.host)} yet`,'We compare Amazon, Flipkart, Croma, Vijay Sales, Reliance Digital, Tata CLiQ, Myntra, AJIO, Nykaa, Nykaa Fashion, JioMart and Meesho. Search the product name instead.');return;}
+  if(!link.known&&!link.isText){
+    /* V2.1.76: the store list comes from Admin; a link opened before it has loaded waits for it once */
+    const dbStores=Object.values(window.PRICEPULSE_CATALOG_STORES||{});
+    if(!dbStores.length&&!routeFind.waited){routeFind.waited=1;out.innerHTML=noteHTML('Checking this link…','One moment.');let n=0;const t=setInterval(()=>{if(Object.keys(window.PRICEPULSE_CATALOG_STORES||{}).length||++n>20){clearInterval(t);if(location.hash.indexOf('#/find/')===0)routeFind(param);}},300);return;}
+    const names=dbStores.map(x=>x&&x.name).filter(Boolean);
+    out.innerHTML=noteHTML(`We don't compare ${H(link.host)} yet`,names.length?`We compare ${H(names.slice(0,-1).join(', '))} and ${H(names[names.length-1])}. Search the product name instead.`:'Search the product name instead.');return;
+  }
   if(link.isList){out.innerHTML=noteHTML('This link opens a list of products','Open one product and paste the address of that product page.');return;}
   runFind(link,out);
 }
@@ -800,8 +857,14 @@ async function runFind(link,out){
     if(token!==renderToken)return;
     if(u&&u!==link.url&&/^https?:\/\//i.test(u)){window.ppOpenFind(u);return;}
   }
+  /* 30 Nov 2026: our product list comes after sign-in is known; wait for it (max 5 s, the loader stays) so a tracked product opens as tracked - no second page draw */
+  if(!window.__ppAuthResolved&&typeof supabaseClient!=='undefined'&&supabaseClient)await new Promise(res=>{const t=setTimeout(res,5000);document.addEventListener('pp-auth-resolved',()=>{clearTimeout(t);setTimeout(res,150);},{once:true});});
+  if(token!==renderToken)return;
   let m=null;try{m=await K.matchStoreLink(link);}catch(_){}
   if(token!==renderToken)return;
+  if(!(m&&m.exact)&&!window.__ppAuthResolved){/* sign-in still slow: if the link turns out to be a tracked product once the list is in, open it as tracked (only then the page is drawn again) */
+    const tk=token;document.addEventListener('pp-auth-resolved',async()=>{if(tk!==renderToken||!out.isConnected)return;let m2=null;try{m2=await K.matchStoreLink(link);}catch(_){}if(tk===renderToken&&m2&&m2.exact)renderMatched(out,m2.p,link);},{once:true});
+  }
   /* V413: the exact-name decision now lives in matchStoreLink (whole words, model number, variant words) */
   if(m&&m.exact){renderMatched(out,m.p,link);return;}
   if(m&&!m.exact){
@@ -845,20 +908,24 @@ function renderMatched(out,p,link){
         <span class="ppf-from">${link.isText?`From your search “${H(link.query)}”`:`From your ${H(link.store)} link · exact product`}</span>
         <h1>${H(p.name)}</h1>
         ${chips.length?`<div class="ppf-chips">${chips.map(c=>`<span>${H(c)}</span>`).join('')}</div>`:''}
-        ${Number.isFinite(best)?`<p class="ppf-best">Best price <b>${M(best)}</b>${lo&&lo.unique?` at ${H(lo.row.store)}`:''}${save?` <span class="ppf-save">You save ${M(save)} vs ${H(link.store)}</span>`:''}</p>`:'<p class="ppf-muted">Verified prices are being checked. Open a store below to see its price now.</p>'}
+        ${Number.isFinite(best)?`<p class="ppf-best">Best price <b>${M(best)}</b>${lo&&lo.unique?` at ${H(lo.row.store)}`:''}${save?` <span class="ppf-save">You save ${M(save)} vs ${H(link.store)}</span>`:''}${!buy&&yourRow&&lo&&yourRow===lo.row&&lo.count>1?` <span class="ppf-onbest"><span class="ppf-l">✓ Your link already has the best price</span><span class="ppf-s">✓ Your link is cheapest</span></span>`:''}</p>`:'<p class="ppf-muted">Verified prices are being checked. Open a store below to see its price now.</p>'}
+        ${(()=>{/* 30 Nov 2026: product page style - price range meter + Deal Score in one line under the price (was a box on the right that made the card tall) */
+          let rg='';try{const now=Date.now(),ser=(K.lowestSeries(p.id)||[]).filter(x=>now-x.time<=30*864e5).map(x=>x.price);if(Number.isFinite(best))ser.push(best);
+            const l=Math.min(...ser),h=Math.max(...ser);if(ser.length>=2&&h>l){const ps=Math.max(0,Math.min(100,(best-l)/(h-l)*100));rg=`<div class="ppx-range ppf-range" aria-label="Today's price within its 30-day range"><div class="ppx-range-track"><i style="left:${ps.toFixed(1)}%"></i></div><div class="ppx-range-labels"><span>Low ${M(l)}</span><span>High ${M(h)}</span></div></div>`;}}catch(_){}
+          return rg;})()}
         <div class="ppf-acts">
-          ${buy?`<a class="ppx-btn ppx-btn-primary ppf-buy" href="${H(aiLinkUrl(buy.url))}" target="_blank" rel="noopener">Buy at ${H(buy.store)} ↗</a>`:yourRow&&lo&&yourRow===lo.row&&lo.count>1?`<span class="ppf-onbest">✓ Your link already has the best price</span>`:''}
+          ${buy?`<a class="ppx-btn ppx-btn-primary ppf-buy" href="${H(aiLinkUrl(buy.url))}" target="_blank" rel="noopener">Buy at ${H(buy.store)} ↗</a>`:''}
+          ${insight?`<div class="ppf-insight is-line is-act">${insight}</div>`:''}
           ${wishBtn(p)}
-          ${target?`<a class="ppf-act" href="#/product/${encodeURIComponent(p.id)}?alert=${target}"><span aria-hidden="true">${ei('bell')}</span>Alert me at ${M(target)}</a>`:''}
+          ${target?`<a class="ppf-act" href="#/product/${encodeURIComponent(p.id)}?alert=${target}"><span aria-hidden="true">${ei('bell')}</span><span class="ppf-l">Alert me at </span>${M(target)}</a>`:''}
           <button type="button" class="ppf-act" data-ppf-share><span aria-hidden="true">↗</span>Share</button>
         </div>
       </div>
-      ${insight?`<div class="ppf-insight">${insight}</div>`:''}
     </div>
     <div class="ppf-list-h"><h2>All stores <small>${rows.length}</small></h2><span class="ppf-muted">Verified prices are checked by PricePulse.</span></div>
     <div data-ppf-rows>${rowsHTML(rows,link)}</div>
     <div data-ppf-live></div>
-    <p class="ppf-fine"><a href="mailto:${CONTACT}?subject=${encodeURIComponent('Wrong product match')}&body=${encodeURIComponent(`Link: ${link.url}\nShown as: ${p.name}\n`)}">Wrong product? Report it</a> · Store links may earn us a commission at no cost to you.</p>
+
   </div>
   ${historyHTML(p,best)}
   ${moreDealsHTML(p.category,p.id)}
@@ -868,9 +935,24 @@ function renderMatched(out,p,link){
   bindMatched(out,p,link);
   liveBlock(out,link,p);
 }
+/* 30 Nov 2026: product data can arrive after the page is drawn (sign-in finishes later) - then add only "More verified deals", without redrawing the page */
+let ppDealsAsk=null;
+function ppFillDeals(){
+  const out=document.getElementById('ppfResult');if(!out||!ppDealsAsk||out.querySelector('.ppf-more-deals,.ppf-deals'))return;
+  const html=moreDealsHTML(ppDealsAsk.cat,ppDealsAsk.exclude);if(!html)return;
+  const rec=[...out.querySelectorAll(':scope>.ppf-sec')].find(x=>x.querySelector('.ppf-recent'));
+  if(rec)rec.insertAdjacentHTML('beforebegin',html);else out.insertAdjacentHTML('beforeend',html);
+  /* the page watcher adds the "With offers" line by itself */
+}
+document.addEventListener('pp-auth-resolved',()=>[200,1200].forEach(ms=>setTimeout(ppFillDeals,ms)));
 function moreDealsHTML(cat,exclude){
+  ppDealsAsk={cat,exclude};[1500,4000].forEach(ms=>setTimeout(ppFillDeals,ms));
   if(!cat)return '';
   const list=topDeals(cat,exclude,4);if(!list.length)return '';
+  if(typeof window.ppMiniCardHTML==='function'){/* 30 Nov 2026: same panel + small cards as the product page "You may also like" */
+    let cards='';try{cards=list.map(d=>{let h=window.ppMiniCardHTML(d.p.id,NaN)||'';if(h&&d.a)h=h.replace('<span class="ppx-mini-cmpb"',`<span class="ppf-deal-score ppf-mini-score is-${H(d.a.tone)}">Deal Score ${d.a.score} · ${H(d.a.label)}</span><span class="ppx-mini-cmpb"`);return h;}).filter(Boolean).join('');}catch(_){cards='';}/* keep the Find page extras: Deal Score + the "With offers" line (added by badges()) */
+    if(cards)return `<section class="ppx-panel ppx-similar ppf-sec ppf-more-deals"><div class="ppx-panel-head"><div><span class="ppx-eyebrow">KEEP COMPARING</span><h2>More verified deals in ${H(catName(cat))}</h2></div><a class="ppx-link" href="#deals" data-ppf-cat="${H(cat)}">See all →</a></div><div class="ppx-mini-row">${cards}</div></section>`;
+  }
   return `<section class="ppf-sec"><div class="ppf-sec-h"><h2>More verified deals in ${H(catName(cat))}</h2><a class="ppf-link" href="#deals" data-ppf-cat="${H(cat)}">See all →</a></div>${dealCardsHTML(list)}</section>`;
 }
 function stickyHTML(row){return `<div class="ppf-sticky" role="region" aria-label="Lowest price"><span>Lowest <b>${M(row.price)}</b> at</span><span class="ppf-sticky-logo">${logo(row.store)}</span><a href="${H(aiLinkUrl(row.url))}" target="_blank" rel="noopener">Buy ↗</a></div>`;}
@@ -936,7 +1018,7 @@ function renderUnknown(out,link,catOverride){
     <div data-ppf-rows>${rowsHTML(rows,link)}</div>
     <div class="ppf-catpick${sure?'':' is-ask'}"><span>${sure?'Wrong stores?':'What is this product?'}</span>${CATS.map(([c,n])=>`<button type="button" data-ppf-pick="${c}"${c===cat?' class="is-on" aria-pressed="true"':''}>${H(n)}</button>`).join('')}</div>
     <div data-ppf-live></div>
-    <p class="ppf-fine">We add products people ask for. Store links may earn us a commission at no cost to you.</p>
+
   </div>
   ${moreDealsHTML(cat,null)}
   ${recentHTML(recKey(link))}`;
@@ -952,7 +1034,7 @@ function renderUnknown(out,link,catOverride){
       ev.preventDefault();const v=inp.value.replace(/\s+/g,' ').trim().slice(0,80);
       out.dataset.ppfQ=v;
       const inf=unknownInfo(link,catOverride||'',null,v);
-      const rb=out.querySelector('[data-ppf-rows]');if(rb)rb.innerHTML=rowsHTML(inf.rows,link);
+      const rb=out.querySelector('[data-ppf-rows]');if(rb)setRowsHTML(rb,rowsHTML(inf.rows,link));
       paintSearchBits(out,inf);
     });
   });
@@ -1053,10 +1135,11 @@ function fillProduct(out,link,pr,final){
     Object.entries(pr.details.specs||{}).forEach(([k,v])=>{if(v!=null&&String(v).trim()!=='')specs[k]={v};});
     const src=pr.enrichedFrom||pr.storeName||'';
     let html='';
-    try{html=window.ppDetailsBlockHTML({fields,specs,category:cleanCrumbs(pr.category,pr),stores:src?[src]:[],note:`Only what ${src||'the store'} states on its page${pr.enrichedFrom?' for this product':''}. Not checked by PricePulse.`})||'';}catch(_){}
+    const ddId='find-'+String(link&&link.url||'').replace(/[^a-z0-9]/gi,'').slice(-40);
+    try{const dd={fields,specs,category:cleanCrumbs(pr.category,pr),stores:src?[src]:[],note:`Only what ${src||'the store'} states on its page${pr.enrichedFrom?' for this product':''}. Not checked by PricePulse.`};html=(window.ppDetailsFullHTML?window.ppDetailsFullHTML(dd,ddId):window.ppDetailsBlockHTML(dd))||'';}catch(_){}/* same full block as the product page */
     let sec=out.querySelector('[data-ppf-ddet]');
     if(html){
-      if(!sec){sec=document.createElement('section');sec.className='ppd';sec.setAttribute('data-ppf-ddet','');card.insertAdjacentElement('afterend',sec);}
+      if(!sec){sec=document.createElement('section');sec.className='ppd ppd-m';sec.setAttribute('data-ppf-ddet','');card.insertAdjacentElement('afterend',sec);}sec.dataset.for=ddId;
       if(sec._html!==html){sec._html=html;sec.innerHTML=html;}
     }
   }
@@ -1088,15 +1171,37 @@ function histChartHTML(pts,storeName,nowPrice){
   if(a.length<3){
     return `<div class="ppf-hist"><div class="ppf-list-h"><h2>Price history</h2>${label}</div><p class="ppf-muted">Price tracking started on ${H(storeName)}. The graph appears after a few more visits.</p></div>`;
   }
-  const W=320,Ht=96,pad=6,lo=Math.min(...a.map(x=>x.p)),hi=Math.max(...a.map(x=>x.p)),t0=a[0].t,t1=a[a.length-1].t||t0+1;
-  const X=t=>pad+(t1===t0?0.5:(t-t0)/(t1-t0))*(W-pad*2),Y=v=>hi===lo?Ht/2:pad+(1-(v-lo)/(hi-lo))*(Ht-pad*2);
+  const days=Math.max(1,Math.round((a[a.length-1].t-a[0].t)/dayMs));
+  return ppHistDraw(a,label,`<p class="ppf-muted ppf-hist-note">${H(storeName)} · last ${days} day${days>1?'s':''}. Prices seen by PricePulse extension users, not verified.</p>`);
+}
+/* 30 Nov 2026: one history card look for Price Check (link products and catalog products) = product page style */
+function ppHistDraw(a,chip,note,tag='div',cls=''){
+  const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN');const dayMs=864e5;
+  const W=1000,Ht=180,lo=Math.min(...a.map(x=>x.p)),hi=Math.max(...a.map(x=>x.p)),t0=a[0].t,t1=a[a.length-1].t||t0+1;
+  const span=hi-lo||hi*0.02||1,top=hi+span*0.12,bot=lo-span*0.12;
+  const X=t=>(t1===t0?0.5:(t-t0)/(t1-t0))*W,Y=v=>(1-(v-bot)/(top-bot))*Ht;
   let d='';a.forEach((x,i)=>{d+=(i?`L${X(x.t).toFixed(1)} ${Y(a[i-1].p).toFixed(1)}L${X(x.t).toFixed(1)} ${Y(x.p).toFixed(1)}`:`M${X(x.t).toFixed(1)} ${Y(x.p).toFixed(1)}`);});
+  const area=`${d}L${W} ${Ht}L0 ${Ht}Z`;
   const avg=a.reduce((s,x)=>s+x.p,0)/a.length,cur=a[a.length-1].p;
   const days=Math.max(1,Math.round((t1-t0)/dayMs));
-  return `<div class="ppf-hist"><div class="ppf-list-h"><h2>Price history</h2>${label}</div>
-    <svg class="ppf-hist-svg" viewBox="0 0 ${W} ${Ht}" preserveAspectRatio="none" role="img" aria-label="Price history on ${H(storeName)}"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
-    <div class="ppf-hist-stats"><span>Lowest <b>${fmt(lo)}</b></span><span>Average <b>${fmt(avg)}</b></span><span>Highest <b>${fmt(hi)}</b></span></div>
-    <p class="ppf-muted ppf-hist-note">${H(storeName)} · last ${days} day${days>1?'s':''} · ${a.length} prices${cur<=lo?' · now at its lowest seen':''}</p></div>`;
+  const k=n=>n<1e4?fmt(n):'₹'+(n>=1e5?(n/1e5).toFixed(2).replace(/\.?0+$/,'')+'L':(n/1e3).toFixed(1).replace(/\.0$/,'')+'k');/* small prices in full (₹2,039 not ₹2k) */
+  const dd=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+  const loAt=a.find(x=>x.p===lo),hiAt=a.find(x=>x.p===hi),pct=lo>0?Math.round((cur-lo)/lo*1000)/10:0;
+  const status=cur<=lo?'<span class="ppf-hx-st is-low">Now at its lowest seen</span>':`<span class="ppf-hx-st">${pct}% above the lowest</span>`;
+  const gid='pphx'+Math.random().toString(36).slice(2,7);
+  return `<${tag} class="${cls} ppf-hist ppf-hx"><div class="ppf-hx-top"><div class="ppf-hx-ttl"><h2>Price history</h2>${chip}</div>${status}</div>
+    <div class="ppf-hx-plot"><div class="ppf-hx-y"><span>${k(top)}</span><span>${k((top+bot)/2)}</span><span>${k(bot)}</span></div>
+      <div class="ppf-hx-c"><svg viewBox="0 0 ${W} ${Ht}" preserveAspectRatio="none" role="img" aria-label="Price history">
+        <defs><linearGradient id="${gid}l" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E5484D"/><stop offset=".55" stop-color="#E8B954"/><stop offset="1" stop-color="#1F9D63"/></linearGradient>
+        <linearGradient id="${gid}a" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#E5484D" stop-opacity=".12"/><stop offset=".55" stop-color="#E8B954" stop-opacity=".08"/><stop offset="1" stop-color="#1F9D63" stop-opacity=".02"/></linearGradient></defs>
+        <line class="gl" x1="0" x2="${W}" y1="1" y2="1"/><line class="gl" x1="0" x2="${W}" y1="${Ht/2}" y2="${Ht/2}"/><line class="gl" x1="0" x2="${W}" y1="${Ht-1}" y2="${Ht-1}"/>
+        <path d="${area}" fill="url(#${gid}a)"/>
+        <line class="avg" x1="0" x2="${W}" y1="${Y(avg).toFixed(1)}" y2="${Y(avg).toFixed(1)}"/>
+        <path d="${d}" fill="none" stroke="url(#${gid}l)" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+        <span class="ppf-hx-avg" style="top:${(Y(avg)/Ht*100).toFixed(1)}%">Avg ${fmt(avg)}</span></div></div>
+    <div class="ppf-hx-x"><span>${dd(t0)}</span><span>Today</span></div>
+    <div class="ppf-hx-tiles"><div class="is-low"><small>↓ Lowest</small><b>${fmt(lo)}</b><em>on ${dd(loAt.t)}</em></div><div><small>Average</small><b>${fmt(avg)}</b><em>${a.length} prices</em></div><div class="is-high"><small>↑ Highest</small><b>${fmt(hi)}</b><em>on ${dd(hiAt.t)}</em></div></div>
+    ${note}</${tag}>`;
 }
 const ownSeen=new Map();
 /* "Searched for" line + category picker state, refreshed whenever the extension tells us more about the product */
@@ -1134,7 +1239,7 @@ async function liveHistory(out,d,live,rerender){
   cands.sort((x,y)=>x.price-y.price);
   const best=cands[0],sig=best.store+'|'+best.key+'|'+best.price;
   let box=out.querySelector('[data-ppf-hist]');
-  if(!box){box=document.createElement('div');box.setAttribute('data-ppf-hist','');const lv=out.querySelector('[data-ppf-live]');if(lv)lv.insertAdjacentElement('beforebegin',box);else out.appendChild(box);}
+  if(!box){box=document.createElement('div');box.setAttribute('data-ppf-hist','');const bl=out.querySelector(':scope>.ppf-below'),lv=out.querySelector('[data-ppf-live]');if(bl)bl.prepend(box);else if(lv)lv.insertAdjacentElement('beforebegin',box);else out.appendChild(box);}
   if(box.dataset.sig===sig)return;
   box.dataset.sig=sig;
   const pts=await seenHistory(best.store,best.key);
@@ -1154,7 +1259,7 @@ async function plainOffers(out,link,p,info,extra){
     if(extra&&extra.length)base=[...extra,...base.filter(r=>!extra.some(x=>sameStore(x.store,r.store)))];/* V433: a seen price replaces that store's search row */
     const cats=p&&p.category?[String(p.category).toLowerCase()]:info&&info.cat?[info.cat]:[];
     const dec=decorateRows(base,[],null,cats,r=>storeLabel(r.store));
-    rowsBox.innerHTML=rowsHTML(sortRows(dec.rows),link);
+    setRowsHTML(rowsBox,rowsHTML(sortRows(dec.rows),link));
     paintStack(out,dec.rows,cats);markScrollers(out);
   };
   lastApply=run;run();
@@ -1220,9 +1325,9 @@ function aiFind(link,info,p){
   pr.then(r=>{if(!r||!r.ok)aiCache.delete(key);});
   return pr;
 }
-/* V433 STEP 5: shared cache for a typed / photo NAME. Prices any shopper's PricePulse extension saw in the last 48 h
+/* V433 STEP 5: shared cache for a typed / photo NAME. Prices any shopper's PricePulse extension saw in the last 7 days (V446, was 48 h)
    (RPC pp_ext_price_by_name). Never "Verified": rows show "Seen Xh ago". Same whole-word rule as the catalog (K.nameFits).
-   Different storage variants: the one most stores have wins; cheapest row per store; prices far from the rest are dropped. */
+   Different storage variants: the one most stores have wins; NEWEST row per store (V446: an old cheaper price must not beat a fresh one); prices far from the rest are dropped. */
 /* V434 STEP 6 naap-tol: where each Find answer came from (site / cache / extension / ai / none), one log per search. No user data. */
 const findLogged=new Set();
 function logFind(link,src,stores){
@@ -1242,7 +1347,7 @@ function seenByName(q){
     const groups=new Map();list.forEach(x=>{const g=sig(x);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(x);});
     const nStores=a=>new Set(a.map(x=>normStore(x.store))).size,minP=a=>Math.min(...a.map(x=>Number(x.price)));
     const pick=[...groups.values()].sort((a,b)=>nStores(b)-nStores(a)||minP(a)-minP(b))[0];
-    const best=new Map();pick.forEach(x=>{const k=normStore(x.store),o=best.get(k);if(!o||Number(x.price)<Number(o.price))best.set(k,x);});
+    const best=new Map();pick.forEach(x=>{const k=normStore(x.store),o=best.get(k);if(!o||Date.parse(x.seen_at||0)>Date.parse(o.seen_at||0))best.set(k,x);});
     let rows=[...best.values()];
     const ps=rows.map(x=>Number(x.price)).sort((a,b)=>a-b),med=ps[Math.floor(ps.length/2)];
     if(rows.length>=3)rows=rows.filter(x=>x.price>=med*.6&&x.price<=med*1.6);
@@ -1251,27 +1356,28 @@ function seenByName(q){
   nameSeenCache.set(key,pr);pr.then(r=>{if(!r.length)nameSeenCache.delete(key);});
   return pr;
 }
-/* V443 LINK SEARCH: the same whole-word rule as names, built from the store page title.
-   linkCore("Apple AirPods 4 Wireless Earbuds with ANC") = "airpods 4"; "iQOO Z11 5G (6GB, 128GB)" = "iqoo z11"; no model number = '' (no check).
-   gbClash: both titles name a RAM/storage size and each has one the other lacks (128GB vs 256GB) = another variant. */
-const LINK_UNIT=/^(l|ltr|litre|litres|liter|w|watt|watts|inch|inches|cm|mm|mah|gb|tb|kg|g|ml|hz|mp|ton|star|pcs|pc|core|cores|v|m)$/;
-const LINK_VAR=new Set(['pro','max','ultra','plus','lite','mini','fe','se','neo']);
-function linkCore(title){
-  const head=String(title||'').toLowerCase().split(/\s(?:with|for|compatible)\s|[|:(,\[]|\s[-–]\s/)[0].replace(/(\d+)\s*(gb|tb)\b/g,'$1$2');
-  const w=head.split(/[^a-z0-9.]+/).map(x=>x.replace(/^\.+|\.+$/g,'')).filter(Boolean);
-  let i=-1;
-  for(let j=0;j<w.length;j++){const x=w[j];if(!/\d/.test(x))continue;
-    if(/^[2-5]g$/.test(x)||/^\d+(\.\d+)?(gb|tb|mb|mah|w|hz|mp|l|ml|kg|mm|cm|k|inch)$/.test(x))continue;
-    if(/^\d+(\.\d+)?$/.test(x)&&(x.includes('.')||LINK_UNIT.test(w[j+1]||'')))continue;
-    i=j;break;}
-  if(i<1||w[i-1].length<2)return '';/* "A-158WA" is written A158WA by some stores: no safe check */
-  const q=[w[i-1],w[i]];
-  w.forEach((x,j)=>{if(j>i&&LINK_VAR.has(x)&&!q.includes(x))q.push(x);});
-  return q.join(' ');
+/* V447 P2c FINGERPRINT CACHE: every store page extension users saw in the last 7 days with the same model key as this title
+   (RPC pp_ext_price_by_fp, SQL pp_fp_key = model codes + model words), then K.same (brand + model + variant) on each:
+   newest fitting page per store, an exact one before a 'similar' (variant not named) one.  */
+const fpSeenCache=new Map();
+function seenByFp(title){
+  const t=String(title||'').trim().slice(0,400);
+  if(!t||!K.same||typeof supabaseClient==='undefined'||!supabaseClient)return Promise.resolve([]);
+  if(fpSeenCache.has(t))return fpSeenCache.get(t);
+  const pr=Promise.race([supabaseClient.rpc('pp_ext_price_by_fp',{p_title:t}),new Promise(r=>setTimeout(()=>r(null),6000))]).then(r=>{
+    const best=new Map();
+    (r&&!r.error&&Array.isArray(r.data)?r.data:[]).forEach(x=>{
+      if(!x||!x.store||!/^https:\/\//.test(x.url||'')||!(Number(x.price)>0))return;
+      const m=K.same(t,x.title);if(!m)return;
+      const k=normStore(x.store),o=best.get(k);
+      if(!o||(m==='exact'&&o.m!=='exact')||(m===o.m&&Date.parse(x.seen_at||0)>Date.parse(o.x.seen_at||0)))best.set(k,{x,m});
+    });
+    return [...best.values()].map(({x})=>({store:x.store,url:aiLinkUrl(x.url),raw:x.url,img:/^https:\/\//.test(x.image||'')?x.image:'',price:Number(x.price),mrp:Number(x.mrp)||null,inStock:true,seenAt:x.seen_at,match:'exact',kind:'live',seen:true,title:x.title}));
+  }).catch(()=>[]);
+  fpSeenCache.set(t,pr);pr.then(v=>{if(!v.length)fpSeenCache.delete(t);});
+  return pr;
 }
-const gbSet=t=>new Set((String(t||'').toLowerCase().match(/\d+\s*(?:gb|tb)\b/g)||[]).map(x=>x.replace(/\s+/g,'')));
-function gbClash(a,b){const A=gbSet(a),B=gbSet(b);return !!A.size&&!!B.size&&[...B].some(x=>!A.has(x))&&[...A].some(x=>!B.has(x));}
-/* V443: a link without the extension (phones): what extension users saw for this exact store page in the last 48 h
+/* V443: a link without the extension (phones): what extension users saw for this exact store page in the last 7 days
    (RPC pp_ext_price_by_link: page title, photo, its own price, other stores found live) + the shared name cache for its model */
 const linkSeenCache=new Map();
 function seenByLink(link){
@@ -1279,12 +1385,12 @@ function seenByLink(link){
   if(linkSeenCache.has(link.url))return linkSeenCache.get(link.url);
   const pr=Promise.race([supabaseClient.rpc('pp_ext_price_by_link',{p_url:link.url}),new Promise(r=>setTimeout(()=>r(null),6000))]).then(async r=>{
     const d=r&&!r.error&&r.data&&r.data.ok?r.data:null;if(!d||!d.title)return null;
-    const t=String(d.title),q=linkCore(t),own=link.store||d.store;
-    const fit=x=>!!(x&&x.title)&&(!q||K.nameFits(q,x.title))&&!gbClash(t,x.title);
+    const t=String(d.title),own=link.store||d.store;
+    const fit=x=>!!(x&&x.title)&&K.same(t,x.title)!==null;
     const rows=[];
     if(Number(d.price)>0)rows.push({store:own,url:aiLinkUrl(link.url),raw:link.url,price:Number(d.price),mrp:Number(d.mrp)||null,inStock:true,seenAt:d.seen_at,match:'exact',kind:'live',seen:true,title:t});
     (d.rows||[]).filter(x=>x&&x.store&&/^https:\/\//.test(x.url||'')&&Number(x.price)>0&&fit(x)).forEach(x=>{if(!rows.some(y=>sameStore(y.store,x.store)))rows.push({store:x.store,url:aiLinkUrl(x.url),raw:x.url,price:Number(x.price),mrp:Number(x.mrp)||null,inStock:true,seenAt:x.seen_at,match:'exact',kind:'live',seen:true,title:x.title});});
-    if(q)(await seenByName(q)).forEach(x=>{if(fit(x)&&!sameStore(x.store,own)&&!rows.some(y=>sameStore(y.store,x.store)))rows.push(x);});
+    (await seenByFp(t)).forEach(x=>{if(!sameStore(x.store,own)&&!rows.some(y=>sameStore(y.store,x.store)))rows.push(x);});
     return {title:t,image:/^https:\/\//.test(d.image||'')?d.image:'',rows};
   }).catch(()=>null);
   linkSeenCache.set(link.url,pr);pr.then(v=>{if(!v)linkSeenCache.delete(link.url);});
@@ -1297,6 +1403,16 @@ async function liveBlock(out,link,p,info){
   const nameRows=()=>unknownInfo(link,(info&&info.catOverride)||'',null,out.dataset.ppfQ||'').rows;
   if(nameQ)paintBar(out,nameRows(),'wait','cache');
   const seen=nameQ?await seenByName(out.dataset.ppfQ||link.query):[];
+  /* P4a (30 Nov 2026): a CATALOG product without the extension (phones) also gets the stores extension users saw in the last 7 days
+     (same model key + K.same), only for stores the catalog has no price for, and not far from the catalog price (0.4x-3x) */
+  if(p){
+    const cr=catalogRows(p),lo=(lowestOf(cr)||{}).price||0;
+    (await seenByFp(`${p.name||''} ${p.variant||''}`)).forEach(x=>{
+      if(cr.some(r=>sameStore(r.store,x.store)&&Number.isFinite(r.price)))return;
+      if(lo&&(x.price<lo*0.4||x.price>lo*3))return;
+      if(!seen.some(y=>sameStore(y.store,x.store)))seen.push(x);
+    });
+  }
   if(!box.isConnected)return;
   const seed=seen.filter(r=>r.raw).sort((a,b)=>Date.parse(b.seenAt||0)-Date.parse(a.seenAt||0))[0]||null;
   if(nameQ){const ph=seen.filter(r=>r.img).sort((a,b)=>Date.parse(b.seenAt||0)-Date.parse(a.seenAt||0))[0];if(ph)fillProduct(out,link,{image:ph.img},false);}
@@ -1314,15 +1430,15 @@ async function liveBlock(out,link,p,info){
       seen.push(...linkC.rows);
       if(!out.dataset.ppfQ)out.dataset.ppfQ=cleanQuery(cleanHeading(linkC.title,link.store))||'';
       fillProduct(out,link,{title:linkC.title,read:'page',image:linkC.image},false);
-      if(ok){const rb=out.querySelector('[data-ppf-rows]');if(rb)rb.innerHTML=rowsHTML(sortRows(mergeSeen(unknownInfo(link,(info&&info.catOverride)||'',null,out.dataset.ppfQ||'').rows).map(r=>r.kind==='search'?{...r,wait:true}:r)),link);}
+      if(ok){const rb=out.querySelector('[data-ppf-rows]');if(rb)setRowsHTML(rb,rowsHTML(sortRows(mergeSeen(unknownInfo(link,(info&&info.catOverride)||'',null,out.dataset.ppfQ||'').rows).map(r=>r.kind==='search'?{...r,wait:true}:r)),link));}
     }
   }
   const useAi=aiWanted(link,p)&&!(linkC&&linkC.rows.length>=2);
   if(!ok&&!useAi){
     if(!p)logFind(link,seen.length?'cache':'none',seen.length);
     plainOffers(out,link,p,info,seen);
-    if(!p)paintBar(out,[...seen,...nameRows()],'done');
-    if(seen.length){box.innerHTML=`<p class="ppf-muted ppf-live-none">Prices seen by PricePulse extension users in the last 48 hours. Not verified. Check the store page before you buy.</p>`;return;}
+    paintBar(out,p?[...seen,...catalogRows(p).filter(r=>!seen.some(x=>sameStore(x.store,r.store)))]:[...seen,...nameRows()],'done');/* V446: catalog products without the extension also get the "Found on N stores" strip; P4a + seen stores */
+    if(seen.length){box.innerHTML=`<p class="ppf-muted ppf-live-none">Prices seen by PricePulse extension users in the last 7 days. Not verified. Check the store page before you buy.</p>`;return;}
     if(canOfferInstall())box.innerHTML=`<div class="ppf-ext-note"><b>Live prices from every store</b><span>Add the free PricePulse extension and this page also checks other stores live for this exact product.</span><a class="ppx-btn ppx-btn-ghost" href="${H(EXT_STORE_URL)}" target="_blank" rel="noopener">Add to Chrome</a></div>`;
     return;
   }
@@ -1333,9 +1449,11 @@ async function liveBlock(out,link,p,info){
   const apply=(d,final)=>{
     if(!d||!box.isConnected)return;
     /* V441: on a NAME search a live row must also fit the typed name (same whole-word rule as the cache), else it is only "Similar" (airpods 4 != AirPods 5) */
-    const srcP=Number(d.product&&d.product.price)||0;/* V273: an "exact" price far from the pasted product's price is most likely another size / variant */
-    const srcT=!nameQ&&!p?String((linkC&&linkC.title)||(d.product&&(d.product.title||d.product.name))||''):'',srcQ=linkCore(srcT);/* V444: the saved page title (full, with RAM/storage) beats the early progress title */
-    const live=(d.rows||[]).filter(r=>r&&r.store&&r.url&&r.match!=='no').map(r=>({store:r.store,url:aiLinkUrl(r.url),price:Number(r.price)||null,inStock:r.inStock!==false,seenAt:r.seenAt||new Date().toISOString(),match:r.match==='similar'||(srcP&&Number(r.price)&&(r.price<srcP*0.6||r.price>srcP*1.6))||(nameQ&&!(r.title&&K.nameFits&&K.nameFits(out.dataset.ppfQ||link.query,r.title)))||(!!srcQ&&!!r.title&&!K.nameFits(srcQ,r.title))||(!!srcT&&!!r.title&&gbClash(srcT,r.title))?'similar':'exact',kind:r.src==='web'?'web':'live',quick:!!r.quick,delivery:r.delivery||'',deliveryCharge:r.deliveryCharge||''}));
+    const srcP=Number(d.product&&d.product.price)||0;
+    /* V446: a row far below / above the product's own price is an accessory or a bundle (₹200 strap for a ₹1,399 watch): not shown at all, not even as Similar */
+    const refP=srcP||(p&&(lowestOf(catalogRows(p))||{}).price)||0,oddP=r=>!!refP&&Number.isFinite(r.price)&&(r.price<refP*0.4||r.price>refP*3);/* V273: an "exact" price far from the pasted product's price is most likely another size / variant */
+    const srcT=!nameQ&&!p?String((linkC&&linkC.title)||(d.product&&(d.product.title||d.product.name))||''):'';/* V444: the saved page title (full, with RAM/storage) beats the early progress title */
+    const live=(d.rows||[]).filter(r=>r&&r.store&&r.url&&r.match!=='no').map(r=>({store:r.store,url:aiLinkUrl(r.url),price:Number(r.price)||null,inStock:r.inStock!==false,seenAt:r.seenAt||new Date().toISOString(),match:r.match==='similar'||(srcP&&Number(r.price)&&(r.price<srcP*0.6||r.price>srcP*1.6))||(nameQ&&!(r.title&&K.nameFits&&K.nameFits(out.dataset.ppfQ||link.query,r.title)))||(!!srcT&&!!r.title&&K.same(srcT,r.title)===null)?'similar':'exact',kind:r.src==='web'?'web':'live',quick:!!r.quick,delivery:r.delivery||'',deliveryCharge:r.deliveryCharge||''})).filter(r=>!oddP(r));
     const rowsBox=out.querySelector('[data-ppf-rows]');
     if(!p&&d.product&&!Number(d.product.price)){const o=ownSeen.get(d.product.store+'|'+d.product.key);if(o&&o.price){d.product.price=o.price;d.product.seenAt=o.seenAt;}}
     if(nameQ&&d.product&&Number(d.product.price)>0&&d.product.store&&!live.some(r=>r.match==='exact'&&sameStore(r.store,d.product.store)))live.push({store:d.product.store,url:aiLinkUrl(seed.raw),price:Number(d.product.price),inStock:d.product.inStock!==false,seenAt:d.product.seenAt||new Date().toISOString(),match:'exact',kind:'live'});
@@ -1343,7 +1461,8 @@ async function liveBlock(out,link,p,info){
     let base=p?catalogRows(p):inf.rows.map(r=>r.kind==='link'&&Number(d.product?.price)?{...r,price:Number(d.product.price),kind:d.product.src==='web'?'web':'live',seenAt:d.product.seenAt||new Date().toISOString()}:r);
     base=mergeSeen(base);
     let merged=[...base];
-    live.filter(r=>r.match==='exact').forEach(r=>{const i=merged.findIndex(x=>sameStore(x.store,r.store));if(i<0)merged.push(r);else if(!Number.isFinite(merged[i].price)||merged[i].seen)merged[i]=r;});
+    /* V446: an extension row only replaces a cached row of the same store when it is not older (its own 12 h old cache must not beat a price seen 30 min ago) */
+    live.filter(r=>r.match==='exact').forEach(r=>{const i=merged.findIndex(x=>sameStore(x.store,r.store));if(i<0)merged.push(r);else if(!Number.isFinite(merged[i].price)||(merged[i].seen&&Date.parse(r.seenAt||0)>=Date.parse(merged[i].seenAt||0)))merged[i]=r;});
     /* a store that already has a priced row does not also need its "Search results" row */
     merged=merged.filter(r=>r.kind!=='search'||!merged.some(x=>x!==r&&x.kind!=='search'&&sameStore(x.store,r.store)));
     merged=merged.map(r=>!final&&r.kind==='search'?{...r,wait:true}:final&&r.kind==='live'&&!r.seen&&live.includes(r)&&Date.now()-Date.parse(r.seenAt||0)<6e5?{...r,fresh:true}:r);
@@ -1361,7 +1480,8 @@ async function liveBlock(out,link,p,info){
     const dec=decorateRows(merged,offersAll,srcRow,cats,r=>(d.product&&sameStore(r.store,d.product.store)&&d.product.storeName)||storeLabel(r.store));
     merged=dec.rows;const srcHasPanel=dec.srcHasPanel;
     lastApply=()=>apply(d,final);
-    if(rowsBox)rowsBox.innerHTML=rowsHTML(sortRows(merged),link);
+    if(rowsBox)setRowsHTML(rowsBox,rowsHTML(sortRows(merged),link));
+    if(final)out.dataset.ppfDone='1';
     paintStack(out,merged,cats);markScrollers(out);
     paintBar(out,merged,final?'done':'wait',barMode);
     if(inf)paintSearchBits(out,inf);
@@ -1369,9 +1489,9 @@ async function liveBlock(out,link,p,info){
     if(!p)liveHistory(out,d,live,()=>apply(d,final)).catch(()=>{});
     const similar=live.filter(r=>r.match==='similar');
     const offers=offersAll;
-    const seenNote=merged.some(r=>r.seen)?`<p class="ppf-muted ppf-live-none">Prices seen by PricePulse extension users in the last 48 hours. Not verified. Check the store page before you buy.</p>`:'';
-    if(final&&!live.length&&!offers.length){box.innerHTML=seenNote||(d.error?'':`<p class="ppf-muted ppf-live-none">No other store has this exact product right now.</p>`);return;}
-    box.innerHTML=`${seenNote}${offers.length&&!srcHasPanel?offersPanelHTML(offers,NaN,null,'',true,'_page',true):''}${similar.length?`<div class="ppf-list-h"><h2>Similar products</h2><span class="ppf-muted">Not the exact same product. Check before you buy.</span></div>${rowsHTML(sortRows(similar),null,true)}`:''}`;
+    const seenNote=merged.some(r=>r.seen)?`<p class="ppf-muted ppf-live-none">Prices seen by PricePulse extension users in the last 7 days. Not verified. Check the store page before you buy.</p>`:'';
+    if(final&&!live.length&&!offers.length){setRowsHTML(box,seenNote||(d.error?'':`<p class="ppf-muted ppf-live-none">No other store has this exact product right now.</p>`));return;}
+    setRowsHTML(box,`${seenNote}${offers.length&&!srcHasPanel?offersPanelHTML(offers,NaN,null,'',true,'_page',true):''}${similar.length?`<div class="ppf-list-h"><h2>Similar products</h2><span class="ppf-muted">Not the exact same product. Check before you buy.</span></div>${rowsHTML(sortRows(similar),null,true)}`:''}`);
   };
   let d;
   if(ok){
@@ -1515,16 +1635,18 @@ window.ppRegisterRoute('welcome',renderWelcome);
   function badges(){
     if(!Array.isArray(adminOffers)||!Array.isArray(cardRewards))return;
     const idx=K.productIndex()||[];
-    document.querySelectorAll('.ppx-pc[data-pc-id]:not([data-ppf-b]),.ppx-dc-card[data-product-id]:not([data-ppf-b]),.ppf-deal-w:not([data-ppf-b])').forEach(c=>{
+    document.querySelectorAll('.ppx-pc[data-pc-id]:not([data-ppf-b]),.ppx-dc-card[data-product-id]:not([data-ppf-b]),.ppf-deal-w:not([data-ppf-b]),.ppf-more-deals .ppx-mini:not([data-ppf-b])').forEach(c=>{
       c.dataset.ppfB='1';
       if(c.classList.contains('ppx-dc-card')&&c.querySelector('.ppx-pc'))return; /* the inner card gets it */
-      const id=c.dataset.pcId||c.dataset.productId||decodeURIComponent(((c.querySelector('a[href^="#/product/"]')||{}).getAttribute?.('href')||'').replace('#/product/',''));
+      const isMini=c.classList.contains('ppx-mini');
+      const id=c.dataset.pcId||c.dataset.productId||decodeURIComponent(((isMini?c:c.querySelector('a[href^="#/product/"]'))||{}).getAttribute?.('href')?.replace('#/product/','')||'');
       const p=idx.find(x=>String(x.id)===String(id));if(!p)return;
       const b=bestWithOffers(p);if(!b)return;
-      const el=document.createElement('a');el.className='ppf-obdg';el.href=`#/product/${encodeURIComponent(p.id)}`;
+      const el=document.createElement(isMini?'span':'a');el.className='ppf-obdg';if(!isMini)el.href=`#/product/${encodeURIComponent(p.id)}`;/* the small card is a link already: no link inside a link */
       el.innerHTML=`<span aria-hidden="true">${ei('tag')}</span><span>With offers <b>${M(b.final)}</b> at ${H(storeLabel(b.store))}</span><em>save ${M(b.save)}</em>`;
       /* V276 (P9): one short line under the store bars, not a separate box */
       el.classList.add('is-line');
+      if(isMini){const sc=c.querySelector('.ppf-mini-score')||c.querySelector('.ppx-mini-price');if(sc){sc.after(el);return;}}
       const lad=c.querySelector('.ppx-pc-ladder'),pr=c.querySelector('.ppx-pc-price,.ppx-pc-pending');
       if(lad)lad.after(el);else if(pr)pr.after(el);else{const at=c.querySelector('.ppx-pc-plus,.ppx-dc-lock');at?at.before(el):c.appendChild(el);}
     });
@@ -1632,7 +1754,7 @@ window.ppRegisterRoute('welcome',renderWelcome);
   function spTile(o){
     const {v,up}=spV(o),sub=spSub(o),a=artFor(o.store),d=dayLeft(o.till),hot=d!=null&&d<=2,nm=storeLabel(o.store);
     const eb=o.kind==='other'?'Deal · No code':o.kind==='giftcard'?'Gift card':'Coupon';
-    return `<article class="ppg-tile ppc-tile ppc-sp2"><div class="ppc-spc"${pda(o.store)} style="--c1:${pcol(o.store)}">
+    return `<article class="ppg-tile ppc-tile ppc-sp2"><div class="ppc-spc" style="--c1:${pcol(o.store)}">
       <div class="ppc-sp-l${a?' has-art':''}">${a?`<img class="ppc-sp-bg" src="${H(a)}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">`:''}
         ${up?'<small class="ppc-sp-up">UP TO</small>':''}${v?`<b class="ppc-sp-v${v.length>7?' is-xl':v.length>5?' is-long':''}">${H(v)}</b><span class="ppc-sp-o">OFF</span>`:`<b class="ppc-sp-v is-w">${H(o.kind==='other'?'Deal':NAME[o.kind]||'Offer')}</b>`}
         ${sub?`<span class="ppc-sp-s">${H(sub)}</span>`:''}${o.till?`<em class="ppc-sp-t${hot?' is-hot':''}">${H(ends(o.till))}</em>`:''}</div>
@@ -1684,21 +1806,12 @@ window.ppRegisterRoute('welcome',renderWelcome);
   const artFor=s=>{const k=window.ppGiftKit,L=k&&k.list?k.list():null;if(!L||!L.length)return '';
     if(artL!==L){artL=L;artM={};L.forEach(b=>{if(!b||!b.thumb_url)return;const n=artN(b.name),c=artM[n];if(!c||(b.product_type==='Gift cards'&&c.product_type!=='Gift cards'))artM[n]=b;});}
     const n=artN(storeLabel(s)),b=artM[ART_A[n]||n];return b?b.thumb_url:'';};
-  /* V302b: ticket left colour = the artwork's own edge colour (sampled once per image, cached). CDN must allow CORS; if not, falls back to STC / dark slate. Shown image is untouched. */
-  const artC={};
-  const artCol=u=>{if(!u||u in artC)return;artC[u]=null;const im=new Image();im.crossOrigin='anonymous';
-    im.onload=()=>{try{const N=20,c=document.createElement('canvas');c.width=c.height=N;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,N,N);const d=x.getImageData(0,0,N,N).data;let r=0,g=0,b=0,n=0;
-      for(let y=0;y<N;y++)for(let z=0;z<N;z++){if(y>2&&y<N-3&&z>2&&z<N-3)continue;const i=(y*N+z)*4;if(d[i+3]<128)continue;r+=d[i];g+=d[i+1];b+=d[i+2];n++;}
-      if(!n)return;r/=n;g/=n;b/=n;const L=(r*299+g*587+b*114)/1000;if(L>190){const f=190/L;r*=f;g*=f;b*=f;}
-      const v=`rgb(${r|0},${g|0},${b|0})`;artC[u]=v;document.querySelectorAll('[data-art]').forEach(a=>{if(a.dataset.art===u)a.style.setProperty('--c1',v);});}catch(_){}};
-    im.src=u;};
-  const pcol=st=>{const a=artFor(st);if(a)artCol(a);return a?(artC[a]||STC[skey(st)]||'#2B3431'):tcol(st);};
-  const pda=st=>{const a=artFor(st);return a?` data-art="${H(a)}"`:'';};
+  /* ticket left colour: store colour (the gift card CDN allows no CORS, so the artwork cannot be sampled) */
+  const pcol=st=>artFor(st)?(STC[skey(st)]||'#2B3431'):tcol(st);
   const artSort=l=>l.map((s,i)=>[s,i,artFor(s)?0:1]).sort((a,b)=>a[2]-b[2]||a[1]-b[1]).map(x=>x[0]);
   function stTile(s,l){
     const b=bestTxt(l),art=artFor(s),nm=storeLabel(s),ini=(String(nm).match(/[A-Za-z0-9]/)||['?'])[0].toUpperCase(),n=l.length,nt=`${n} offer${n===1?'':'s'}`;
-    if(art)artCol(art);
-    return `<a class="ppc-st ppc-tk" href="#/offers/${encodeURIComponent(s)}"${art?` data-art="${H(art)}"`:''} style="--c1:${art?(artC[art]||STC[skey(s)]||'#2B3431'):tcol(s)}" aria-label="${H(nm)} coupons${b?', up to '+H(b)+' off':''}, ${nt}"><span class="ppc-tk-in"><span class="ppc-tk-l${art?' has-art':' ppc-fb'}">${art?`<img class="ppc-tk-bg" src="${H(art)}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">`:''}${art?`<span class="ppc-tk-im"><b aria-hidden="true">${H(ini)}</b><img src="${H(art)}" alt="" loading="lazy" onerror="this.remove()"></span>`:`<span class="ppc-stamp" aria-hidden="true"><span class="ppc-stamp-i"><small>Coupons</small><b>${H(ini)}</b><em>${H(String(nm).split(/\s+/)[0])}</em></span></span>`}</span><i class="ppc-tk-pf" aria-hidden="true"></i>
+    return `<a class="ppc-st ppc-tk" href="#/offers/${encodeURIComponent(s)}" style="--c1:${art?(STC[skey(s)]||'#2B3431'):tcol(s)}" aria-label="${H(nm)} coupons${b?', up to '+H(b)+' off':''}, ${nt}"><span class="ppc-tk-in"><span class="ppc-tk-l${art?' has-art':' ppc-fb'}">${art?`<img class="ppc-tk-bg" src="${H(art)}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">`:''}${art?`<span class="ppc-tk-im"><b aria-hidden="true">${H(ini)}</b><img src="${H(art)}" alt="" loading="lazy" onerror="this.remove()"></span>`:`<span class="ppc-stamp" aria-hidden="true"><span class="ppc-stamp-i"><small>Coupons</small><b>${H(ini)}</b><em>${H(String(nm).split(/\s+/)[0])}</em></span></span>`}</span><i class="ppc-tk-pf" aria-hidden="true"></i>
       <span class="ppc-tk-r"><span class="ppc-tk-h"><small>Coupons</small><span class="ppc-st-n">${H(nm)}</span></span><span class="ppc-tk-a${b&&String(b).length>8?' is-xl':b&&String(b).length>6?' is-long':''}">${b?`<em>Up to</em> ${H(b)} off`:'See offers'}</span><span class="ppc-tk-f"><span class="ppc-st-c">${nt}</span><span class="ppc-tk-btn">View<span class="ppc-tk-bx"> coupons</span> <i aria-hidden="true">→</i></span></span></span><i class="ppg-shine" aria-hidden="true"></i></span></a>`;
   }
   const extBox=(cls)=>`<section class="${cls}"><div class="ppc-ext-i" aria-hidden="true">⚡</div><div class="ppc-ext-t"><h3>Auto-apply coupons at checkout <em>Coming soon</em></h3><p>The PricePulse Chrome extension will try the working codes for you and keep the best one. Until then, copy a code here. Every coupon on PricePulse stays free.</p></div><button type="button" class="ppc-ext-btn" data-ppc-ext>Get the extension</button></section>`;
@@ -1773,7 +1886,7 @@ window.ppRegisterRoute('welcome',renderWelcome);
     const pre=o.kind!=='other'?'':bl&&!o.pct&&!tp&&!bg?blk:/\bup\s*to\b/i.test(tx)?'UP TO':/\b(min(imum)?|at\s*least)\b/i.test(tx)?'MIN':/\bflat\b/i.test(tx)?'FLAT':'';
     const big=tp?`${tp}%`:o.kind==='other'&&!o.pct&&!o.amount?'':o.pct?`${n0(o.pct)}%`:o.amount?`₹${n0(o.amount)}`:o.cap?`₹${n0(o.cap)}`:'';
     const how=o.code?`Add items to your ${H(sn)} cart${o.min?` worth at least ${M(o.min)}`:''}, paste <b>${H(o.code)}</b> on the payment page and tap Apply.`:o.kind==='bank'?`Pay with ${H(o.bank||'the listed')} cards on ${H(sn)}. The discount shows on the payment page.`:`The offer applies on ${H(sn)} without a code.`;
-    return `<article class="ppc-row2"${pda(o.store)} style="--c1:${pcol(o.store)}"><div class="ppc-r2-l${artFor(o.store)?' has-art':''}">${artFor(o.store)?`<img class="ppc-r2-bg" src="${H(artFor(o.store))}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">`:''}<i class="ppc-pat" aria-hidden="true"></i>${pre?`<em>${pre}</em>`:''}<b${big?'':` class="is-w${String(big||word).length>7?' is-xl':''}"`}>${big||H(o.kind==='other'?word:NAME[o.kind]||'Offer')}</b>${big?`<em>${o.cap&&!o.pct&&!o.amount?'UP TO':'OFF'}</em>`:''}<span>${ceb(o)}</span></div>
+    return `<article class="ppc-row2" style="--c1:${pcol(o.store)}"><div class="ppc-r2-l${artFor(o.store)?' has-art':''}">${artFor(o.store)?`<img class="ppc-r2-bg" src="${H(artFor(o.store))}" alt="" aria-hidden="true" loading="lazy" onerror="this.remove()">`:''}<i class="ppc-pat" aria-hidden="true"></i>${pre?`<em>${pre}</em>`:''}<b${big?'':` class="is-w${String(big||word).length>7?' is-xl':''}"`}>${big||H(o.kind==='other'?word:NAME[o.kind]||'Offer')}</b>${big?`<em>${o.cap&&!o.pct&&!o.amount?'UP TO':'OFF'}</em>`:''}<span>${ceb(o)}</span></div>
       <div class="ppc-r2-m"><div class="ppc-r2-tags">${fl==='new'?'<span class="t-new">New users</span>':''}${o.till?`<span class="t-end${hot?' is-hot':''}">${H(ends(o.till))}</span>`:'<span>No end date given</span>'}</div>
         <h3>${H(o.text||'')}</h3>${conds.length?`<ul class="ppc-r2-c">${conds.map(c=>`<li>${H(c)}</li>`).join('')}</ul>`:''}
         <details class="ppc-r2-d"><summary>Details and terms</summary><p><b>How to use:</b> ${how}</p><p><b>Terms:</b> ${o.min?`Needs an order of ${M(o.min)} or more. `:''}${o.pct&&o.cap?`The discount stops at ${M(o.cap)}. `:''}Offer from ${H(sn)}${o.src==='cuelinks'?' through our partner':''}. The store can change or end it early, so check the final price at checkout.</p></details></div>
@@ -1937,6 +2050,7 @@ window.ppRegisterRoute('welcome',renderWelcome);
   ['ppf-cards','ppf-gifts'].forEach(ev=>window.addEventListener(ev,()=>{if(/^#\/offers/.test(location.hash))rerender();}));
   /* V378: home box gets the gift cards row once the list arrives */
   window.addEventListener('ppf-gifts',()=>{if(document.getElementById('ppfOffersStrip'))strip(true);});
+  window.addEventListener('ppf-gifts',()=>{if(/^#\/find/.test(location.hash)&&typeof lastApply==='function')lastApply();});/* 30 Nov: gift card row in the store-row offers panel */
   let t=0;
   const run=()=>{t=0;topNav();bottomNav();strip(false);badges();};
   Promise.all([loadAdminOffers(),loadCardRewards()]).then(run);

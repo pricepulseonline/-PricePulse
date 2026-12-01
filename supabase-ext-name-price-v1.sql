@@ -1,5 +1,5 @@
 -- PricePulse V433 (Step 5): shared cache for a product NAME (typed, or read from a screenshot).
--- Prices that any shopper's PricePulse extension saw in the last 48 hours, found by the product title.
+-- Prices that any shopper's PricePulse extension saw in the last 7 days (V446, was 48 hours), found by the product title.
 -- These are NEVER "verified": the site shows them as "Seen Xh ago".
 -- Returns only store, title, url, price, mrp, seen time, photo (no user data). V440: + photo. Run once in the Supabase SQL editor. Safe to re-run.
 create or replace function public.pp_ext_price_by_name(p_q text)
@@ -32,13 +32,13 @@ begin
       join lateral (select x.price, x.mrp, x.in_stock, x.seen_at, x.image_url from public.pp_ext_price_seen x
                      where x.store = d.store and x.product_key = d.product_key
                      order by x.seen_at desc limit 1) ps on true
-     where coalesce(ps.in_stock, true) and ps.price > 0 and ps.seen_at > now() - interval '48 hours'
+     where coalesce(ps.in_stock, true) and ps.price > 0 and ps.seen_at > now() - interval '7 days'
   ), live as (  -- other-store prices the extension found live (exact match only)
     select distinct on (c.target_store, c.url) c.target_store as store, c.title, c.url, c.price, c.mrp, c.seen_at, 'live'::text as src,
            null::text as image
       from public.pp_ext_live_cache c
      where c.match = 'exact' and c.price > 0 and c.url ~ '^https://' and c.title is not null
-       and c.seen_at > now() - interval '48 hours'
+       and c.seen_at > now() - interval '7 days'
        and (select bool_and(regexp_replace(regexp_replace(lower(c.title), '[0-9]+\.[0-9]+', ' ', 'g'), '([0-9]+) *(gb|tb)', '\1\2', 'g') ~ ('(^|[^a-z0-9])' || t || '($|[^a-z0-9])')) from unnest(toks) t)
      order by c.target_store, c.url, c.seen_at desc
   )

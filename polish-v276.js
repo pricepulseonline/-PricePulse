@@ -563,6 +563,16 @@ function giftOldHTML(){
   </div>`;
 }
 function gcSkeleton(){return `<div class="ppx-product ppx-list-page container pp-gift-page ppg-page">${crumbs([['Gift Cards','']])}<section class="ppg-hero ppg-skel" aria-busy="true"><div class="ppg-hero-tx"><div class="ppg-eb">PRICEPULSE GIFT CARDS <em>Coming soon</em></div><h1>Pay less at the stores<br>you <span>already shop.</span></h1><p>Loading brands…</p></div></section></div>`;}
+/* 1 Dec: fresh User % / min / max from the partner (gift-sdk "rate", also saved to the DB) before Buy; 10 min per brand; 3 s max */
+const gcFreshAt={};
+async function gcFresh(b){
+  if(GC.mode!=='sdk'||!b||Date.now()-(gcFreshAt[b.id]||0)<6e5)return false;gcFreshAt[b.id]=Date.now();
+  let d=null;try{const r=await Promise.race([supabaseClient.functions.invoke('gift-sdk',{body:{action:'rate',brand:b.id}}),new Promise(z=>setTimeout(()=>z(null),3000))]);d=r&&!r.error&&r.data&&r.data.ok&&r.data.fresh?r.data:null;}catch(_){}
+  if(!d)return false;
+  const ud=Math.max(0,Number(d.user_disc)||0),ch=ud!==Number(b.user_disc)||(d.min!=null&&+d.min!==+b.min_value)||(d.max!=null&&+d.max!==+b.max_value);
+  GC.rates[b.id]=ud;b.user_disc=ud;if(d.min!=null)b.min_value=+d.min;if(d.max!=null)b.max_value=+d.max;
+  return ch;
+}
 async function renderGiftBrand(id){
   document.title='Gift card | PricePulse';
   if(!GC.list)window.ppShowPage('gift-cards',gcSkeleton());
@@ -577,9 +587,11 @@ async function renderGiftBrand(id){
   document.title=b.name+' gift card | PricePulse';
   gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();
   const OK=window.ppOffersKit;if(OK&&OK.load)Promise.resolve(OK.load()).then(()=>{if(GC.cur===b&&document.getElementById('ppgStk'))gcStackDraw();}).catch(()=>{});
+  gcFresh(b).then(ch=>{if(!ch||GC.cur!==b||!/^#\/gift-cards\/[^/]+$/.test(location.hash||''))return;const y=scrollY,am2=gcAmounts(b);if(!am2.includes(GC.amt))GC.amt=am2.includes(1000)?1000:(am2[0]||Number(b.min_value)||0);
+    window.ppShowPage('gift-cards',gcBrandHTML(b));scrollTo(0,y);gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();});
 }
 /* V370: partner checkout page (#/gift-cards/<id>/buy). Our header and back link, the partner's checkout in a frame below.
-   The link comes from the gift-sdk Edge Function (one-time login token for this user). */
+   The link comes from the gift-sdk Edge Function (fresh 60 s login JWT for this user; needs the mobile number). */
 let gcCoDone=false;
 /* V372: premium checkout (our part only; the partner's own page sits inside the frame as it is) */
 const gcIcoLock='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
@@ -594,6 +606,7 @@ async function renderGiftBuy(id){
   const L=await gcLoad();if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   const b=L&&L.find(x=>x.id===id),back='#/gift-cards/'+encodeURIComponent(id);
   if(!b||GC.mode!=='sdk'){location.replace(back);return;}
+  await gcFresh(b);if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   if(!GC.amt||GC.cur!==b){GC.cur=b;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||1000);}
   const q=gcSdkQ(b,GC.amt),pay=q.methods[0].pay,save=Math.max(0,GC.amt-pay);gcCoDone=false;GC.coPay=pay;
   /* opened straight on this link: the login session comes back a moment after the page */
@@ -610,8 +623,10 @@ async function renderGiftBuy(id){
   document.title=b.name+' gift card checkout | PricePulse';active();scrollTo(0,0);
   if(!signed)return;
   let url='';
-  try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'url',brand:b.id}});url=r&&!r.error&&r.data&&r.data.ok?r.data.url:'';}catch(_){url='';}
+  let why='';
+  try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'url',brand:b.id,amount:GC.amt}});url=r&&!r.error&&r.data&&r.data.ok?r.data.url:'';why=r&&r.data&&r.data.error||'';}catch(_){url='';}
   const fr=document.getElementById('ppgCoFr');if(!fr)return;
+  if(why==='mobile'){fr.innerHTML='<div class="ppg-co-msg"><b>Add your mobile number</b><span>Our gift card partner needs your 10-digit mobile number to deliver your gift card.</span><button type="button" class="ppg-pay" data-ppg-mobile>Add mobile number</button></div>';return;}
   GC.demo=url==='demo';
   if(GC.demo)url='gift-demo.html?n='+encodeURIComponent(b.name)+'&a='+GC.amt+'&p='+pay;
   if(!url){fr.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}
@@ -631,7 +646,8 @@ function gcCoSuccess(b,pay){
   if(GC.demo){fr.innerHTML=html;fr.classList.add('is-ok');}else fr.insertAdjacentHTML('beforebegin',html);
   const ok=document.getElementById('ppgOk');if(ok)scrollTo({top:ok.getBoundingClientRect().top+scrollY-(typeof stickOff==='function'?stickOff()+12:90),behavior:'smooth'});
 }
-/* partner frame events: app_ready / close / error, and payment_success (analytics) -> one row in My orders */
+/* partner frame events: app_ready / close / error; analytics payment_success (or voucher_generation_fail = paid, code delayed) -> one row in My orders.
+   Hubble's webhook (gift-sdk) later sets the real status: delivered / failed / refunded. */
 window.addEventListener('message',e=>{
   /* partner frame only. Demo checkout (Admin > Demo) is our own page: accepted only from the checkout frame itself */
   const demoFr=GC.demo&&document.getElementById('ppgCoIf');
@@ -642,10 +658,10 @@ window.addEventListener('message',e=>{
   /* close: after a payment -> My orders (new order on top), before it -> back to the gift card */
   if(d.type==='action'&&d.action==='close'){location.hash=gcCoDone?'#/gift-cards/orders':'#/gift-cards/'+encodeURIComponent(b.id);return;}
   if(d.type==='action'&&d.action==='error'){fr.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}
-  if(d.type==='analytics'&&/payment_success|order_success|purchase_success/i.test(String(d.event||''))&&!gcCoDone){gcCoDone=true;GC.newOrder=Date.now();
+  if(d.type==='analytics'&&/^(payment_success|voucher_generation_fail)$/.test(String(d.event||''))&&!gcCoDone){gcCoDone=true;GC.newOrder=Date.now();
     const pr=d.properties||{},paid=Number(pr.amount)||GC.coPay||0;
-    try{supabaseClient.rpc('pp_gift_order_log',{p:{brand:b.id,amount:GC.amt,pay:pr.amount??null,event:String(d.event),ref:String(pr.orderId||pr.order_id||pr.id||''),props:pr}}).then(r=>{const x=r&&(r.error||(r.data&&r.data.ok===false&&r.data));if(x)console.warn('[PP gift] order not saved',x);},e=>console.warn('[PP gift] order not saved',e));}catch(_){}
-    gcCoSuccess(b,paid);}
+    try{supabaseClient.rpc('pp_gift_order_log',{p:{brand:b.id,amount:GC.amt,pay:pr.amount??null,event:String(d.event),ref:String(pr.referenceId||pr.orderId||''),props:pr}}).then(r=>{const x=r&&(r.error||(r.data&&r.data.ok===false&&r.data));if(x)console.warn('[PP gift] order not saved',x);},e=>console.warn('[PP gift] order not saved',e));}catch(_){}
+    if(d.event==='payment_success')gcCoSuccess(b,paid);}
 });
 /* V372: My orders (#/gift-cards/orders), premium. Rows come from pp_gift_my_orders. */
 const gcOrdSt={reported:['Placed','Your code is sent to your email by our gift card partner.'],paid:['Paid','Payment received. Your code is on its way.'],delivered:['Delivered','Your code was sent to your email.'],failed:['Failed','You were not charged. Please try again.'],refunded:['Refunded','Your money is on its way back.']};
@@ -811,6 +827,7 @@ document.addEventListener('click',e=>{
   if(t.closest('[data-ppg-share]')){GC.cur&&gcShare(GC.cur);return;}
   if(t.closest('[data-ppg-buy]')){if(!GC.cur)return;if(!(typeof currentUser!=='undefined'&&currentUser)){if(typeof renderAuthStart==='function')renderAuthStart();return;}location.hash='#/gift-cards/'+encodeURIComponent(GC.cur.id)+'/buy';return;}
   if(t.closest('[data-ppg-signin]')){if(typeof renderAuthStart==='function')renderAuthStart();return;}
+  if(t.closest('[data-ppg-mobile]')){if(typeof renderProfileForm==='function'&&typeof currentUser!=='undefined'&&currentUser)renderProfileForm(currentUser.email,typeof currentProfile!=='undefined'?currentProfile:null);return;}
   if(t.closest('[data-ppg-retry]')){if(GC.cur)renderGiftBuy(GC.cur.id);return;}
   if(t.closest('[data-ppg-ordretry]')){const m=/^#\/gift-cards\/orders\/(.+)$/.exec(location.hash||'');if(m)renderGiftOrder(m[1]);else renderGiftOrders();return;}
 

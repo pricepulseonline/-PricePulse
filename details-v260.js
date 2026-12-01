@@ -178,7 +178,8 @@
     if(t&&st.shown.includes(t)){chipOn(box,st,t);fillPane(box,t.l,rowsOf(st.pl,t),false);}
     else{chipsOff(box);if(pane){pane.hidden=true;pane.innerHTML='';}}
   });
-  window.ppDetailsBlockHTML=blockHTML;   // the Find page uses the same block for products it does not track
+  window.ppDetailsBlockHTML=blockHTML;
+  window.ppDetailsFullHTML=(d,id)=>blockHTML2(d,id);   // 30 Nov 2026: full block (topics + ask) for Find page products too; the section needs data-for=id   // the Find page uses the same block for products it does not track
   async function load(id){
     if(cache.has(id))return cache.get(id);
     const p=(async()=>{
@@ -259,9 +260,9 @@
     delete host.dataset.ppdBusy;
     if(!d||!host.isConnected)return;
     if(place!=='after')try{ensureGallery(host,d,id);}catch(_){}
-    const html=place==='after'?blockHTML(d):blockHTML2(d,id);if(!html)return;
+    const html=blockHTML2(d,id);if(!html)return;/* 30 Nov 2026: Price Check shows the same full block as the product page (topics + ask) */
     if(place==='after'?sib():host.querySelector(':scope > .ppd'))return;
-    const el=document.createElement('section');el.className=place==='after'?'ppd':'ppd ppd-m';el.dataset.for=id;el.innerHTML=html;
+    const el=document.createElement('section');el.className='ppd ppd-m';el.dataset.for=id;el.innerHTML=html;
     if(place==='after')host.insertAdjacentElement('afterend',el);else host.appendChild(el);
   }
 

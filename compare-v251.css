@@ -387,42 +387,36 @@ body.pp-box-inpage .pp-onebox-row,body.pp-box-off .pp-onebox-row{display:none}
 .ppf-offers li.ppf-offer{align-items:flex-start}
 .ppf-okind{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ppx-mute,#6F7C74)}
 .ppf-ochip.is-save{background:rgba(18,140,80,.1);border-color:rgba(18,140,80,.35);color:#0f7a45}
-.ppf-netline{display:block;font-size:11.5px;font-weight:600;color:#0f7a45;margin-top:2px}
 
 /* V268 offers panel under the store row */
 .ppf-off{margin:2px 10px 12px;padding-top:2px;border-top:1px dashed var(--ppx-line,#DAE0DC)}
-.ppf-off-t{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:none;border:0;padding:10px 4px;cursor:pointer;font:inherit;color:var(--ppx-ink,#172822)}
-.ppf-off-t b{font-size:14px}
-.ppf-off-t span{font-size:12.5px;font-weight:700;color:#0f7a45}
-.ppf-off-b[hidden]{display:none}
 .ppf-os h3{font-size:13px;margin:10px 0 6px;color:var(--ppx-ink-2,#2F3F39)}
 .ppf-ocs{display:flex;gap:8px;flex-wrap:wrap}
-.ppf-oc{flex:1 1 200px;max-width:280px;display:grid;gap:2px;padding:10px 12px;border:1px solid var(--ppx-line,#DAE0DC);border-radius:12px;background:#fff}
-.ppf-oc-t{font-size:12.5px;font-weight:700}
-.ppf-oc b{font-size:16px}
-.ppf-oc b.is-save{color:#0f7a45}
-.ppf-oc small{font-size:11.5px;color:var(--ppx-mute,#6F7C74)}
-.ppf-oc-x{font-size:11.5px;line-height:1.35;color:var(--ppx-mute,#6F7C74);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.ppf-off-net{display:grid;grid-template-columns:1fr 1fr;margin-top:12px;border-radius:14px;background:rgba(18,140,80,.08);border:1px solid rgba(18,140,80,.3);overflow:hidden}
-.ppf-off-net div{display:grid;gap:2px;text-align:center;padding:12px 8px}
-.ppf-off-net div+div{border-left:1px solid rgba(18,140,80,.25)}
-.ppf-off-net span{font-size:12.5px;color:var(--ppx-ink-2,#2F3F39)}
-.ppf-off-net b{font-size:20px;color:#0f7a45}
+
+
+
+
+
+
+
+
+
+
+
 .ppf-off-note{font-size:11.5px;color:var(--ppx-mute,#6F7C74);margin:10px 4px 4px}
-@media(max-width:620px){.ppf-oc{max-width:none}.ppf-off{margin:2px 4px 10px}}
+@media(max-width:620px){.ppf-off{margin:2px 4px 10px}}
 
 /* V268 batch B: coupons, gift cards */
 .ppf-code{justify-self:start;margin-top:4px;padding:4px 9px;border:1px dashed #0f7a45;border-radius:8px;background:rgba(18,140,80,.06);color:#0f7a45;font:inherit;font-size:12.5px;font-weight:800;letter-spacing:.04em;cursor:pointer}
 .ppf-code:hover{background:rgba(18,140,80,.14)}
-.ppf-off-gift{margin:8px 4px 0;font-size:12.5px;color:#0f7a45;font-weight:600}
 
 /* ---------- V270: premium offers, card rewards, Saving stack, Add cards ---------- */
 .ppf-bk{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:22px;padding:0 5px;border-radius:7px;background:var(--bk,#616D66);color:#fff;font:800 9.5px/1 Manrope,sans-serif;letter-spacing:.03em;font-style:normal;box-sizing:border-box}
 .ppf-bk.is-cp{--bk:#0f7a45;font-size:12px}
 .ppf-bk.is-gc{--bk:linear-gradient(135deg,#E8B954,#C8932E);background:linear-gradient(135deg,#E8B954,#C8932E);color:#2A1E05}
-.ppf-oc-t{display:flex;align-items:center;gap:7px}
-.ppf-oc{border-radius:14px;padding:11px 13px;transition:border-color .15s,box-shadow .15s}
-.ppf-oc:hover{border-color:var(--ppx-gold,#E8B954);box-shadow:0 6px 16px -12px rgba(13,27,22,.45)}
+
+
+
 .ppf-off{background:var(--ppx-ivory-2,#F7F8F7);border:1px solid var(--ppx-line-2,#E6EAE7);border-top:0;border-radius:0 0 14px 14px;margin:-6px 0 4px;padding:2px 12px 10px}
 .ppf-moreS{display:flex;align-items:center;gap:6px;width:100%;margin:-4px 0 4px;padding:7px 14px;border:0;border-radius:0 0 12px 12px;background:rgba(18,140,80,.07);color:#0f7a45;font:700 12.5px Manrope,sans-serif;cursor:pointer;text-align:left}
 .ppf-moreS i{font-style:normal;margin-left:auto;font-size:15px}
@@ -485,7 +479,6 @@ body.pp-box-inpage .pp-onebox-row,body.pp-box-off .pp-onebox-row{display:none}
 .ppf-row.is-low>a{background:linear-gradient(90deg,rgba(11,122,75,.07),rgba(11,122,75,.02))}
 .ppf-moreS{margin:0;border-radius:0;border-top:1px solid rgba(18,140,80,.15)}
 .ppf-off,.ppf-moreS+.ppf-off{margin:0;border:0;border-top:1px solid var(--ppx-line-2,#E6EAE7);border-radius:0;padding:0 14px 12px;background:var(--ppx-ivory-2,#F7F8F7)}
-.ppf-off-t{padding:11px 0}
 .ppf-os h3{display:flex;align-items:center;gap:6px;margin:8px 0 7px}
 .ppf-os h3 i{font-style:normal;font-size:11px;font-weight:800;color:var(--ppx-muted,#616D66);background:#fff;border:1px solid var(--ppx-line,#DAE0DC);border-radius:999px;padding:0 7px;line-height:18px}
 .ppf-os .ppf-stk-sh{margin:8px 0 7px}
@@ -493,15 +486,15 @@ body.pp-box-inpage .pp-onebox-row,body.pp-box-off .pp-onebox-row{display:none}
 .ppf-sc{position:relative}
 .ppf-sc .ppf-ocs{display:flex;flex-wrap:nowrap;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 2px 4px;margin:0 -2px;overscroll-behavior-x:contain}
 .ppf-sc .ppf-ocs::-webkit-scrollbar{display:none}
-.ppf-sc .ppf-oc{flex:0 0 214px;max-width:none;scroll-snap-align:start;box-sizing:border-box;align-content:start}
+.ppf-sc 
 .ppf-sc .ppf-cr{flex:0 0 300px;margin:0;scroll-snap-align:start;box-sizing:border-box}
 .ppf-sc-b{display:none;position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:32px;height:32px;border-radius:50%;border:1px solid var(--ppx-line,#DAE0DC);background:#fff;box-shadow:0 4px 12px -4px rgba(13,27,22,.35);font:700 20px/1 Manrope,sans-serif;color:var(--ppx-ink,#152821);cursor:pointer;padding:0 0 3px}
 .ppf-sc-b.is-prev{left:-6px}.ppf-sc-b.is-next{right:-6px}
 .ppf-sc.can-scroll:not(.at-end) .ppf-sc-b.is-next,.ppf-sc.can-scroll:not(.at-start) .ppf-sc-b.is-prev{display:block}
 .ppf-sc.can-scroll:not(.at-end)::after{content:"";position:absolute;top:0;right:-2px;bottom:4px;width:44px;pointer-events:none;background:linear-gradient(90deg,rgba(247,248,247,0),var(--ppx-ivory-2,#F7F8F7))}
-.ppf-oc-f{font-style:normal;justify-self:start;font-size:10.5px;font-weight:800;color:#8a5a00;background:#FFF3D6;border:1px solid #F3D9A0;border-radius:999px;padding:1px 7px;margin:2px 0}
+
 @media(hover:none){.ppf-sc-b{display:none!important}}
-@media(max-width:620px){.ppf-sc .ppf-oc{flex-basis:72%}.ppf-sc .ppf-cr{flex-basis:84%}.ppf-off,.ppf-moreS+.ppf-off{padding:0 12px 10px}}
+@media(max-width:620px){.ppf-sc .ppf-tk2{flex-basis:84%}.ppf-sc .ppf-cr{flex-basis:84%}.ppf-off,.ppf-moreS+.ppf-off{padding:0 12px 10px}}
 /* phones and tablets: bottom bar + Saving stack as a sheet */
 .ppf-stkbar,.ppf-stk-x{display:none}
 @media(max-width:1099px){
@@ -1110,3 +1103,168 @@ background:linear-gradient(115deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.18) 
 .ppc-sp .ppc-cmore{display:block;margin:14px auto 0;cursor:pointer}
 @media (max-width:760px){.ppc-sp .ppg-row.ppc-ccrow.is-clip>.ppc-cr2:nth-child(n){display:block}.ppc-sp .ppc-cmore{display:none}.ppc-sp .ppc-gcrow>.ppg-tile{width:200px;max-width:100%}}
 .ppc-sp .ppc-cr-c{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.7em;line-height:1.35}
+
+/* 30 Nov 2026: store-row offers panel = Saving stack look (tickets in a swipe row + dark Best you can pay) */
+.ppf-sc .ppf-tk2{flex:0 0 280px;scroll-snap-align:start;box-sizing:border-box}
+/* 30 Nov 2026: store-row offers panel - 3 equal cards per line (card rewards + gift card), one-line savings strip */
+/* v367: popup cards in Saving stack style - 3 per line, name on top, text 2 lines, value right */
+/* v368: name + value on top line, text below across full card width (2 lines) */
+/* v369: 3 rows - logo + full name / text 2 lines / amount left + label or Buy right */
+/* v371: 2 cards per line, Saving stack style - logo | name + text | value right */
+
+/* v373: gift picture bigger; coupons in the same 2-per-line grid as card rewards */
+
+/* v374: row savings line - green text, bigger amount, dark arrow turns green and moves on hover/click */
+.ppf-off-go{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:8px 0 2px;padding:4px 0;border:0;background:none;cursor:pointer;font:700 13px Manrope,sans-serif;color:#1E7A55}
+.ppf-off-go b{font:800 16px Sora,Manrope,sans-serif;color:#1E7A55}
+.ppf-off-go i{width:24px;height:24px;flex:none;border-radius:50%;background:#10211B;color:#fff;display:grid;place-items:center;font-style:normal;font-size:13px;transition:background .18s,transform .18s}
+.ppf-off-go:hover i,.ppf-off-go:focus-visible i,.ppf-off-go:active i{background:#1E7A55;transform:translateX(4px)}
+
+/* v377: row line arrow = product card arrow (.ppx-mini-go): dark #12211C, white plain arrow; hover green + small move. Circle stays 24px */
+.ppf-off-go i{background:#12211C;color:#fff;font-weight:400;font-size:14px;line-height:1;transition:transform .25s,background .25s}
+.ppf-off-go:hover i,.ppf-off-go:focus-visible i,.ppf-off-go:active i{background:#1F6F52;color:#fff;transform:translateX(2px)}
+
+/* v378: Find page store rows - logo + name without the white box (same as other places) */
+html body .ppf-row .ppf-logo{background:none!important;border:0!important;box-shadow:none!important;padding-left:0!important}
+/* v379: "Seen ..." first so it lines up in every row; LOWEST / YOUR LINK badge comes after it */
+html body .ppf-row .ppf-meta small{order:0}html body .ppf-row .ppf-meta .ppf-badge{order:1}
+/* v380: while "Checking stores live" runs, show only the pasted product + the progress bar; the store list, Saving stack and the rest open together when it is done (no half page, no blink) */
+#ppfResult:has(>.ppf-main .ppf-pdb.is-wait)>:not(.ppf-main){display:none!important}
+#ppfResult:has(>.ppf-main .ppf-pdb.is-wait) .ppf-main>.ppf-pdb~*{display:none!important}
+/* v382: while checking, the product card uses the full width (no empty space on the right); the Saving stack column opens with the results */
+#ppfResult:has(>.ppf-main .ppf-pdb.is-wait){display:block!important}
+/* v381: one load only - until the product photo / details are read, keep showing "Finding this product..." (no empty card that changes a moment later) */
+#ppfResult:has(.ppf-pdb.is-wait):not(:has(.ppf-main .ppf-img img)){position:relative}
+#ppfResult:has(.ppf-pdb.is-wait):not(:has(.ppf-main .ppf-img img))>.ppf-main{display:none!important}
+#ppfResult:has(.ppf-pdb.is-wait):not(:has(.ppf-main .ppf-img img))::before{content:"Finding this product on other stores…";display:block;box-sizing:border-box;background:#fff;border:1px solid #E1E6E3;border-radius:22px;padding:20px 20px 20px 48px;font:700 15px Manrope,sans-serif;color:#2F3F39;box-shadow:0 1px 2px rgba(13,27,22,.05)}
+#ppfResult:has(.ppf-pdb.is-wait):not(:has(.ppf-main .ppf-img img))::after{content:"";position:absolute;left:20px;top:21px;width:18px;height:18px;border-radius:50%;border:2.5px solid #DAE0DC;border-top-color:#1E7A55;animation:ppfSpin .8s linear infinite;box-sizing:border-box}
+/* v383: while checking keep the normal page width (the hidden stack must not widen the card mid-way) */
+.ppf-result:has(.ppf-pdb.is-wait){max-width:1000px!important}
+/* v384: Price Check desktop - Saving stack only next to product + store list (like the product page); history and the rest below at full width */
+@media(min-width:1100px){
+  #ppfResult.has-stack>.ppf-stack{grid-row:1!important;position:static!important;max-height:var(--pp-stkmax,none)!important;overflow-y:auto!important;overscroll-behavior:contain;align-self:start}
+  #ppfResult.has-stack>:not(.ppf-main):not(.ppf-stack){grid-column:1/-1}
+  #ppfResult>.ppf-below{margin-top:16px;order:1}
+  #ppfResult.has-stack>.ppd{order:2}#ppfResult.has-stack>.ppf-sec{order:3}
+  #ppfResult.has-stack>.ppf-sec{max-width:none;width:auto;margin-left:0;margin-right:0}
+}
+/* v388: store list limit - 5 stores, "See all" scrolls the rest inside the box */
+#ppfResult [data-ppf-rows].ppf-lim:not(.is-all) li.ppf-row:nth-child(n+6){display:none}
+#ppfResult [data-ppf-rows].ppf-lim.is-all ol.ppf-rows{max-height:var(--pp-lim-h,560px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+.ppf-rows-all{display:block;margin:10px auto 0;border:1px solid #DAE0DC;background:#fff;color:#1E7A55;font:800 12.5px Manrope,sans-serif;border-radius:999px;padding:7px 16px;cursor:pointer}
+.ppf-rows-all:hover{border-color:#7EE0B0;background:#ECF8F2}
+/* v389: Price Check desktop spacing like the product page - stack ends with the left card (no empty space under it), and the same small gap (14px) between every block */
+@media(min-width:1100px){
+  #ppfResult.has-stack:has(>.ppf-below){row-gap:14px}
+  #ppfResult.has-stack:has(>.ppf-below)>*{margin-top:0!important;margin-bottom:0!important}
+  #ppfResult.has-stack:has(>.ppf-below)>.ppf-stack{align-self:stretch!important}
+}
+/* v391: "See N more stores" pill with the hidden stores' logos (save8 style) */
+.ppf-rows-all{display:flex!important;align-items:center;gap:10px;margin:12px auto 0!important;padding:7px 16px 7px 10px!important;border:1px solid #DAE0DC;border-radius:999px;background:#fff;color:#1E7A55;font:800 13px Manrope,sans-serif}
+.ppf-rows-all b{font:inherit}
+.ppf-ra-lg{display:inline-flex;align-items:center}
+.ppf-ra-lg i{width:24px;height:24px;border-radius:50%;background:#fff;border:2px solid #fff;box-shadow:0 0 0 1px #E1E6E3;display:grid;place-items:center;overflow:hidden;margin-left:-7px}
+.ppf-ra-lg i:first-child{margin-left:0}
+.ppf-ra-lg img{width:18px;height:18px;object-fit:contain}
+.ppf-ra-lg i,.ppf-ra-lg i.pp79-named{display:grid!important;place-items:center;gap:0!important}.ppf-ra-lg .pp79-sname{display:none!important}.ppf-ra-lg img,.ppf-ra-lg img.pp79-sic{width:18px!important;height:18px!important;max-width:none!important;object-fit:contain;margin:0!important}
+/* v393: Price Check history card = product page history look (simple) */
+.ppf-hx-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.ppf-hx-ttl{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ppf-hx-ttl h2{margin:0;font:800 18px Sora,Manrope,sans-serif;color:#10211B}
+.ppf-hx-st{font:800 13px Manrope,sans-serif;color:#2F3F39}
+.ppf-hx-st.is-low{color:#1E7A55}
+.ppf-hx-plot{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;height:180px}
+.ppf-hx-y{display:flex;flex-direction:column;justify-content:space-between;text-align:right;font:600 10.5px Manrope,sans-serif;color:#7A8A84}
+.ppf-hx-c{position:relative;min-width:0}
+.ppf-hx-c svg{display:block;width:100%;height:180px;overflow:visible}
+.ppf-hx-c .gl{stroke:rgba(15,31,26,.07);stroke-width:1;vector-effect:non-scaling-stroke}
+.ppf-hx-c .avg{stroke:#C99A2E;stroke-dasharray:5 5;stroke-width:1.2;vector-effect:non-scaling-stroke}
+.ppf-hx-avg{position:absolute;left:6px;transform:translateY(-120%);font:800 10px Manrope,sans-serif;color:#9A7420;background:#FFF8E6;border-radius:4px;padding:1px 5px}
+.ppf-hx-x{display:flex;justify-content:space-between;margin:6px 0 0 60px;font:600 10.5px Manrope,sans-serif;color:#7A8A84}
+.ppf-hx-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.ppf-hx-tiles>div{background:#F2F4F3;border-radius:16px;padding:12px 16px;display:grid;gap:2px}
+.ppf-hx-tiles small{font:700 12px Manrope,sans-serif;color:#2F3F39}
+.ppf-hx-tiles b{font:800 22px Sora,Manrope,sans-serif;color:#10211B}
+.ppf-hx-tiles em{font:600 11.5px Manrope,sans-serif;font-style:normal;color:#616D66}
+.ppf-hx-tiles .is-low{box-shadow:inset 3px 0 0 #1F9D63}.ppf-hx-tiles .is-low b{color:#1E7A55}
+.ppf-hx-tiles .is-high{box-shadow:inset 3px 0 0 #E5484D}.ppf-hx-tiles .is-high b{color:#C2353A}
+@media(max-width:620px){.ppf-hx-tiles{grid-template-columns:1fr 1fr}.ppf-hx-tiles>div:nth-child(2){display:none}.ppf-hx-plot,.ppf-hx-c svg{height:140px}.ppf-hx-tiles b{font-size:18px}}
+.ppf-below .ppf-hist.ppf-hx{border:0!important;padding:0!important;background:none!important;box-shadow:none!important;border-radius:0!important}
+/* v395: Find "More verified deals" small cards keep Deal Score + "With offers" line */
+.ppf-more-deals .ppf-mini-score{display:inline-flex;align-self:flex-start;margin:6px 0 0;font-size:11px}
+.ppf-more-deals .ppx-mini .ppf-obdg{display:flex;margin:6px 0 0;font-size:11.5px;max-width:100%;overflow:hidden}
+.ppf-more-deals .ppx-mini .ppf-obdg>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* v396: catalog products on Price Check use the same history card; it sits right under the store list, full width */
+.ppf-hist-tag.is-ok{background:#ECF8F2;color:#1E7A55}
+@media(min-width:1100px){#ppfResult.has-stack>.ppf-hist{order:1}#ppfResult.has-stack>.ppf-hist~.ppf-below,#ppfResult.has-stack:has(>.ppf-hist)>.ppf-below{order:2}#ppfResult.has-stack:has(>.ppf-hist)>.ppd{order:3}#ppfResult.has-stack:has(>.ppf-hist)>.ppf-sec{order:4}}
+#ppfResult>.ppf-card.ppf-hx{padding:20px}
+#ppfResult>.ppf-below:empty{display:none!important}
+/* v399: Product details at the very bottom of Price Check (after deals and Recently compared) */
+@media(min-width:1100px){#ppfResult.has-stack>.ppd{order:9!important}}
+/* v400: Find (tracked product) - meter + Deal Score in one line under the price, like the product page */
+.ppf-range{margin:10px 0 2px;max-width:460px}
+.ppf-range .ppx-range-track i{background:#fff;box-shadow:0 0 0 3px #10211B,0 2px 6px rgba(0,0,0,.25)}
+.ppf-range .ppx-range-labels{color:#616D66}
+.ppf-insight.is-line{max-width:none;width:auto;margin:10px 0 4px}
+.ppf-insight.is-line .ppx-deal-insight{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:14px;background:#F2F4F3;border:0;max-width:max-content}
+.ppf-insight.is-line .ppx-di-copy{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}
+.ppf-insight.is-line .ppx-di-copy small{font-size:10.5px;letter-spacing:.1em}
+.ppf-insight.is-line .ppx-di-copy b{font-size:14px}
+.ppf-insight.is-line .ppx-di-real{font-size:12.5px}
+.ppf-insight.is-line .ppx-deal-insight .ppx-di-copy{flex-direction:row!important;align-items:center!important;flex-wrap:nowrap!important;gap:10px!important;white-space:nowrap}
+.ppf-insight.is-line .ppx-di-copy>*{margin:0!important}
+.ppf-insight.is-line .ppx-di-real{display:inline-flex!important;align-items:center;gap:4px;width:auto!important}
+/* v402: Deal Score sits on the "Best price" line, right of the price */
+.ppf-prod-copy>.ppf-best{display:inline-flex;align-items:center;vertical-align:middle;margin:6px 14px 6px 0}
+.ppf-prod-copy>.ppf-insight.is-line{display:inline-block;vertical-align:middle;margin:6px 0}
+.ppf-prod-copy>.ppf-range{display:flex}
+.ppf-prod-copy>.ppf-insight.is-line .ppx-di-real{display:none!important}
+.ppf-prod-copy>.ppf-insight.is-line .ppx-deal-insight{padding:5px 12px 5px 6px}
+/* v404: Deal Score in the button row, left of Wishlist */
+.ppf-acts>.ppf-insight.is-act{display:inline-flex;align-items:center;margin:0;max-width:none;width:auto}
+.ppf-acts>.ppf-insight.is-act .ppx-deal-insight{display:flex;align-items:center;gap:8px;padding:4px 12px 4px 5px;border-radius:999px;background:#F2F4F3;border:0}
+.ppf-acts>.ppf-insight.is-act .ppx-di-copy{flex-direction:row!important;align-items:center!important;gap:8px!important;white-space:nowrap}
+.ppf-acts>.ppf-insight.is-act .ppx-di-real{display:none!important}
+.ppf-acts>.ppf-insight.is-act .ppx-di-copy small{font-size:10px;letter-spacing:.1em}
+.ppf-acts>.ppf-insight.is-act .ppx-di-copy b{font-size:13px}
+.ppf-acts>.ppf-insight.is-act .ppx-score{--z:30px!important}
+.ppf-prod-copy>.ppf-best{display:block;margin:6px 0}
+/* v405: "Your link already has the best price" on the price line; Deal Score pill as tall as the buttons */
+.ppf-best .ppf-onbest{margin-left:10px;font-size:13px}
+.ppf-acts>.ppf-insight.is-act .ppx-deal-insight{height:40px;box-sizing:border-box;padding:0 12px 0 5px}
+.ppf-acts>.ppf-insight.is-act .ppx-score{width:30px!important;height:30px!important;flex:0 0 30px}
+.ppf-acts>.ppf-insight.is-act .ppx-score b{font-size:11.5px}
+/* v406: Deal Score pill text stacked like the product page: small DEAL SCORE label on top, Good price below */
+.ppf-acts>.ppf-insight.is-act .ppx-di-copy{flex-direction:column!important;align-items:flex-start!important;justify-content:center;gap:0!important;line-height:1.15}
+.ppf-acts>.ppf-insight.is-act .ppx-di-copy small{font-size:9.5px}
+/* v407: Deal Score box = same box as the Wishlist button (white, 1px border, 12px corners, 40px) */
+.ppf-acts>.ppf-insight.is-act{height:40px;align-self:center}
+.ppf-acts>.ppf-insight.is-act .ppx-deal-insight{background:#fff!important;border:1px solid #E1E6E3!important;border-radius:12px!important;height:40px;padding:0 14px 0 6px!important;box-shadow:none!important}
+.ppf-acts>.ppf-insight.is-act{margin:0!important;padding:0!important;display:flex!important}
+.ppf-acts>.ppf-insight.is-act .ppx-deal-insight{margin:0!important}
+/* v409: phone / tablet - same block order as desktop: product + stores, Price history, deals, Recently compared, Product details last */
+@media(max-width:1099px){
+  #ppfResult{display:flex;flex-direction:column}
+  #ppfResult>.ppf-main{order:0}
+  #ppfResult>.ppf-hist{order:1}
+  #ppfResult>.ppf-below{order:2}
+  #ppfResult>.ppf-sec,#ppfResult>.ppx-similar{order:4}
+  #ppfResult>.ppd{order:9}
+}
+@media(max-width:1099px){#ppfResult:not(:has(.ppf-pdb.is-wait)){gap:14px}#ppfResult>*:not(.ppf-stkbar):not(.ppf-sticky){margin-top:0!important;margin-bottom:0!important}}
+/* v411: phone - only the Saving stack bar at the bottom (the "Lowest ... Buy" bar sat on top of it) */
+#ppfResult:has(.ppf-stkbar) .ppf-sticky,body:has(.ppf-stkbar) .ppf-sticky{display:none!important}
+/* v412: phone - "Best price ... cheapest" on one line, Deal Score + Wishlist + Alert on one line (short labels) */
+.ppf-onbest .ppf-s{display:none}
+@media(max-width:620px){
+  .ppf-prod-copy>.ppf-best{display:flex!important;align-items:baseline;flex-wrap:nowrap;white-space:nowrap;gap:8px}
+  .ppf-onbest{margin-left:0!important;font-size:12px!important}
+  .ppf-onbest .ppf-l{display:none}.ppf-onbest .ppf-s{display:inline}
+  .ppf-prod-copy .ppf-acts{flex-wrap:nowrap!important;gap:6px!important}
+  .ppf-acts .ppf-l{display:none}
+  .ppf-acts>[data-ppf-wish]{font-size:0!important;padding:0 12px!important;min-width:40px;justify-content:center}
+  .ppf-acts>[data-ppf-wish]>span{font-size:16px}
+  .ppf-acts>.ppf-act{padding:0 10px!important;white-space:nowrap;flex:none}
+  .ppf-acts>.ppf-insight.is-act .ppx-deal-insight{padding:0 10px 0 5px!important}
+}
+@media(max-width:420px){.ppf-prod-copy>.ppf-best{font-size:13px;gap:6px}.ppf-prod-copy>.ppf-best b{font-size:20px}.ppf-onbest{font-size:11px!important}}

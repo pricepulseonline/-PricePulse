@@ -118,7 +118,8 @@
   
   #ppGiftAdmin .ga-soon{background:#fff1e6;color:#b4540a;font-size:11px;font-weight:800;padding:1px 8px;border-radius:99px;margin-left:6px}
   #ppGiftAdmin .ga-stat{display:flex;justify-content:space-between;font-size:12.5px;padding-top:8px;color:#64756e}#ppGiftAdmin .ga-stat b{color:#0f1f1a}
-  #ppGiftAdmin .is-sdk .ga-own{opacity:.5}#ppGiftAdmin .ga-ownnote{display:none;font-size:12px;color:#b4540a;font-weight:700}#ppGiftAdmin .is-sdk .ga-ownnote{display:block}`;
+  #ppGaBody.ga-sdk .ga-own{display:none}#ppGiftAdmin .ga-sync{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  #ppGiftAdmin .ga-warn{color:#b4540a;font-weight:700}#ppGiftAdmin tr.is-off td{opacity:.55}`;
   function install(){
     const anchor=$('voucherAdminCard')||$('walletAdminCard');if(!anchor)return false;if($('ppGiftAdmin'))return true;
     const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
@@ -147,19 +148,21 @@
     const c=D.config||{},vend=D.vendors||[];
     const cats=[...new Set((D.brands||[]).flatMap(b=>b.categories||[]))].sort();
     /* V2 (22 Nov): how buying works on the whole site. off = Opens soon + Notify me; sdk = partner checkout; own = our checkout (later) */
-    const md=c.buy_mode||'off',or=D.orders||{},sy=D.synced||{},DESC={off:'Shows "Opens soon" and a Notify me form. Nobody can buy.',sdk:'Buy opens the partner\'s checkout inside PricePulse. Payment, voucher, delivery and support by the partner. Price and discount come from the partner.',own:'Our checkout, our payment page, our profit and fee rules below. Coming later.'},
+    const md=c.buy_mode||'off',or=D.orders||{},hs=c.hubble_sync||{},DESC={off:'Shows "Opens soon" and a Notify me form. Nobody can buy.',sdk:'Buy opens the partner\'s checkout inside PricePulse. Payment, voucher, delivery and support by the partner. Price and discount come from the partner.',own:'Our checkout, our payment page, our profit and fee rules below. Coming later.'},
       opt=(v,t,dis)=>`<label class="ga-opt${md===v?' is-on':''}${dis?' is-off':''}" data-d="${h(DESC[v])}"><input type="radio" name="ppGaMode" value="${v}"${md===v?' checked':''}${dis?' disabled':''}><span>${t}</span>${dis?'<span class="ga-soon">Coming later</span>':''}</label>`;
     $('ppGaBody').innerHTML=`
-      <div class="ga-mode${md==='sdk'?' is-sdk':''}"><span class="ga-live">${md==='sdk'?'● Live: Partner checkout':'Buying is off'}</span><h3 style="margin-top:0">Gift card buying</h3>
+      <div class="ga-mode"><span class="ga-live">${md==='sdk'?'● Live: Partner checkout':'Buying is off'}</span><h3 style="margin-top:0">Gift card buying</h3>
         <p class="muted">One switch for the whole site: brand pages, the product page gift row and the extension.</p>
         <div class="ga-seg">${opt('off','Off')}${opt('sdk','Partner checkout (SDK)')}${opt('own','Own checkout (API + Cashfree)',true)}</div>
         <p class="ga-optd" id="ppGaDesc">${h(DESC[md]||DESC.off)}</p>
         <div class="ga-grid" style="margin-top:10px"><label>Partner environment<select id="ppGaEnv"><option value="staging"${c.sdk_env!=='production'?' selected':''}>Staging (test)</option><option value="demo"${c.sdk_env==='demo'?' selected':''}>Demo (fake checkout, no money)</option><option value="production"${c.sdk_env==='production'?' selected':''}>Production (real money)</option></select></label>
-          <label>Brand page link (optional, {brand} = partner brand id)<input id="ppGaLink" value="${h(c.sdk_brand_link||'')}" placeholder="empty = partner home page"></label>
           <label>&nbsp;<button type="button" data-ga="mode">Save buying</button></label></div>
-        <div class="ga-stat"><span>Partner rates synced</span><b>${sy.at?h(new Date(sy.at).toLocaleString('en-IN'))+' · '+h(sy.n)+' brands':'—'}</b></div>
+        <div class="ga-stat"><span>Hubble brands</span><b>${hs.at?h(new Date(hs.at).toLocaleString('en-IN'))+' · '+h(hs.source==='export'?'export file':'Hubble')+' · '+h(hs.in_list)+' in list, +'+h(hs.added)+' new, '+h(hs.inactive)+' off, '+h(hs.missing)+' missing':'Not synced yet'}</b></div>
+        ${hs.warn?`<p class="muted ga-warn">${h(hs.warn)}</p>`:''}
+        <div class="ga-sync"><button type="button" data-ga="sync">Sync from Hubble</button><button type="button" data-ga="import">Import Hubble export (CSV)</button><input type="file" id="ppGaCsv" accept=".csv,text/csv" hidden>
+          <span class="muted">Sync adds new Hubble brands, updates User % and hides switched-off ones. If Hubble's list does not match ours, nothing is changed. Client % comes from the export file and Hubble's webhooks.</span></div>
         <div class="ga-stat"><span>Orders through PricePulse</span><b>Today ${h(or.today??0)} · This month ${h(or.month??0)}</b></div>
-        <p class="ga-ownnote">Profit, payment fees and festival offers below are not used in Partner checkout. The partner sets the price.</p></div>
+</div>
       <div class="ga-own"><h3>Defaults</h3><div class="ga-grid">
         <label>Our profit (% of card value)<input id="ppGaProfit" type="number" step="0.05" min="0" max="50" value="${h(c.default_profit_pct)}"></label>
         <label>Example amount (₹) for "Up to X% off"<input id="ppGaRef" type="number" step="50" min="10" value="${h(c.ref_amount)}"></label>
@@ -184,16 +187,68 @@
       <p class="muted">A vendor that is off stops selling everywhere at once. New vendor offers come from that vendor's sync; each brand then uses the best active vendor, or the one you pick below.</p>
       <h3>Brands (${(D.brands||[]).length})</h3>
       <div class="ga-bar"><input id="ppGaQ" placeholder="Search brand" value="${h(q)}" style="width:200px">
-        ${[['all','All'],['loss','Red (loss / not possible)'],['hidden','Hidden'],['pinned','Pinned'],['custom','Own profit']].map(([k,t])=>`<button type="button" data-ga-flt="${k}"${flt===k?' style="background:#0f1f1a;color:#fff"':''}>${t}</button>`).join('')}</div>
+        ${(md==='sdk'?[['all','All'],['nouser','No User %'],['nomargin','Margin 0 or less'],['off','Not active on Hubble'],['hidden','Hidden'],['pinned','Pinned']]:[['all','All'],['loss','Red (loss / not possible)'],['hidden','Hidden'],['pinned','Pinned'],['custom','Own profit']]).map(([k,t])=>`<button type="button" data-ga-flt="${k}"${flt===k?' style="background:#0f1f1a;color:#fff"':''}>${t}</button>`).join('')}</div>
       <div id="ppGaBrands"></div>`;
+    $('ppGaBody').classList.toggle('ga-sdk',md==='sdk');
     drawBrands();
   }
   const isLoss=b=>(b.calc||[]).some(x=>!x.available||Number(x.profit)<0)||!(b.calc||[]).length;
+  /* V4 (30 Nov): Partner checkout (SDK) = Hubble's own rates. Client % = to us, User % = shopper, margin = Client - User (comes to our Hubble wallet). */
+  const hub=b=>(b.offers||[]).find(o=>o.vendor==='hubble')||null;
+  const marg=o=>o&&o.user_disc!=null?Math.round((Number(o.buy_disc)-Number(o.user_disc))*100)/100:null;
+  function drawSdk(box){
+    const L=(D.brands||[]).filter(b=>{const o=hub(b),m=marg(o);return (!q||b.name.toLowerCase().includes(q)||b.id.includes(q))&&(flt==='all'||(flt==='nouser'&&(!o||o.user_disc==null))||(flt==='nomargin'&&m!=null&&m<=0)||(flt==='off'&&(!o||o.status!=='ACTIVE'))||(flt==='hidden'&&b.hidden)||(flt==='pinned'&&b.pinned>0));});
+    const pages=Math.max(1,Math.ceil(L.length/PER));if(page>=pages)page=pages-1;const sh=L.slice(page*PER,page*PER+PER);
+    const ref=Number((D.config||{}).ref_amount)||1000;
+    box.innerHTML=`<p class="muted">Client % = Hubble's discount to us. User % = what the shopper gets (the site shows only this). Our margin = Client − User, paid to our Hubble wallet. ₹ column = margin on a ₹${h(ref.toLocaleString('en-IN'))} card.</p>
+      <div class="ga-wrap" data-pa-pager><table><tr><th>Brand</th><th>Hubble</th><th>Client %</th><th>User %</th><th>Our margin</th><th>Pin</th><th>Show</th></tr>
+      ${sh.map(b=>{const o=hub(b),m=marg(o),off=!o||o.status!=='ACTIVE';
+        return `<tr data-id="${h(b.id)}" class="${m!=null&&m<0?'is-loss':''}${b.hidden?' is-hid':''}${off?' is-off':''}"><td><b>${h(b.name)}</b><br><span class="muted">${h(b.id)}${b.redeem==='OFFLINE'?' · in store':''}</span></td>
+        <td>${o?(o.status==='ACTIVE'?'<span class="ga-pos">Active</span>':`<span class="ga-neg">${o.status==='MISSING'?'Not in list':'Off'}</span>`):'—'}</td>
+        <td>${o?h(o.buy_disc)+'%':'—'}</td><td>${o&&o.user_disc!=null?h(o.user_disc)+'%':'<span class="ga-warn">Not set</span>'}</td>
+        <td>${m==null?'—':`<span class="${m<=0?'ga-neg':'ga-pos'}">${h(m)}%</span> <span class="muted">(${R2(ref*m/100)})</span>`}</td>
+        <td><input type="number" step="1" min="0" data-b="pinned" value="${h(b.pinned)}" style="width:54px"></td>
+        <td><input type="checkbox" data-b="show"${b.hidden?'':' checked'}></td></tr>`;}).join('')}</table></div>
+      <div class="ga-pg">${L.length} brands · page ${page+1} of ${pages} <button type="button" data-ga="prev"${page?'':' disabled'}>‹ Prev</button><button type="button" data-ga="next"${page<pages-1?'':' disabled'}>Next ›</button></div>`;
+  }
+  /* Hubble "Export" CSV -> items for pp_gift_hubble_upsert (quoted fields may hold commas and new lines) */
+  function csvRows(t){const R=[];let row=[],f='',qt=false;t=String(t).replace(/^\uFEFF/,'');
+    for(let i=0;i<t.length;i++){const ch=t[i];
+      if(qt){if(ch==='"'){if(t[i+1]==='"'){f+='"';i++;}else qt=false;}else f+=ch;}
+      else if(ch==='"')qt=true;else if(ch===','){row.push(f);f='';}else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(x=>x!==''))R.push(row);row=[];}else f+=ch;}
+    row.push(f);if(row.some(x=>x!==''))R.push(row);return R;}
+  function hubbleItems(text){
+    const R=csvRows(text),hd=(R.shift()||[]).map(x=>x.trim()),ix=n=>hd.indexOf(n);
+    const need=['ID','Name','Status','Client Discount %','User Discount %'];
+    if(need.some(n=>ix(n)<0))throw new Error('This is not a Hubble catalogue export (columns '+need.join(', ')+' are needed).');
+    const g=(r,n)=>{const i=ix(n);return i<0?'':String(r[i]??'').trim();},list=s=>s.split('|').map(x=>x.trim()).filter(Boolean);
+    return R.map(r=>({vid:g(r,'ID'),name:g(r,'Name'),status:g(r,'Status'),product_type:g(r,'Product Type'),denom_type:g(r,'Denomination Type'),redeem:g(r,'Redemption Type'),
+      client_disc:g(r,'Client Discount %'),user_disc:g(r,'User Discount %'),expiry:g(r,'Expiry (months)'),min:g(r,'Min Voucher Amount'),max:g(r,'Max Voucher Amount'),
+      denoms:list(g(r,'Denominations')),categories:list(g(r,'Gift Card Categories')),how_to_use:g(r,'How To Use'),terms:g(r,'Terms & Conditions'),
+      thumb:g(r,'Thumbnail URL'),logo:g(r,'Logo URL')})).filter(x=>x.vid&&x.name);
+  }
+  const syncMsg=r=>`${r.added} new, ${r.updated} updated, ${r.inactive} off on Hubble, ${r.missing} not in the list (hidden).${r.warn?' '+r.warn+'.':''}`;
+  async function importCsv(file){
+    let items;try{items=hubbleItems(await file.text());}catch(e){msg(e.message,true);return;}
+    if(!items.length){msg('No brands found in this file.',true);return;}
+    if(!confirm(`Import ${items.length} brands from ${file.name}? Rates, status and details will follow this file. Brands not in it will be hidden.`))return;
+    msg('Importing…');const {data,error}=await api.rpc('pp_gift_hubble_upsert',{p_items:items,p_full:true,p_source:'export'});
+    if(error||!data?.ok){msg(error?error.message:data?.error||'Import failed',true);return;}
+    await load();msg('Imported. '+syncMsg(data));
+  }
+  async function syncNow(){
+    msg('Syncing with Hubble…');
+    try{const {data:sd}=await api.auth.getSession(),tk=sd&&sd.session&&sd.session.access_token;if(!tk){msg('Sign in again.',true);return;}
+      const r=await fetch(api.supabaseUrl+'/functions/v1/gift-sdk/sync',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tk,apikey:api.supabaseKey},body:'{}'});
+      const d=await r.json().catch(()=>({}));if(!d.ok){msg('Sync failed: '+(d.error||r.status),true);return;}
+      await load();msg('Synced. '+syncMsg(d));
+    }catch(e){msg('Sync failed: '+e.message,true);}
+  }
   function drawBrands(){
-    const box=$('ppGaBrands');if(!box||!D)return;const ms=(D.methods||[]).filter(m=>m.enabled);
+    const box=$('ppGaBrands');if(!box||!D)return;if((D.config||{}).buy_mode==='sdk'){drawSdk(box);return;}const ms=(D.methods||[]).filter(m=>m.enabled);
     let L=(D.brands||[]).filter(b=>(!q||b.name.toLowerCase().includes(q)||b.id.includes(q))&&(flt==='all'||(flt==='loss'&&isLoss(b))||(flt==='hidden'&&b.hidden)||(flt==='pinned'&&b.pinned>0)||(flt==='custom'&&b.profit_override!=null)));
     const pages=Math.max(1,Math.ceil(L.length/PER));if(page>=pages)page=pages-1;const sh=L.slice(page*PER,page*PER+PER);
-    box.innerHTML=`<div class="ga-wrap"><table><tr><th>Brand</th><th>Vendor %</th><th>Profit %</th>${ms.map(m=>`<th>${h(m.label)}<br>pay · our profit</th>`).join('')}<th>Own profit %</th><th>Pin</th><th>Vendor</th><th>Show</th></tr>
+    box.innerHTML=`<div class="ga-wrap" data-pa-pager><table><tr><th>Brand</th><th>Vendor %</th><th>Profit %</th>${ms.map(m=>`<th>${h(m.label)}<br>pay · our profit</th>`).join('')}<th>Own profit %</th><th>Pin</th><th>Vendor</th><th>Show</th></tr>
       ${sh.map(b=>{const best=(b.offers||[]).filter(o=>o.status==='ACTIVE')[0],cm=Object.fromEntries((b.calc||[]).map(x=>[x.method,x]));
         return `<tr data-id="${h(b.id)}" class="${isLoss(b)?'is-loss':''}${b.hidden?' is-hid':''}"><td><b>${h(b.name)}</b><br><span class="muted">${h(b.id)}${b.redeem==='OFFLINE'?' · in store':''}</span></td>
         <td>${(b.offers||[]).map(o=>`${h(o.vendor)} ${h(o.buy_disc)}%${o.status!=='ACTIVE'?' (off)':''}`).join('<br>')||'—'}</td>
@@ -210,10 +265,12 @@
     if(f){flt=f.dataset.gaFlt;page=0;draw();return;}
     if(!b)return;const k=b.dataset.ga;
     if(k==='prev'){page--;drawBrands();return;}if(k==='next'){page++;drawBrands();return;}
+    if(k==='sync'){b.disabled=true;await syncNow();b.disabled=false;return;}
+    if(k==='import'){$('ppGaCsv').click();return;}
     if(k==='cfg'){await save({kind:'config',default_profit_pct:$('ppGaProfit').value,ref_amount:$('ppGaRef').value});return;}
     if(k==='mode'){const v=(document.querySelector('#ppGiftAdmin [name=ppGaMode]:checked')||{}).value||'off',env=$('ppGaEnv').value;
       if(v==='sdk'&&env==='production'&&!confirm('Turn on real buying (production)? Shoppers will pay real money.'))return;
-      await save({kind:'config',buy_mode:v,sdk_env:env,sdk_brand_link:$('ppGaLink').value},v==='sdk'?'Partner checkout is on. The site uses it now.':'Buying is off.');return;}
+      await save({kind:'config',buy_mode:v,sdk_env:env},v==='sdk'?'Partner checkout is on. The site uses it now.':'Buying is off.');return;}
     if(k==='method'){const tr=b.closest('tr'),p={kind:'method',code:tr.dataset.code};tr.querySelectorAll('[data-f]').forEach(i=>{p[i.dataset.f]=i.type==='checkbox'?i.checked:i.value;});await save(p);return;}
     if(k==='camp'){const s=$('ppGaCS').value,en=$('ppGaCE').value,n=$('ppGaCName').value.trim();if(!n||!s||!en){msg('Festival needs a name, start and end.',true);return;}if(Date.parse(en)<=Date.parse(s)){msg('End must be after start.',true);return;}
       await save({kind:'campaign',name:n,starts_at:new Date(s).toISOString(),ends_at:new Date(en).toISOString(),profit_pct:$('ppGaCP').value||0,categories:[...$('ppGaCC').selectedOptions].map(o=>o.value),brand_ids:$('ppGaCB').value.split(',').map(x=>x.trim()).filter(Boolean)},'Festival added.');return;}
@@ -222,6 +279,7 @@
   }
   async function onChange(e){
     const t=e.target;
+    if(t.id==='ppGaCsv'){const f=t.files&&t.files[0];t.value='';if(f)await importCsv(f);return;}
     if(t.name==='ppGaMode'){document.querySelectorAll('#ppGiftAdmin .ga-opt').forEach(o=>o.classList.toggle('is-on',o.contains(t)));const dd=$('ppGaDesc');if(dd)dd.textContent=t.closest('.ga-opt').dataset.d||'';return;}
     if(t.matches('[data-ga-vend]')){if(!t.checked&&!confirm('Turn this vendor off? Its gift cards stop selling at once.')){t.checked=true;return;}await save({kind:'vendor',code:t.dataset.gaVend,enabled:t.checked});return;}
     if(t.matches('[data-ga-camp-on]')){await save({kind:'campaign',id:t.closest('tr').dataset.id,enabled:t.checked});return;}

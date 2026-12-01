@@ -137,7 +137,6 @@ body.pp-v276{background:var(--pp-bg)}
 
 /* ---------- P13 offers panel inside a store row: light, no dark block ---------- */
 .pp-v276 .ppf-off .ppf-os{background:none!important;padding:0!important;margin:6px 0 0!important;border-radius:0}
-.pp-v276 .ppf-off-b{background:#F7F9F8;border:1px solid var(--pp-line);border-radius:14px;padding:6px 12px 12px;margin:2px 0 6px}
 .pp-v276 .ppf-off .ppf-os h3{color:var(--pp-ink)!important;font:800 13px Manrope,sans-serif}
 .pp-v276 .ppf-off .ppf-os h3 i{background:var(--pp-green-soft)!important;border-color:transparent!important;color:var(--pp-green)!important}
 .pp-v276 .ppf-off .ppf-sc.can-scroll:not(.at-end)::after{background:linear-gradient(90deg,rgba(247,249,248,0),#F7F9F8)!important}

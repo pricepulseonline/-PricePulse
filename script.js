@@ -4848,6 +4848,7 @@ async function initAuth(){
     updateAccountHeader();
   }
 
+  /* V2.1.76: the PricePulse extension renewed this person's login: take the fresher tokens without reloading the page (same person only) */window.addEventListener('message',async e=>{const d=e.data;if(e.source!==window||!d||d.pp!=='ext'||d.type!=='pp-auth'||!d.session||!supabaseClient)return;try{const cur=(await supabaseClient.auth.getSession()).data.session;const sub=JSON.parse(atob(String(d.session.access_token||'').split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub;if(!cur||!cur.user||!sub||sub!==cur.user.id)return;const {data,error}=await supabaseClient.auth.setSession({access_token:d.session.access_token,refresh_token:d.session.refresh_token});if(!error&&data&&data.session&&data.session.user.id===cur.user.id)window.postMessage({pp:'site',type:'pp-auth-ok'},'*');}catch(_){}});
   supabaseClient.auth.onAuthStateChange((event,session)=>{
     setTimeout(async()=>{
       try{

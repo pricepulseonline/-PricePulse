@@ -1,5 +1,5 @@
 -- PricePulse V443 (Find page, link search without the extension, e.g. on phones):
--- what PricePulse extension users saw for this exact store page in the last 48 hours.
+-- what PricePulse extension users saw for this exact store page in the last 7 days (V446, was 48 hours).
 -- Finds the saved page by the link's host + product code (ASIN, Flipkart itm/pid, Croma/Vijay Sales/Reliance number ...).
 -- Returns the page title + photo + its newest seen price, and the other-store prices the extension found live for it.
 -- Never "verified" (the site shows "Seen Xh ago"). No user data. Run once in the Supabase SQL editor. Safe to re-run.
@@ -38,12 +38,12 @@ begin
     from (select distinct on (lc.target_store) lc.target_store as ts, lc.title, lc.url, lc.price, lc.mrp, lc.seen_at
             from public.pp_ext_live_cache lc
            where lc.store = d.store and lc.product_key = d.product_key and lc.match = 'exact'
-             and lc.price > 0 and lc.url ~ '^https://' and lc.seen_at > now() - interval '48 hours'
+             and lc.price > 0 and lc.url ~ '^https://' and lc.seen_at > now() - interval '7 days'
            order by lc.target_store, lc.seen_at desc) c;
 
   return jsonb_build_object('ok', true, 'store', d.store, 'title', d.title,
     'image', coalesce(nullif(ps.image_url, ''), d.img),
-    'price', case when ps.seen_at > now() - interval '48 hours' and coalesce(ps.in_stock, true) and ps.price > 0 then ps.price end,
+    'price', case when ps.seen_at > now() - interval '7 days' and coalesce(ps.in_stock, true) and ps.price > 0 then ps.price end,
     'mrp', ps.mrp, 'seen_at', ps.seen_at, 'rows', v);
 end;
 $$;

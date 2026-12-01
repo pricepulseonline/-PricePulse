@@ -910,7 +910,7 @@ function authPending(name){
   showPage(name,'<div class="ppx-product container" style="min-height:70vh"></div>');
   return true;
 }
-document.addEventListener('pp-auth-resolved',()=>{const r=parseRoute();if(r&&routes[r.name])route();});
+document.addEventListener('pp-auth-resolved',()=>{const r=parseRoute();if(r&&routes[r.name]&&r.name!=='find')route();});/* 30 Nov 2026: Price Check does not need sign-in - do not rebuild it (and restart the store check) when sign-in finishes */
 function askSignIn(type){
   const r=parseRoute();
   try{if(r&&['account','preferences','wishlist','alerts'].includes(r.name))sessionStorage.setItem('ppx_after_auth',r.name);}catch(_){}
@@ -1169,6 +1169,7 @@ function miniCardHTML(id,baseNum){
   const pp=ppMiniParts(id,lowName,Number.isFinite(price));
   return `<a class="ppx-mini" href="#/product/${encodeURIComponent(id)}"><span class="ppx-mini-img ${ppxGlobalImg(id,src).surface}">${ppxGlobalImg(id,src).img}${pp.heart}${pp.logo}</span>${card.dataset.brandName?`<span class="ppx-mini-brand">${H(card.dataset.brandName)}</span>`:''}<span class="ppx-mini-name">${H(btn.dataset.product||'')}</span><span class="ppx-mini-price">${Number.isFinite(price)?`<b>${M(price)}</b><small>best of ${n} ${n===1?'store':'stores'}</small>${Number.isFinite(baseNum)&&baseNum>0&&price!==baseNum?`<small class="ppx-mini-diff ${price<baseNum?'is-less':'is-more'}">${M(Math.abs(price-baseNum))} ${price<baseNum?'cheaper':'more'}</small>`:''}`:`<small>Compare ${n} ${n===1?'store':'stores'}</small>`}</span>${pp.cmp}<span class="ppx-mini-go" aria-hidden="true">→</span></a>`;
 }
+window.ppMiniCardHTML=miniCardHTML;/* 30 Nov 2026: Price Check "More verified deals" uses the same small card as the product page */
 function similarIds(id){
   const card=productCard(id);
   const cat=card?.dataset.category||'';
@@ -2085,6 +2086,8 @@ function dealInsightHTML(a,{compact=false}={}){
 
 /* ---------- Paste a store link ---------- */
 const STORE_HOSTS=[[/(^|\.)amazon\.(in|com)$|(^|\.)amzn\.(in|to)$|(^|\.)link\.amazon$/,'Amazon'],[/(^|\.)flipkart\.com$|(^|\.)fktr\.in$/,'Flipkart'],[/(^|\.)myntra\.com$/,'Myntra'],[/(^|\.)ajio\.com$/,'AJIO'],[/(^|\.)croma\.com$/,'Croma'],[/(^|\.)meesho\.com$/,'Meesho'],[/(^|\.)nykaa\.com$/,'Nykaa'],[/(^|\.)reliancedigital\.in$/,'Reliance Digital'],[/(^|\.)tatacliq\.com$/,'Tata CLiQ'],[/(^|\.)vijaysales\.com$/,'Vijay Sales'],[/(^|\.)nykaafashion\.com$/,'Nykaa Fashion'],[/(^|\.)jiomart\.com$/,'JioMart'],[/(^|\.)purplle\.com$/,'Purplle'],[/(^|\.)shopsy\.in$/,'Shopsy'],[/(^|\.)snapdeal\.com$/,'Snapdeal'],[/(^|\.)adidas\.(co\.in|com)$/,'Adidas'],[/(^|\.)samsung\.com$/,'Samsung'],[/(^|\.)bigbasket\.com$/,'BigBasket'],[/(^|\.)dell(store)?\.com$/,'Dell'],[/(^|\.)nike\.(in|com)$/,'Nike'],[/(^|\.)lenovo\.com$/,'Lenovo'],[/(^|\.)hp\.com$/,'HP'],[/(^|\.)ikea\.com$/,'IKEA']];
+/* V2.1.76 GLOBAL: every active store in Admin (pp_catalog_stores.domain) is a known store - a store added in Admin works on the Find page with no code change */
+function ppDbStoreOfHost(host){const h=String(host||'').toLowerCase().replace(/^www\.|^m\./,'');const e=Object.values(window.PRICEPULSE_CATALOG_STORES||{}).find(x=>{const d=String(x&&x.domain||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[/?#]/)[0];return d&&(h===d||h.endsWith('.'+d));});return e?String(e.name||e.slug||''):'';}
 function parseStoreLink(raw){
   let s=String(raw||'').trim();
   if(!/^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/|$)/i.test(s)||/\s/.test(s))return null;
@@ -2092,7 +2095,7 @@ function parseStoreLink(raw){
   let u;try{u=new URL(s)}catch(_){return null}
   const host=u.hostname.toLowerCase().replace(/^www\.|^m\./,'');
   const st=STORE_HOSTS.find(([re])=>re.test(host));
-  const store=st?st[1]:'';
+  const store=st?st[1]:ppDbStoreOfHost(host);
   const path=decodeURIComponent(u.pathname);
   let id='';
   if(store==='Amazon'){const m=path.match(/\/(?:dp|gp\/product|gp\/aw\/d|d)\/([A-Z0-9]{10})/i);if(m)id='amazon:'+m[1].toUpperCase();}
@@ -2101,10 +2104,10 @@ function parseStoreLink(raw){
   else if(['AJIO','Croma','Meesho','Nykaa','Reliance Digital','Tata CLiQ','JioMart'].includes(store)){const m=path.match(/\/p\/([\w-]+)\/?$/i);if(m)id=store.toLowerCase().replace(/\s/g,'')+':'+m[1].toLowerCase();}
   const key=id||(host+path.replace(/\/+$/,'')).toLowerCase();
   /* V217: list / category / search pages (not one product) */
-  const isList=!!store&&!id&&!/^(amzn\.(in|to)|link\.amazon|fktr\.in|dl\.flipkart\.com)$/.test(host)&&(/^\/(collection|collections|search|searchb|s|category|categories|brand|brands|b|offers?|deals?|shop|sale|cl)(\/|$)/i.test(path)||/\/(c|pr|cp|cl)\/?[\w-]*\/?$/i.test(path)&&!/\/p\//i.test(path));
+  const isList=!!store&&!id&&!/^(amzn\.(in|to)|link\.amazon|fktr\.in|dl\.flipkart\.com)$/.test(host)&&(/^\/(collection|collections|search|searchb|s|category|categories|brand|brands|b|offers?|deals?|shop|sale|cl)(\/|$)/i.test(path)||/\/(c|pr|cp|cl)(\/[\w-]*)?\/?$/i.test(path)&&!/\/p\//i.test(path));
   let pathForWords=store==='Myntra'?path.replace(/^\/[^/]+(?=\/[^/]+\/)/,'').replace(/\/\d+(\/buy)?\/?$/i,''):path;
   if(store==='JioMart'&&/^\/p\//i.test(path))pathForWords=path.replace(/^\/p\/[^/]+/i,'');
-  if(isList){const sq=u.searchParams.get('k')||u.searchParams.get('q')||u.searchParams.get('text')||u.searchParams.get('query')||'';pathForWords=(path.replace(/^\/(collection|collections|search|searchb|s|category|categories|brand|brands|b|offers?|deals?|shop|sale|cl)(?=\/|$)/i,'').replace(/\/(c|pr|cp|cl)\/?[\w-]*\/?$/i,'')+' '+sq).replace(/[:]/g,' ');}
+  if(isList){const sq=u.searchParams.get('k')||u.searchParams.get('q')||u.searchParams.get('text')||u.searchParams.get('query')||'';pathForWords=(path.replace(/^\/(collection|collections|search|searchb|s|category|categories|brand|brands|b|offers?|deals?|shop|sale|cl)(?=\/|$)/i,'').replace(/\/(c|pr|cp|cl)(\/[\w-]*)?\/?$/i,'')+' '+sq).replace(/[:]/g,' ');}
   /* name AFTER /product/ (Reliance Digital etc.): keep it; name BEFORE /dp/, /p/: cut the tail */
   let words=pathForWords.replace(/\/(dp|p|gp|buy)\/.*$/i,'').replace(/(.)\/product\/.*$/i,'$1').split(/[\/\-_+\s]+/).filter(w=>w.length>=1&&!/^\d{5,}$/.test(w)&&!/^(dp|itm\w+|ref|s|p|buy|product|html?)$/i.test(w));
   /* store codes at the end of the slug ("...-silver-mm8hqp-8930412") */
@@ -2146,7 +2149,7 @@ async function matchStoreLink(link){
     }
     const nums=link.isText?qt.filter(w=>/\d/.test(w)):[],qv=link.isText?qt.filter(w=>PP_VARIANT_WORDS.has(w)):[];
     let best=null,bestHits=0;
-    for(const p of idx){const hay=`${p.name} ${p.brand}`.toLowerCase();if(nums.length||qv.length){const tk=new Set(ppNameTokens(hay));if(nums.some(w=>!tk.has(w))||qv.some(w=>!tk.has(w)))continue;}if(link.isText){const pt2=ppNameTokens(hay);if(pt2.some(w=>PP_TYPE_WORDS.has(w)&&!qt.includes(w)))continue;}const hits=ws.filter(w=>hay.includes(w)).length;if(hits>bestHits){best=p;bestHits=hits;}}
+    for(const p of idx){const hay=`${p.name} ${p.brand}`.toLowerCase();if(nums.length||qv.length){const tk=new Set(ppNameTokens(hay));if(nums.some(w=>!tk.has(w))||qv.some(w=>!tk.has(w)))continue;}if(link.isText){const pt2=ppNameTokens(hay);if(pt2.some(w=>PP_TYPE_WORDS.has(w)&&!qt.includes(w)))continue;}else if(ppSame(ws.join(' '),`${p.brand} ${p.name}`)===null)continue;/* V447 P2: a link's "Is this the product?" needs the same fingerprint (A56 link != S26 Ultra) */const hits=ws.filter(w=>hay.includes(w)).length;if(hits>bestHits){best=p;bestHits=hits;}}
     if(best&&bestHits>=2&&bestHits>=Math.ceil(ws.length*.4))return {p:best,exact:false};
   }
   return null;
@@ -2181,6 +2184,7 @@ function ppAffOn(store){
 }
 const AFF_SHORT_HOSTS=/(^|\.)(link\.amazon|amzn\.(to|in|eu)|linksredirect\.com|clnk\.in|bitli\.in|dl\.flipkart\.com)$/;
 function storeOfHost(host){const st=STORE_HOSTS.find(([re])=>re.test(host));if(st)return st[1];
+  const db=ppDbStoreOfHost(host);if(db)return db;
   const h=String(host||'').toLowerCase().replace(/^www\./,'');
   const e=ppAutoMap.find(x=>{const d=String(x.domain||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[/?#]/)[0];return d&&(h===d||h.endsWith('.'+d));});
   return e?e.store:'';}
@@ -2464,7 +2468,6 @@ STORE_SEARCH.push(
   ['PharmEasy',q=>`https://pharmeasy.in/search/all?name=${encodeURIComponent(q)}`],
   ['Apollo Pharmacy',q=>`https://www.apollopharmacy.in/search-medicines/${encodeURIComponent(q)}`],
   ['Lenskart',q=>`https://www.lenskart.com/search?q=${encodeURIComponent(q)}`]);
-STORE_HOSTS.push([/(^|\.)purplle\.com$/,'Purplle']);
 /* =====================================================================
    V216 — Product dictionary detection
    One table of product types (most specific first). Each type knows its
@@ -2681,7 +2684,232 @@ function detectProduct(link){
 }
 window.ppDetectProduct=detectProduct;window.ppParseStoreLink=parseStoreLink;
 /* V251: helpers for the Find best price page (compare-v251.js) */
-window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
+/* V447 P2 FINGERPRINT (GLOBAL): the SAME brand + model code + variant check as the extension (engine.js 2.1.67
+   E.signature / E.match, copied as is: change both together). ppLinkKit.same(titleA, titleB) = 'exact' | 'similar' | null.
+   Colour does not make another product; RAM / storage / size / pack / model suffix (/15 vs /65) do. */
+const ppFp=(()=>{const E={};
+  const clean = s => String(s == null ? '' : s).replace(/[‎‏​‪-‮﻿]/g, '').replace(/â€[\u0080-\u009f‘’“”•–—˜™šœžŸ]?/g, m => { const c = m.charAt(2); return !c ? '"' : '‘’“”•'.includes(c) ? '-' : (c === '˜' || c === '™') ? "'" : '"'; }).replace(/\s+/g, ' ').trim();
+  const qtyVal = v => {
+    const m = clean(v).match(/^(\d+(?:\.\d+)?)\s*(ml|millilitre|milliliter|l|ltr|litre|liter|g|gm|gms|gram|grams|kg|mg|count|pcs|pieces|n)\b/i);
+    if (!m) return null;
+    let n = +m[1], u = m[2].toLowerCase();
+    if (/^(l|ltr|litre|liter)$/.test(u)) { n *= 1000; u = 'ml'; } else if (/^mill/.test(u)) u = 'ml';
+    else if (u === 'kg') { n *= 1000; u = 'g'; } else if (/^(gm|gms|gram|grams)$/.test(u)) u = 'g';
+    else if (/^(pcs|pieces|n|count)$/.test(u)) u = 'pcs';
+    return `${+n.toFixed(2)} ${u}`;
+  };
+  const sameVal = (f, a, b) => {
+    const n = x => String(x).toLowerCase().replace(/[^a-z0-9.]/g, '');
+    if (f === 'brand') return n(a) === n(b) || n(a).startsWith(n(b)) || n(b).startsWith(n(a));
+    if (f === 'model') return n(a) === n(b) || n(a).includes(n(b)) || n(b).includes(n(a));
+    if (f === 'color') { const ta = n(a.replace(/[^a-z ]/gi, ' ')), tb = n(b.replace(/[^a-z ]/gi, ' ')); return ta === tb || ta.includes(tb) || tb.includes(ta); }
+    return n(a) === n(b);
+  };
+  /* ---------- 2) strict same-product check ---------- */
+  const QUAL = new Set(['pro', 'max', 'plus', 'ultra', 'lite', 'mini', 'fe', 'neo', 'prime', 'air', 'edge', 'se', 'ce', 'power', 'play', 'turbo', 'go', 'note', 'fold', 'flip', 'slim', 'nxt', 'nord', 'gt', 'r', 'xl', 'xr', 'xs']);
+  const STOP = new Set(['the', 'and', 'with', 'for', 'of', 'in', 'by', 'new', 'latest', 'smartphone', 'mobile', 'phone', 'combo', 'pack', 'set', 'edition', 'india', 'model', 'variant', 'version', 'buy', 'online', 'best', 'price', 'colour', 'color']);
+  const UNIT = /^\d+(\.\d+)?(gb|tb|mb|mah|mp|hz|khz|ghz|w|wh|kw|kg|g|gm|gms|mg|ml|l|ltr|cm|mm|inch|inches|in|k|p|fps|v|mbps|rpm|cc|gsm|pcs|x|th|nd|rd|st|m|ft|db|bit|nm|h|hr|hrs?|hours?|mins?|days?|months?|years?|yrs?)$/;
+  const UNIT_WORD = /^(watts?|litres?|liters?|gb|tb|mb|mah|mp|hz|ghz|w|wh|kg|g|gm|mg|ml|l|ltr|litre|cm|mm|inch|inches|in|k|p|fps|v|mbps|rpm|cc|pcs|pieces|count|hours?|hrs?|months?|years?|days?|mins?|stars?|blades?|tons?|doors?|speeds?|ports?|layers?|modes?|burners?|jars?|channels?|litres?)$/;
+  const REFURB = /\b(refurbished|renewed|pre[- ]?owned|second[- ]?hand|used|open[- ]?box|unboxed|like new|certified pre)\b/i;
+  const COMBO = /\b(pack of \d+|combo|set of \d+|\d+\s?x\s?\d+\s?(ml|g)|bundle|twin pack|2 pack|3 pack)\b/i;
+  const ACCESSORY = /\b(case|cover|tempered|screen guard|screen protector|protector|charger|cable|adapter|skin|back cover|pouch|holder|stand|strap|lens protector|refill|replacement)\b/i;
+  const COLORS = 'black|white|blue|red|green|grey|gray|silver|gold|pink|purple|violet|orange|yellow|brown|beige|cream|navy|teal|titanium|graphite|midnight|starlight|lavender|mint|olive|maroon|peach|coral|bronze|copper|charcoal|ivory|aqua|cyan|magenta|rose|onyx|obsidian|porcelain|sage|ice|emerald|sapphire|lime|khaki|mustard|tan|wine|rust|sky|jade|lilac|ruby|amber|pearl|space|natural|desert';
+  const STRONG_NOT = /^(ip[x\d]\d*|ddr\d+\w*|lpddr\d+\w*|usb\d\w*|hdr\d+\w*|wifi\d\w*|bt\d\w*|gen\d+|spf\d+|pa\d+|uv\d+|ufs\d\w*|ipx\d+)$/;
+  const MODEL_QUAL = new Set(['pro', 'max', 'plus', 'ultra', 'lite', 'mini', 'fe', 'neo', 'se', 'ce', 'xl', 'xr', 'xs', 'gt', 'fold', 'flip', 'nxt', 'turbo']);
+  const SERIES_SKIP = /^(new|smart|led|hd|ready|full|digital|electric|electronic|wireless|bluetooth|portable|automatic|fully|semi|series|star|rated|bee|with|and|for|the|inverter|split|top|front|load|single|double|door|true|tws|thin|light|laptop|notebook|mobile|phone|smartphone|android|google|uhd|fhd|qled|oled|inch|ultra|official|original|genuine|premium|model|latest|launch|edition|combo|pack|set|kit|india|indian)$/;
+  const WEAK_SKIP = /^(shoes?|sneakers?|running|walking|training|sports?|casual|mens?|womens?|unisex|boys?|girls?|kids|smartphones?|wireless|bluetooth|earbuds?|headphones?|true|tws|gaming|laptop|tablet|smart|watch|series|official|genuine|original|edition|launch|latest|with|and|for|plus|wireless|bluetooth|headset|headphones?|earphones?|speakers?|playtime|hours?|calling|display)$/;
+  const COLOR_RE = new RegExp(`\\b(${COLORS})\\b`, 'i');
+
+  const tokens = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b([a-z])-(\d{2,}[a-z0-9]*)\b/g, '$1$2').replace(/\d+(?:\.\d+)?\s*%/g, ' ').replace(/\bw\//g, ' with ').replace(/\bair[\s-]?fryers?\b/g, 'airfryer').replace(/\b([a-z]+\d+[a-z0-9]*)\/\d{1,3}\b/g, '$1').replace(/(\d\s?(?:gb|tb))\s*\+\s*(?=\d)/g, '$1 ').replace(/(\d)\s*\+\s*(?=\d+\s?(?:gb|tb))/g, '$1gb ').replace(/\b(spf\s?\d+)\s*\++/g, '$1 ').replace(/\bpa\s*\++/g, 'pa ').replace(/\+/g, ' plus ').replace(/[^a-z0-9.]+/g, ' ').replace(/(\D)\.|\.(\D)/g, '$1 $2').split(' ').filter(Boolean);
+  // the title's core: no brackets, cut at "|", " - ", ","
+  const coreOf = t => { const p = clean(String(t).replace(/\(.*?\)|\[.*?\]/g, ' ')).split(/\s[|–—-]\s|\||,/).map(x => x.trim()).filter(Boolean); let c = p[0] || ''; for (let i = 1; i < p.length && c.split(' ').length < 3; i++) c += ' ' + p[i]; return c; }; // V2.0.1: "PUMA Men, Galaxis Pro, ..." -> "PUMA Men Galaxis Pro"
+
+  // V2.0.3: store wrapping around a title ("Buy X Online - Croma") is not the product
+  const unwrapTitle = t => String(t || '').replace(/\s*[-|–—:]\s*(?:croma|amazon\.in|flipkart(?:\.com)?|reliance digital|vijay sales|tata cliq|snapdeal|myntra|ajio|nykaa|purplle|jiomart)\b.*$/i, '').replace(/^\s*(?:buy|shop|order)\s+/i, '').replace(/^\s*brand\s+new\s+/i, '').replace(/\s+(?:online|at best price|best price)\b.*$/i, '');
+  E.signature = (title, fields) => {
+    title = unwrapTitle(title);
+    fields = fields || {};
+    const full = clean(title);
+    const lower = full.toLowerCase();
+    const brandRaw = fields.brand ? fields.brand.v || fields.brand : '';
+    const brand = clean(brandRaw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); // V2.0.1: LAKMÉ = Lakme
+    const core = coreOf(full);
+    const ct = tokens(core);
+    const bt = new Set(tokens(brand));
+    const codes = new Set(), quals = new Set(), words = new Set();
+    ct.forEach((w, i) => {
+      if (bt.has(w)) return;
+      const next = ct[i + 1] || '';
+      if (w === 'ultra' && next === 'hd') return;   // V2.1.76: "Ultra HD" is the picture, not the Ultra model
+      if (/^\d{2,3}$/.test(w) && new RegExp('\\b' + w + '(?:\\.\\d+)?\\s?(?:"|inch|in\\b)').test(lower)) return;   // V2.1.76: '55"' is the screen size, not a model number
+      if (/\d/.test(w)) {
+        if (UNIT.test(w) || (/^\d+(\.\d+)?$/.test(w) && UNIT_WORD.test(next))) return; // 128 GB, 8gb, 50mp...
+        if (/^(4g|5g|3g|lte)$/.test(w)) return;
+        if (/^spf\d+$/.test(w) || (/^\d+$/.test(w) && ct[i - 1] === 'spf')) return; // V1.5.3: "SPF 50", "72H" are not model numbers
+        if (/^(19|20)\d{2}$/.test(w) && ct.length > 3) return; // a year
+        if (w.length > 12) return;
+        codes.add(w.replace(/\./g, ''));
+      } else if (QUAL.has(w)) quals.add(w);
+      else if (w.length >= 3 && !STOP.has(w) && !COLOR_RE.test(w) && !UNIT_WORD.test(w)) words.add(w);
+    });
+    // V2.0.1: some stores put the model number after a comma ("Philips 6.2 L Air Fryer, NA231/00"): a letters+digits code from the rest of the title
+    // V2.1.73: model in the first brackets ("Nothing Phone (4a)") when the name has none
+    if (!codes.size) { const b1 = ((full.match(/\(([^)]{1,6})\)/) || [])[1] || '').toLowerCase().trim(); if (/^[a-z]?\d{1,3}[a-z]{0,2}$/.test(b1) && !UNIT.test(b1) && !/^(19|20)\d{2}$/.test(b1)) codes.add(b1); }
+    if (!codes.size) tokens(full).forEach(w => { if (/^[a-z]{1,4}\d{3,}[a-z0-9]*$/.test(w) && w.length <= 12 && !UNIT.test(w) && !bt.has(w)) codes.add(w.replace(/\./g, '')); });
+    // every meaningful word of the whole title (beauty / fashion titles put the shade or type after a comma)
+    const allWords = new Set(tokens(full).map(w => w.length > 4 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w).filter(w => w.length >= 3 && !/\d/.test(w) && !bt.has(w) && !STOP.has(w) && !UNIT_WORD.test(w) && !/^(for|women|men|unisex|long|lasting|wear|with|made|extract|new|pack)$/.test(w)));
+    // RAM / storage: "8GB RAM", "8 GB+256 GB", "(6 GB RAM | 128 GB ROM)", "256GB Storage"
+    let ram = null, storage = null;
+    const mr = lower.match(/(\d+)\s?gb\s?(?:ram|lpddr\w*|ddr\w*)/) || lower.match(/ram\s*[:\-]?\s*(\d+)\s?gb/);
+    if (mr) ram = `${+mr[1]} GB`;
+    const sl = lower.match(/(\d+)\s?gb\s?\/\s?(\d+)\s?(gb|tb)/); if (sl && !ram) { ram = `${+sl[1]} GB`; storage = `${+sl[2]} ${sl[3].toUpperCase()}`; }   // V2.1.73: laptops "(16 GB/512 GB SSD)"
+    const plus = lower.match(/(\d+)\s?(?:gb)?\s?\+\s?(\d+)\s?(gb|tb)/);
+    if (plus) { ram = ram || `${+plus[1]} GB`; storage = `${+plus[2]} ${plus[3].toUpperCase()}`; }
+    if (!storage) {
+      const all = [...lower.matchAll(/(\d+)\s?(gb|tb)\b(?!\s?(ram|lpddr|ddr))/g)].map(m => ({ n: +m[1], u: m[2].toUpperCase() }))
+        .filter(x => x.u === 'TB' || x.n >= 16);
+      // V2.1.73: "(16GB, 512GB)" = RAM + storage: the biggest size is the storage
+      if (all.length) { const big = all.reduce((x, y) => (y.u === 'TB' ? y.n * 1024 : y.n) > (x.u === 'TB' ? x.n * 1024 : x.n) ? y : x); storage = `${big.n} ${big.u}`; }
+    }
+    if (!ram && storage) { const gbs = [...lower.matchAll(/(\d+)\s?gb\b/g)].map(m => +m[1]); const small = gbs.find(n => n <= 24 && `${n} GB` !== storage); if (small && gbs.length >= 2) ram = `${small} GB`; }
+    if (fields.ram) ram = fields.ram.v || fields.ram; if (fields.storage) storage = fields.storage.v || fields.storage;
+    const network = /\b5g\b/i.test(lower) ? '5g' : /\b4g\b|\blte\b/i.test(lower) ? '4g' : '';
+    // fashion: "Men" and "Women" versions of one shoe are different products
+    const gender = /\b(unisex)\b/.test(lower) ? 'u' : /\b(women|womens|women's|ladies|girls?)\b/.test(lower) ? 'f' : /\b(men|mens|men's|boys?)\b/.test(lower) ? 'm' : '';
+    // pack size (beauty / grocery): "125 ml", "1 kg"
+    const mq = [...lower.matchAll(/(\d+(?:\.\d+)?)\s?(ml|l|ltr|ltrs|litres?|liters?|g|gm|gms|kg)\b/g)].find(m => !/^[2-6]\s?g$/.test(m[0])); // "5G" is the network, not 5 grams
+    let qty = fields.qty ? fields.qty.v || fields.qty : (mq ? qtyVal(`${mq[1]} ${mq[2]}`) : null);
+    // colour: details first, else a colour word inside the title's brackets / after the core
+    let color = fields.color ? fields.color.v || fields.color : null;
+    if (!color) { const br = full.match(/\(([^)]*)\)/); const src = br ? br[1].split(',')[0] : full.slice(core.length); const m = src.match(new RegExp(`((?:[a-z]+ )?(?:${COLORS})(?: [a-z]+)?)`, 'i')); if (m && m[1].length <= 30) color = clean(m[1]); }
+    return {
+      screen: (lower.match(/(?<![\d.])\b(\d{2,3})(?:\.\d+)?\s?(?:inch(?:es)?|in\b|")/) || [])[1] || null, // V2.0.1: TV / monitor size
+      brand: brand || ((ct[0] === 'the' ? ct[1] : ct[0]) || ''), codes, quals, words, allWords, ram, storage, network, qty, color, gender,
+      refurb: REFURB.test(full), combo: COMBO.test(full), accessory: ACCESSORY.test(core),
+      gtin: fields.gtin ? fields.gtin.v || fields.gtin : null, core,
+      // V2.1.70 P2 GLOBAL: the real model code(s) anywhere in the title, brackets too ("NA120/00", "770NC", "S2725QS", "UA43DUE70")
+      strong: new Set(tokens(full).filter(w => w.length >= 4 && w.length <= 14 && !UNIT.test(w) && !bt.has(w) && !STRONG_NOT.test(w) && (/^[a-z]{1,5}\d{2,}[a-z0-9]*$/.test(w) || /^\d{2,}[a-z]{2,}[a-z0-9]*$/.test(w)))),
+      // the series word right before the model code in the name ("JBL Tune 770NC" / "JBL Live 770NC")
+      prevW: (() => { for (let i = 1; i < ct.length; i++) if (/\d/.test(ct[i]) && /[a-z]/.test(ct[i]) && ct[i].length >= 4 && !UNIT.test(ct[i]) && !STRONG_NOT.test(ct[i])) { const w = ct[i - 1]; return /^[a-z]{3,}$/.test(w) && !bt.has(w) && !STOP.has(w) && !QUAL.has(w) ? w : null; } return null; })(),
+      // V2.1.73: the series name = first real word of the name after the brand ("Renesa", "Lunar", "MacBook", "Convection")
+      toks: new Set(tokens(full).map(w => w.replace(/\./g, ''))),
+      series: (() => { const b0 = brand ? null : (ct[0] === 'the' ? ct[1] : ct[0]); for (const w of ct) { if (bt.has(w) || w === b0 || /\d/.test(w) || w.length < 3 || STOP.has(w) || QUAL.has(w) || COLOR_RE.test(w) || UNIT_WORD.test(w) || SERIES_SKIP.test(w)) continue; return w; } return null; })(),
+      star: (lower.match(/\b([1-5])\s?-?\s?star\b/) || [])[1] || null,
+      series2: (() => { const b0 = brand ? null : (ct[0] === 'the' ? ct[1] : ct[0]); for (let i = 0; i < ct.length - 1; i++) { const w = ct[i]; if (bt.has(w) || w === b0 || /\d/.test(w) || w.length < 3 || STOP.has(w) || QUAL.has(w) || COLOR_RE.test(w) || UNIT_WORD.test(w) || SERIES_SKIP.test(w)) continue; const n = ct[i + 1]; return /^[a-z]{3,}$/.test(n) && !STOP.has(n) && !QUAL.has(n) && !COLOR_RE.test(n) && !UNIT_WORD.test(n) && !SERIES_SKIP.test(n) && !WEAK_SKIP.test(n) ? n : null; } return null; })(),
+      ton: (lower.match(/(\d+(?:\.\d+)?)\s?ton\b/) || [])[1] || null,
+      mm: (lower.match(/\b(\d{3,4})\s?mm\b/) || [])[1] || null,
+      nextW: (() => { for (let i = 0; i < ct.length - 1; i++) if (/^\d{1,3}$/.test(ct[i]) && codes.has(ct[i])) { const w = ct[i + 1]; return /^[a-z]{3,}$/.test(w) && !STOP.has(w) && !QUAL.has(w) && !COLOR_RE.test(w) && !UNIT_WORD.test(w) && !WEAK_SKIP.test(w) ? w : null; } return null; })(),
+      // V2.1.76 GLOBAL: the product generation ("Bravia 2 II", "Airdopes 141 Gen 2", "(2nd Gen)"); a laptop's "13th Gen Intel" is the CPU, not this
+      gen: (() => { const r = (core.toLowerCase().match(/\b(ii|iii|iv)\b/) || [])[1]; if (r) return { ii: '2', iii: '3', iv: '4' }[r]; if (/\b(intel|ryzen|core\s?i\d|amd)\b/.test(lower)) return null; return (lower.match(/\bgen\s?(\d)\b|\b(\d{1,2})(?:st|nd|rd|th)\s?gen(?:eration)?\b/) || []).slice(1).find(Boolean) || null; })(),
+      msuf: (lower.match(/\b[a-z]+\d+[a-z0-9]*\/(\d{1,3})\b/) || [])[1] || null   // V2.1.67: "MG7922/15" vs "MG7922/65" = another region's model
+    };
+  };
+
+  // 'exact' | 'similar' | null (not the same product)
+  E.match = (src, cand) => {
+    if (cand.refurb) return null;
+    if (cand.combo && !src.combo) return null;
+    if (cand.accessory && !src.accessory) return null;
+    if (src.gtin && cand.gtin) return src.gtin === cand.gtin ? 'exact' : null;
+    // brand must be in the candidate's title
+    const bt = tokens(src.brand);
+    // AJIO leaves the brand out of the name ("Women Downshifter 13 Running Shoes"); its link still has it
+    const ctAll = new Set(tokens(cand.core + ' ' + cand.brand + ' ' + (cand.linkWords || '')));
+    if (!bt.length || !bt.every(w => ctAll.has(w))) return null;
+    // model: same model codes and the same Pro / Max / Plus / Lite ... words, nothing extra
+    const eq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
+    let weak = false, seriesOnly = false, relaxed = false;
+    if (src.star && cand.star && src.star !== cand.star) return null;   // V2.1.75: 3 Star is not 2 Star
+    // V2.1.70 P2 GLOBAL: both titles name a real model code: they decide. One shared and one side's codes all on the other = same model
+    // (marketing numbers like "90% less fat" / "6 Light Modes" do not count); no code in common = another model.
+    let codesOk = false;
+    const sa = src.strong || new Set(), sb = cand.strong || new Set();
+    if (sa.size && sb.size) {
+      if (![...sa].some(x => sb.has(x))) return null;
+      codesOk = [...sa].every(x => sb.has(x)) || [...sb].every(x => sa.has(x));
+      if (codesOk && src.prevW && cand.prevW && src.prevW !== cand.prevW) return null;   // Tune 770NC is not Live 770NC
+    }
+    if (src.codes.size || codesOk) {
+      // V2.1.73: one store puts the code in brackets ("MacBook Air (13.6 inch, M5, ...)"): each side's codes named anywhere in the other title = same
+      if (!codesOk && !eq(src.codes, cand.codes) && !([...src.codes].every(c => cand.toks.has(c)) && [...cand.codes].every(c => src.toks.has(c)))) {
+        // V2.1.74: one store adds its own model code ("Nord Buds 4 E522A", "SM-R410N Galaxy Buds Core"): the other numbers + series name agree = similar
+        const plain = x => new Set([...x.codes].filter(c => !(x.strong || new Set()).has(c)));
+        if (!((!sa.size || !sb.size) && eq(plain(src), plain(cand)) && src.series && src.series === cand.series && !(src.series2 && cand.series2 && src.series2 !== cand.series2))) return null;
+        seriesOnly = true; relaxed = true;   // one side's model code is not on the other page: never exact
+      }
+      // with a shared model code only the model words count (Pro / Max / Plus ...); "Rapid Air Technology" is not a model
+      const mq = q => codesOk ? new Set([...q].filter(x => MODEL_QUAL.has(x))) : q;
+      if (!eq(mq(src.quals), mq(cand.quals))) return null;
+      if (src.msuf && cand.msuf && src.msuf !== cand.msuf) return null;
+      // V2.1.69 P2 GLOBAL: a bare number ("Air Jordan 1 Mid" / "Air Jordan 1 Low") is a weak model code: the word right
+      // after it names the model ("Mid" / "Low") = when both names have one and they differ, maybe another model, never 'exact'.
+      // (Other title words are not compared: "Rockerz 480 ... with Mic" and "Rockerz 480 w/ 60H Playtime" are one product.)
+      if (!codesOk && src.codes.size && [...src.codes].every(c => /^\d{1,3}$/.test(c)) && src.nextW && cand.nextW && src.nextW !== cand.nextW) weak = true;
+      // V2.0.4: a lipstick / shoe with a number in its name ("9 to 5", "Revolution 7"): two different colours named = another shade, not the same product
+      if (!codesOk && !src.storage && !src.ram && !src.screen) {
+        const cA = (src.core.match(new RegExp('\\b(?:' + COLORS + ')\\b', 'gi')) || []).map(x => x.toLowerCase()), cB = (cand.core.match(new RegExp('\\b(?:' + COLORS + ')\\b', 'gi')) || []).map(x => x.toLowerCase());
+        if (cA.length && cB.length && !cB.some(c => cA.includes(c))) return null;
+      }
+    } else if (src.series && src.series === cand.series) {
+      // V2.1.73 P2 GLOBAL: no model number, but the same series name ("Renesa", "Lunar Discovery", "MacBook Air") + a size
+      // = the same product line: the size checks below decide; never 'exact' unless the sizes are on both sides
+      if (!eq(new Set([...src.quals].filter(x => MODEL_QUAL.has(x))), new Set([...cand.quals].filter(x => MODEL_QUAL.has(x))))) return null;
+      if (src.ton && cand.ton && src.ton !== cand.ton) return null;
+      if (src.series2 && cand.series2 && src.series2 !== cand.series2) return null;   // "Lunar Discovery" is not "Lunar Fit"
+      if (src.mm && cand.mm && src.mm !== cand.mm) return null;
+      seriesOnly = true;
+    } else {
+      // no model number (lipstick, cream, shirt ...): stores word these titles differently, so most of the
+      // title's words must be shared (checked on Purplle / Nykaa titles of the same lipstick), and the pack size
+      // must be equal (below). Never 'exact' without a pack size on both sides.
+      if (!eq(src.quals, cand.quals)) return null;
+      const a = [...src.allWords], shared = a.filter(w => cand.allWords.has(w)).length;
+      const bw = new Set(tokens(src.brand || '')), cw = [...cand.allWords].filter(w => !bw.has(w)); // V2.0.1: the brand is not a title word
+      const base = Math.min(a.length, cw.length) || a.length; // V2.0.1: Amazon titles are long; compare with the shorter title
+      if (a.length < 2 || shared < 2 || shared / base < 0.6) return null;
+      // both titles name something the other does not (a shade "Nude Dream" vs "Velvet", a colour): another product
+      const TYPE = /^(lip|lips|lipstick|liquid|colour|color|matte|cream|creme|gel|lotion|serum|wash|face|facewash|cleanser|shade|tint|balm|stick|crayon|gloss|transfer|proof|transferproof|smudge|waterproof|hydrating|moisturising|moisturizing|shirt|tshirt|fit|slim|regular|casual|solid|printed|performance|boost|running|shoe|sneaker|sport|sports|walking|training|lightweight|weightless|smudgeproof|longlasting|lasting|long|quick|drying|intense|rich|soft|nourishing|creamy|pigmented|highly|hr|hrs)$/;
+      const colW = new Set(cand.color ? [] : tokens(src.color || '')); // V2.0.1: the other store does not name the colour: not a difference
+      const onlySrc = a.filter(w => !cand.allWords.has(w) && !TYPE.test(w) && !colW.has(w)), onlyCand = cw.filter(w => !src.allWords.has(w) && !TYPE.test(w) && !(!src.color && new RegExp('^(?:' + COLORS + ')$', 'i').test(w))); // V2.0.4: a colour named only by the other store is not a different product
+      const colA = new Set((src.core + ' ' + [...src.allWords].join(' ')).match(new RegExp(COLORS, 'gi')) || []), colB = (cand.core.match(new RegExp(COLORS, 'gi')) || []);
+      // V2.0.4: long titles list different features ("EvenCrisp Technology, Touch Control" / "PFOA & BPA Free"): when the product NAMES (core) are the same, those are not a different product
+      let sameName = false;
+      if (onlySrc.length && onlyCand.length && src.core && cand.core) {
+        const ca = E.signature(src.core, {}).allWords, cb = E.signature(cand.core, {}).allWords;
+        const na = [...ca].filter(w => !bw.has(w)), nb = [...cb].filter(w => !bw.has(w));
+        sameName = na.length >= 2 && nb.length >= 2 && na.every(w => cb.has(w) || TYPE.test(w)) && nb.every(w => ca.has(w) || TYPE.test(w));
+      }
+      if ((onlySrc.length && onlyCand.length && !sameName) || (colA.size && colB.length && !colB.some(c => colA.has(c)))) return null;
+      if (src.gender && cand.gender && src.gender !== cand.gender && src.gender !== 'u' && cand.gender !== 'u') return null; // V2.0.1: men's vs women's, before 'similar'
+      // V2.0.4: shoes / clothes / a lipstick shade have no pack size: the same name words on both sides, nothing extra on either side, same gender = the same product
+      if (!src.qty && !cand.qty && !src.storage && !cand.storage && !src.screen && !cand.screen && !onlySrc.length && !onlyCand.length && shared / base >= 0.8 && (!src.gender || src.gender === cand.gender)) return 'exact';
+      if (!(src.qty && cand.qty) && !(src.storage && cand.storage) && !(src.screen && cand.screen)) return shared / base >= 0.6 ? 'similar' : null; // V2.0.1: never exact, only 'similar' // V2.0.1: a phone's storage is its variant (a weight like "218 g" is not a pack size)
+    }
+    // V2.1.76: another generation = another model; named on one side only = maybe another, never 'exact' (Bravia 2 vs Bravia 2 II)
+    if (src.gen && cand.gen && src.gen !== cand.gen) return null;
+    if ((src.gen || null) !== (cand.gen || null)) weak = true;
+    if (src.network && cand.network && src.network !== cand.network) return null;
+    if (src.gender && cand.gender && src.gender !== cand.gender && src.gender !== 'u' && cand.gender !== 'u') return null;
+    // variant: RAM / storage / pack size must be equal; missing on the other side = unsure
+    let sure = true;
+    if (src.screen && cand.screen && src.screen !== cand.screen) return null; // V2.0.1: 43 inch is not 55 inch
+    if (!!src.screen !== !!cand.screen) sure = false;   // V2.1.73: 13.6" or 15.3" MacBook Air when only one store names the size = unsure
+    for (const f of ['storage', 'ram', 'qty']) {
+      if (f === 'qty' && (src.ram || src.storage)) continue; // V2.0.1: phones / laptops: "218 g" is the weight, not a pack size
+      if (src[f] && cand[f] && src[f].toLowerCase().replace(/\s/g, '') !== cand[f].toLowerCase().replace(/\s/g, '')) return null;
+      if (f === 'ram' && src.ram && !cand.ram && src.storage && cand.storage && src.color && cand.color && sameVal('color', src.color, cand.color)) continue; // V2.0.1: Flipkart-style titles name storage + colour, not RAM
+      if ((src[f] && !cand[f]) || (!src[f] && cand[f])) sure = false; // V1.5.3: a size on one side only = unsure
+    }
+    if (src.color && cand.color && !sameVal('color', src.color, cand.color)) sure = false;
+    if (src.gender && !cand.gender) sure = false;
+    if (weak || relaxed) sure = false;
+    if (seriesOnly && !((src.qty && cand.qty) || (src.screen && cand.screen) || (src.storage && cand.storage))) sure = false;
+    return sure ? 'exact' : 'similar';
+  };
+
+  return E;})();
+function ppSame(a,b){try{return ppFp.match(ppFp.signature(String(a||''),{}),ppFp.signature(String(b||''),{}));}catch(x){return null;}}
+window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,same:ppSame,productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
   dealAnalysis,dealInsightHTML:(...a)=>dealInsightHTML(...a),requestTrack:(...a)=>PPData.requestTrack(...a),
   lowestSeries,trackFollowup:(...a)=>PPData.trackFollowup(...a)};
 const CAT_QUERY_WORD={mobiles:'smartphone',laptops:'laptop'};

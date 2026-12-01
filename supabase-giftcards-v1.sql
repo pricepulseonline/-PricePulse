@@ -37,6 +37,10 @@ create table if not exists public.pp_gift_offers(
   updated_at timestamptz not null default now(),
   primary key(vendor, vendor_brand_id));
 create index if not exists pp_gift_offers_brand on public.pp_gift_offers(brand_id);
+-- V4 (30 Nov): SDK and API are separate. buy_disc = Hubble "Client %" (to us, used only by own/API checkout and our margin);
+-- user_disc = Hubble "User %" (what the shopper gets in partner checkout, the only % the site shows in SDK mode)
+alter table public.pp_gift_offers add column if not exists user_disc numeric;
+alter table public.pp_gift_offers add column if not exists synced_at timestamptz;
 
 create table if not exists public.pp_gift_pay_methods(
   code text primary key, label text not null, enabled boolean not null default true, sort int not null default 0,
@@ -55,12 +59,11 @@ create table if not exists public.pp_gift_config(
 -- V2 (22 Nov): how buying works. off = "Opens soon" + Notify me; sdk = partner checkout (Hubble SDK); own = our checkout (later)
 alter table public.pp_gift_config add column if not exists buy_mode text not null default 'off';
 alter table public.pp_gift_config add column if not exists sdk_env text not null default 'staging';      -- staging / production / demo (our own fake checkout, no money)
-alter table public.pp_gift_config add column if not exists sdk_brand_link text;                         -- partner brand page, {brand} = partner brand id; empty = partner home
+alter table public.pp_gift_config drop column if exists sdk_brand_link;
+alter table public.pp_gift_config add column if not exists hubble_sync jsonb;  -- V4: last Hubble brand sync (when, from where, counts)  -- V3 (30 Nov): Hubble link is built in gift-sdk (/buy/{brandId})
 
--- V2: one-time login tokens for the partner checkout (SSO). Only the gift-sdk Edge Function reads/writes them.
-create table if not exists public.pp_gift_sso(
-  token text primary key, user_id uuid not null, email text,
-  created_at timestamptz not null default now(), expires_at timestamptz not null);
+-- V3 (30 Nov): Hubble JWT SSO signs the login in gift-sdk; the old one-time token table is gone
+drop table if exists public.pp_gift_sso;
 -- V2: gift card orders seen by PricePulse (partner checkout reports them; later our own checkout writes them)
 create table if not exists public.pp_gift_orders(
   id bigserial primary key, user_id uuid not null, brand_id text not null, amount numeric, pay numeric,
@@ -82,7 +85,6 @@ alter table public.pp_gift_offers enable row level security;
 alter table public.pp_gift_pay_methods enable row level security;
 alter table public.pp_gift_config enable row level security;
 alter table public.pp_gift_campaigns enable row level security;
-alter table public.pp_gift_sso enable row level security;
 alter table public.pp_gift_orders enable row level security;
 
 insert into public.pp_gift_config(id) values(1) on conflict (id) do nothing;
@@ -203,11 +205,10 @@ begin
     'campaigns',(select coalesce(jsonb_agg(to_jsonb(c) order by c.starts_at desc),'[]') from public.pp_gift_campaigns c),
     'orders',jsonb_build_object('today',(select count(*) from public.pp_gift_orders where created_at>=date_trunc('day',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'),
                                 'month',(select count(*) from public.pp_gift_orders where created_at>=date_trunc('month',now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata')),
-    'synced',(select jsonb_build_object('at',max(o.updated_at),'n',count(*)) from public.pp_gift_offers o where o.vendor='hubble' and o.status='ACTIVE'),
     'brands',(select coalesce(jsonb_agg(jsonb_build_object(
         'id',b.id,'name',b.name,'type',b.product_type,'redeem',b.redeem,'categories',b.categories,'hidden',b.hidden,'pinned',b.pinned,
         'profit_override',b.profit_override,'preferred_vendor',b.preferred_vendor,
-        'offers',(select coalesce(jsonb_agg(jsonb_build_object('vendor',o.vendor,'vendor_brand_id',o.vendor_brand_id,'buy_disc',o.buy_disc,'status',o.status,'updated_at',o.updated_at) order by o.buy_disc desc),'[]') from public.pp_gift_offers o where o.brand_id=b.id),
+        'offers',(select coalesce(jsonb_agg(jsonb_build_object('vendor',o.vendor,'vendor_brand_id',o.vendor_brand_id,'buy_disc',o.buy_disc,'user_disc',o.user_disc,'status',o.status,'updated_at',o.updated_at) order by o.buy_disc desc),'[]') from public.pp_gift_offers o where o.brand_id=b.id),
         'calc',(select coalesce(jsonb_agg(jsonb_build_object('method',x.method,'pay',x.pay,'saving_pct',x.saving_pct,'gw_cost',x.gw_cost,'profit',x.profit,'available',x.available,'vendor',x.vendor,'profit_pct_used',x.profit_pct_used) order by x.sort),'[]') from public.pp_gift_calc(b.id,cf.ref_amount) x)
       ) order by b.pinned desc, b.name),'[]') from public.pp_gift_brands b));
 end $$;
@@ -225,7 +226,6 @@ begin
     update public.pp_gift_config set default_profit_pct=coalesce((p->>'default_profit_pct')::numeric,default_profit_pct),
       ref_amount=coalesce((p->>'ref_amount')::numeric,ref_amount),
       buy_mode=coalesce(p->>'buy_mode',buy_mode), sdk_env=coalesce(p->>'sdk_env',sdk_env),
-      sdk_brand_link=case when p ? 'sdk_brand_link' then nullif(trim(p->>'sdk_brand_link'),'') else sdk_brand_link end,
       updated_at=now() where id=1;
   elsif k='method' then
     update public.pp_gift_pay_methods set
@@ -744,8 +744,7 @@ insert into public.pp_gift_brands(id,name,product_type,redeem,expiry_months,cate
 ('kate-spade','Kate Spade-Luxe Gift Card','Gift cards','OFFLINE',12,array['Luxury','Hand Bags']::text[],'https://cdn.myhubble.money/voucher-products/kate-spade/square-logo/active.webp','https://cdn.myhubble.money/voucher-products/kate-spade/square-thumbnail/active.webp'),
 ('jhari-eco-stay','Jhari Eco Stay','Gift cards','OFFLINE',6,array['Hotels']::text[],'https://cdn.myhubble.money/voucher-products/jhari-eco-stay/square-logo/active.webp','https://cdn.myhubble.money/voucher-products/jhari-eco-stay/square-thumbnail/active.webp'),
 ('nua_woman','Nua Women','Gift cards','ONLINE',6,array['Beauty','New Brands']::text[],'https://cdn.myhubble.money/voucher-products/nua_woman/square-logo/active.webp','https://cdn.myhubble.money/voucher-products/nua_woman/square-thumbnail/active.webp')
-on conflict (id) do update set name=excluded.name,product_type=excluded.product_type,redeem=excluded.redeem,expiry_months=excluded.expiry_months,
-  categories=excluded.categories,logo_url=excluded.logo_url,thumb_url=excluded.thumb_url,updated_at=now();
+on conflict (id) do nothing;  -- V4 (30 Nov): first fill only. After that Hubble sync / export import keeps brands up to date
 
 insert into public.pp_gift_offers(vendor,vendor_brand_id,brand_id,buy_disc,denom_type,min_value,max_value,denoms) values
 ('hubble','01HGDE4HFKKZ2X5X6TX7GFXN32','machaan',11,'FIXED',500,5000,array[500,1000,2000,5000]::int[]),
@@ -1226,15 +1225,15 @@ insert into public.pp_gift_offers(vendor,vendor_brand_id,brand_id,buy_disc,denom
 ('hubble','01H8BSTDW8XWQA263J8G60RNDN','kate-spade',13,'FLEXIBLE',1000,10000,'{}'::int[]),
 ('hubble','01HYN6G8FGT1K7Z40WV2HKNSBF','jhari-eco-stay',11,'FIXED',500,5000,array[500,1000,2000,5000]::int[]),
 ('hubble','01KNBQCKC8692V9MDE1WF9N2TE','nua_woman',23,'FIXED',500,2000,array[500,1000,2000]::int[])
-on conflict (vendor,vendor_brand_id) do update set buy_disc=excluded.buy_disc,denom_type=excluded.denom_type,min_value=excluded.min_value,
-  max_value=excluded.max_value,denoms=excluded.denoms,updated_at=now();
+on conflict (vendor,vendor_brand_id) do nothing;  -- V4 (30 Nov): running this file again never puts back old 20 Nov rates
 
 -- ---------- V2 (22 Nov): buy mode for the site ----------
--- Site reads the mode. In partner checkout (sdk) the price is the partner's, so the site also gets the partner discount per brand.
+-- Site reads the mode. In partner checkout (sdk) the site gets the shopper's discount per brand = Hubble "User %" (user_disc, V4).
+-- Client % (buy_disc) never goes to the browser.
 create or replace function public.pp_gift_mode()
 returns jsonb language sql stable security definer set search_path=public as $$
   select jsonb_build_object('mode',cf.buy_mode,
-    'rates',case when cf.buy_mode='sdk' then (select coalesce(jsonb_object_agg(o.brand_id,o.buy_disc),'{}'::jsonb)
+    'rates',case when cf.buy_mode='sdk' then (select coalesce(jsonb_object_agg(o.brand_id,coalesce(o.user_disc,0)),'{}'::jsonb)
                                               from public.pp_gift_offers o join public.pp_gift_brands b on b.id=o.brand_id
                                               where o.vendor='hubble' and o.status='ACTIVE' and not b.hidden) else '{}'::jsonb end)
   from public.pp_gift_config cf where cf.id=1;
@@ -1250,6 +1249,13 @@ begin
   if u is null then return jsonb_build_object('ok',false,'error','sign in'); end if;
   if (select count(*) from public.pp_gift_orders where user_id=u and created_at>now()-interval '1 day')>=20 then return jsonb_build_object('ok',false,'error','limit'); end if;
   if not exists(select 1 from public.pp_gift_brands where id=p->>'brand') then return jsonb_build_object('ok',false,'error','unknown brand'); end if;
+  -- V3 (30 Nov): never two rows for one purchase. Hubble's webhook (gift-sdk) may have saved it first:
+  -- same reference, or this user's webhook order for this brand (last 2 h) that no site event has joined yet -> join it, no new row
+  if coalesce(p->>'ref','')<>'' and exists(select 1 from public.pp_gift_orders where ref=left(p->>'ref',120) or info->>'site_ref'=left(p->>'ref',120)) then return jsonb_build_object('ok',true,'dup',true); end if;
+  update public.pp_gift_orders o set info=coalesce(o.info,'{}'::jsonb)||jsonb_build_object('site_ref',left(coalesce(p->>'ref',''),120),'event',left(p->>'event',60))
+   where o.id=(select id from public.pp_gift_orders where user_id=u and brand_id=p->>'brand' and info ? 'hook' and not (info ? 'site_ref')
+               and created_at>now()-interval '2 hours' order by created_at desc limit 1);
+  if found then return jsonb_build_object('ok',true,'dup',true); end if;
   insert into public.pp_gift_orders(user_id,brand_id,amount,pay,mode,status,ref,info)
   values(u,p->>'brand',nullif(p->>'amount','')::numeric,nullif(p->>'pay','')::numeric,'sdk','reported',left(p->>'ref',120),
          jsonb_strip_nulls(jsonb_build_object('event',left(p->>'event',60),'props',p->'props')));
@@ -1267,12 +1273,89 @@ $$;
 revoke all on function public.pp_gift_my_orders() from public, anon;
 grant execute on function public.pp_gift_my_orders() to authenticated;
 
+-- ---------- V4 (30 Nov): Hubble brand list -> our brands (auto sync + Hubble export import) ----------
+-- One function for both: Edge Function gift-sdk /sync (Hubble Brands API, daily + "Sync now") and Admin "Import Hubble export (CSV)".
+-- Item keys: vid, name, status, user_disc, client_disc, denom_type, min, max, denoms[], categories[], redeem, expiry, how_to_use, terms, thumb, logo, product_type.
+-- New ACTIVE brand on Hubble = added here. INACTIVE on Hubble = INACTIVE here. Full list (p_full) = any of our Hubble brands not in it = MISSING (hidden on the site).
+-- The Brands API has no discount %, so a % is only changed when the item carries it (export file / webhook). Admin "Show" (hidden) is never touched.
+create or replace function public.pp_gift_hubble_upsert(p_items jsonb, p_full boolean default false, p_source text default 'api')
+returns jsonb language plpgsql security definer set search_path=public as $$
+declare it jsonb; v text; bid text; st text; base text; k int; act int; res jsonb;
+  seen text[] := '{}'; n_add int := 0; n_upd int := 0; n_inact int := 0; n_miss int := 0; n_skip int := 0; warn text;
+  num_ud numeric; num_cd numeric; dn int[]; cats text[];
+begin
+  if not (coalesce(auth.role(),'')='service_role' or public.pp_ext_is_admin()) then return jsonb_build_object('ok',false,'error','not admin'); end if;
+  if jsonb_typeof(p_items)<>'array' then return jsonb_build_object('ok',false,'error','no list'); end if;
+  for it in select * from jsonb_array_elements(p_items) loop
+    v := nullif(trim(it->>'vid'),'');
+    if v is null or nullif(trim(it->>'name'),'') is null then n_skip := n_skip+1; continue; end if;
+    seen := seen || v;
+    st := upper(coalesce(nullif(trim(it->>'status'),''),'ACTIVE')); if st<>'ACTIVE' then st := 'INACTIVE'; end if;
+    num_ud := case when (it->>'user_disc') ~ '^\s*-?[0-9]+(\.[0-9]+)?\s*$' then (it->>'user_disc')::numeric end;
+    num_cd := case when (it->>'client_disc') ~ '^\s*-?[0-9]+(\.[0-9]+)?\s*$' then (it->>'client_disc')::numeric end;
+    dn := case when jsonb_typeof(it->'denoms')='array' then (select coalesce(array_agg(round(x::numeric)::int order by round(x::numeric)),'{}') from jsonb_array_elements_text(it->'denoms') x where x ~ '^[0-9]+(\.[0-9]+)?$') else '{}' end;
+    cats := case when jsonb_typeof(it->'categories')='array' then (select coalesce(array_agg(x),'{}') from jsonb_array_elements_text(it->'categories') x where trim(x)<>'') else '{}' end;
+    select o.brand_id into bid from public.pp_gift_offers o where o.vendor='hubble' and o.vendor_brand_id=v;
+    if bid is null then
+      if st<>'ACTIVE' then n_skip := n_skip+1; continue; end if;      -- a brand Hubble has switched off is not added
+      base := trim(both '-' from regexp_replace(lower(it->>'name'),'[^a-z0-9]+','-','g')); if base='' then base := 'brand'; end if;
+      bid := left(base,60); k := 1;
+      while exists(select 1 from public.pp_gift_brands where id=bid) loop k := k+1; bid := left(base,56)||'-'||k; end loop;
+      insert into public.pp_gift_brands(id,name,product_type,redeem,expiry_months,categories,logo_url,thumb_url,how_to_use,terms)
+      values(bid,left(it->>'name',120),coalesce(nullif(it->>'product_type',''),'Gift cards'),coalesce(nullif(upper(it->>'redeem'),''),'ONLINE'),
+             case when (it->>'expiry') ~ '^[0-9]+$' then (it->>'expiry')::int end,cats,nullif(it->>'logo',''),nullif(it->>'thumb',''),
+             nullif(it->>'how_to_use',''),nullif(it->>'terms',''));
+      insert into public.pp_gift_offers(vendor,vendor_brand_id,brand_id,buy_disc,user_disc,denom_type,min_value,max_value,denoms,status,synced_at,raw)
+      values('hubble',v,bid,coalesce(num_cd,0),num_ud,coalesce(nullif(upper(it->>'denom_type'),''),'FIXED'),
+             nullif(it->>'min','')::numeric,nullif(it->>'max','')::numeric,dn,'ACTIVE',now(),jsonb_build_object('added_by',p_source,'added_at',now()));
+      n_add := n_add+1;
+    else
+      update public.pp_gift_offers set status=st,
+        user_disc=coalesce(num_ud,user_disc), buy_disc=coalesce(num_cd,buy_disc),
+        denom_type=coalesce(nullif(upper(it->>'denom_type'),''),denom_type),
+        min_value=coalesce(nullif(it->>'min','')::numeric,min_value), max_value=coalesce(nullif(it->>'max','')::numeric,max_value),
+        denoms=case when cardinality(dn)>0 then dn else denoms end, synced_at=now(), updated_at=now()
+      where vendor='hubble' and vendor_brand_id=v;
+      update public.pp_gift_brands set
+        redeem=coalesce(nullif(upper(it->>'redeem'),''),redeem),
+        expiry_months=coalesce(case when (it->>'expiry') ~ '^[0-9]+$' then (it->>'expiry')::int end,expiry_months),
+        logo_url=coalesce(nullif(it->>'logo',''),logo_url), thumb_url=coalesce(nullif(it->>'thumb',''),thumb_url),
+        how_to_use=coalesce(nullif(it->>'how_to_use',''),how_to_use), terms=coalesce(nullif(it->>'terms',''),terms),
+        categories=case when cardinality(categories)=0 then cats else categories end,  -- our page layout is set; only empty ones are filled
+        updated_at=now()
+      where id=bid;
+      n_upd := n_upd+1; if st<>'ACTIVE' then n_inact := n_inact+1; end if;
+    end if;
+  end loop;
+  if p_full then
+    select count(*) into act from public.pp_gift_offers where vendor='hubble' and status='ACTIVE';
+    if cardinality(seen) < greatest(20, act/2) then
+      warn := 'Hubble list looked too short ('||cardinality(seen)||' brands), so nothing was marked missing';
+    else
+      update public.pp_gift_offers set status='MISSING', updated_at=now()
+       where vendor='hubble' and status='ACTIVE' and not (vendor_brand_id = any(seen));
+      get diagnostics n_miss = row_count;
+    end if;
+  end if;
+  res := jsonb_strip_nulls(jsonb_build_object('ok',true,'at',now(),'source',p_source,'full',p_full,'in_list',cardinality(seen),
+    'added',n_add,'updated',n_upd,'inactive',n_inact,'missing',n_miss,'skipped',n_skip,'warn',warn));
+  update public.pp_gift_config set hubble_sync=res, updated_at=now() where id=1;
+  return res;
+end $$;
+revoke all on function public.pp_gift_hubble_upsert(jsonb,boolean,text) from public, anon;
+grant execute on function public.pp_gift_hubble_upsert(jsonb,boolean,text) to authenticated, service_role;
+
 -- Check after running (one line at a time):
 -- select count(*) from public.pp_gift_brands;            -- 478
 -- select count(*) from public.pp_gift_brands_public();   -- 478 (nothing hidden)
 -- select public.pp_gift_quote('tata-cliq',1000);
 -- select public.pp_gift_mode();                           -- {"mode":"off","rates":{}}
+-- select hubble_sync from public.pp_gift_config;          -- V4: last Hubble sync / import
 
 -- V371 fix (23 Nov): Edge Functions (gift-sdk) read these tables with the service key; new tables did not get that access.
-grant select, insert, update, delete on public.pp_gift_config, public.pp_gift_offers, public.pp_gift_sso,
+grant select, insert, update, delete on public.pp_gift_config, public.pp_gift_offers,
   public.pp_gift_brands, public.pp_gift_orders to service_role;
+-- V4 fix (1 Dec): gift-sdk reads the shopper's 10-digit mobile from profiles (Hubble login); the service key had no read access
+grant select on public.profiles to service_role;
+-- V4 fix (1 Dec): webhook inserts new order rows (bigserial id) -> service key needs the id sequence too
+grant usage, select on sequence public.pp_gift_orders_id_seq to service_role;

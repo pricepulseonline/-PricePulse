@@ -551,6 +551,7 @@ body[data-admin-view="tools"] #helperBox{margin-top:10px}.tools-only#adminAccoun
   }
   function more(){
     document.querySelectorAll(CARD).forEach(c=>c.querySelectorAll(LIST).forEach(l=>{
+      if(l.closest('[data-pa-pager]'))return; /* the tool has its own page buttons: one pager only */
       const anchor=l.tagName==='TBODY'?l.closest('table'):l;if(!anchor)return;
       let btn=anchor.nextElementSibling&&anchor.nextElementSibling.classList.contains('pa-vm-btn')?anchor.nextElementSibling:null;
       const rows=[...l.children],all=l.dataset.paVm==='all',extra=rows.length-MAX;
@@ -573,15 +574,15 @@ body[data-admin-view="tools"] #helperBox{margin-top:10px}.tools-only#adminAccoun
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="brand-logo-normalizer.js?v=78.8.20" defer></script>
-<script src="admin-prices.js?v=266" defer></script>
+<script src="admin-prices.js?v=267" defer></script>
 <script src="plus-member-deals-admin.js?v=78.8.145" defer></script>
 <script src="admin-growth-v211.js?v=280" defer></script>
 <script src="admin-links-v212.js?v=230" defer></script>
-<script src="admin-linkfix-v223.js?v=223" defer></script>
+<script src="admin-linkfix-v223.js?v=225" defer></script>
 <script src="admin-review-v224.js?v=224" defer></script>
 <script src="admin-fullurl-v248.js?v=250" defer></script>
-<script src="admin-extension-v250.js?v=274" defer></script>
-<script src="admin-offers-v268.js?v=295" defer></script>
+<script src="admin-extension-v250.js?v=276" defer></script>
+<script src="admin-offers-v268.js?v=298" defer></script>
 <script src="admin-cards-v270.js?v=270" defer></script>
 <script src="admin-deals-v219.js?v=220" defer></script>
 <script src="admin-ai-v1.js?v=7" defer></script>
