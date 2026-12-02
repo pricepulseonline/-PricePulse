@@ -34,6 +34,8 @@ begin
   end loop;
   -- words (same clean-up as the extension's tokens())
   c := regexp_replace(c, '\y([a-z])-(\d{2,}[a-z0-9]*)\y', '\1\2', 'g');   -- V2.1.76: "A-158WA" = "A158WA"
+  -- V2.1.82: one store writes a model code in one piece ("B640WGG9DF", also the words of a link), another splits it ("B640WGG-9DF") = one key
+  c := regexp_replace(c, '\y(?=[a-z0-9]{4,8}-[a-z0-9]{2,4}\y)([a-z]{1,5}\d{2,}[a-z0-9]*)-(?!\d+(gb|tb|mb|mah|mp|hz|w|wh|kg|g|gm|mg|ml|l|mm|cm|k|p|v|in|inch|m|h|hr|x)\y)(\d{1,2}[a-z]{1,3})\y', '\1\2', 'g');
   c := regexp_replace(c, '\d+(\.\d+)?\s*%', ' ', 'g');   -- "90% less fat" is not a model number
   c := regexp_replace(c, '\yw/', ' with ', 'g');   -- "480 w/ 60H" = with, not 480 W
   c := regexp_replace(c, 'air[\s-]?fryers?', 'airfryer', 'g');
@@ -68,7 +70,7 @@ begin
   end if;
   -- "Philips 6.2 L Air Fryer, NA231/00": a letters+digits code from the rest of the title
   if coalesce(array_length(codes, 1), 0) = 0 then
-    full_w := array(select x2 from regexp_split_to_table(btrim(regexp_replace(regexp_replace(regexp_replace(s, '\y([a-z])-(\d{2,}[a-z0-9]*)\y', '\1\2', 'g'), '\y([a-z]+\d+[a-z0-9]*)/\d{1,3}\y', '\1', 'g'), '[^a-z0-9.]+', ' ', 'g')), '\s+') x2 where x2 <> '');
+    full_w := array(select x2 from regexp_split_to_table(btrim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(s, '\y([a-z])-(\d{2,}[a-z0-9]*)\y', '\1\2', 'g'), '\y(?=[a-z0-9]{4,8}-[a-z0-9]{2,4}\y)([a-z]{1,5}\d{2,}[a-z0-9]*)-(?!\d+(gb|tb|mb|mah|mp|hz|w|wh|kg|g|gm|mg|ml|l|mm|cm|k|p|v|in|inch|m|h|hr|x)\y)(\d{1,2}[a-z]{1,3})\y', '\1\2', 'g'), '\y([a-z]+\d+[a-z0-9]*)/\d{1,3}\y', '\1', 'g'), '[^a-z0-9.]+', ' ', 'g')), '\s+') x2 where x2 <> '');
     codes := array(select distinct replace(y, '.', '') from unnest(full_w) y
                     where y ~ '^[a-z]{1,4}\d{3,}[a-z0-9]*$' and length(y) <= 12 and y !~ unit_re);
   end if;
@@ -79,7 +81,7 @@ end;
 $$;
 
 create index if not exists pp_ext_product_details_fp_idx on public.pp_ext_product_details (public.pp_fp_key(title));
--- V2.1.76: the key rules changed = the index is built again with the new keys
+-- V2.1.76 / V2.1.82: the key rules changed = the index is built again with the new keys
 reindex index public.pp_ext_product_details_fp_idx;
 
 create or replace function public.pp_ext_price_by_fp(p_title text)

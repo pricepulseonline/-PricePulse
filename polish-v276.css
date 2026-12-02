@@ -1160,6 +1160,7 @@ html body.pp-v276 .ppg-co-hero.is-slim h1{font-size:19px!important;margin:2px 0 
 .ppg-wal-sw{width:36px;height:20px;border-radius:99px;background:#D5DDD9;position:relative;flex:none}
 .ppg-wal-sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .ppg-wal.is-soon{opacity:.7}
+.ppg-wal[data-ppg-wal]{cursor:pointer}.ppg-wal.is-on .ppg-wal-sw{background:#1F7A55}.ppg-wal.is-on .ppg-wal-sw:after{left:18px}
 .ppg-wal+.ppg-k{margin:0 0 7px}
 /* phone: order box straight under the card (facts after it) */
 @media (max-width:760px){html body.pp-v276 .ppg-bp>.ppg-bp-body{display:flex!important;flex-direction:column}.ppg-bp .ppg-bp-l{display:contents}.ppg-bp .ppg-bp-stage{order:1}.ppg-bp .ppg-bp-r{order:2;margin-top:18px;width:100%;max-width:100%;box-sizing:border-box}.ppg-bp .ppg-bp-buy{min-width:0}.ppg-bp .ppg-bp-facts{order:3;margin-top:16px}.ppg-bp .ppg-bp-m{order:4}}

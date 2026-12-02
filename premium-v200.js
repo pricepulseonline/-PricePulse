@@ -2703,7 +2703,13 @@ const ppFp=(()=>{const E={};
     const n = x => String(x).toLowerCase().replace(/[^a-z0-9.]/g, '');
     if (f === 'brand') return n(a) === n(b) || n(a).startsWith(n(b)) || n(b).startsWith(n(a));
     if (f === 'model') return n(a) === n(b) || n(a).includes(n(b)) || n(b).includes(n(a));
-    if (f === 'color') { const ta = n(a.replace(/[^a-z ]/gi, ' ')), tb = n(b.replace(/[^a-z ]/gi, ' ')); return ta === tb || ta.includes(tb) || tb.includes(ta); }
+    if (f === 'color') {
+      const ta = n(a.replace(/[^a-z ]/gi, ' ')).replace(/gray/g, 'grey'), tb = n(b.replace(/[^a-z ]/gi, ' ')).replace(/gray/g, 'grey');
+      if (ta === tb || ta.includes(tb) || tb.includes(ta)) return true;
+      // V2.1.81: "Eternal Black" / "Storage Black" = the same colour words; "Natural Titanium" / "Desert Titanium" are not
+      const cw = x => (String(x).toLowerCase().replace(/gray/g, 'grey').match(new RegExp('\\b(?:' + COLORS + ')\\b', 'g')) || []).sort().join(' ');
+      return !!cw(a) && cw(a) === cw(b);
+    }
     return n(a) === n(b);
   };
   /* ---------- 2) strict same-product check ---------- */
@@ -2720,6 +2726,28 @@ const ppFp=(()=>{const E={};
   const SERIES_SKIP = /^(new|smart|led|hd|ready|full|digital|electric|electronic|wireless|bluetooth|portable|automatic|fully|semi|series|star|rated|bee|with|and|for|the|inverter|split|top|front|load|single|double|door|true|tws|thin|light|laptop|notebook|mobile|phone|smartphone|android|google|uhd|fhd|qled|oled|inch|ultra|official|original|genuine|premium|model|latest|launch|edition|combo|pack|set|kit|india|indian)$/;
   const WEAK_SKIP = /^(shoes?|sneakers?|running|walking|training|sports?|casual|mens?|womens?|unisex|boys?|girls?|kids|smartphones?|wireless|bluetooth|earbuds?|headphones?|true|tws|gaming|laptop|tablet|smart|watch|series|official|genuine|original|edition|launch|latest|with|and|for|plus|wireless|bluetooth|headset|headphones?|earphones?|speakers?|playtime|hours?|calling|display)$/;
   const COLOR_RE = new RegExp(`\\b(${COLORS})\\b`, 'i');
+  // V2.1.81 GLOBAL: the colour a title really names, wherever the store writes it: any bracket part ("(8GB RAM, 256GB, Fresh Mint)"),
+  // a short part after , | - ("256 GB, Lavender"), right before the storage ("Lavender 256GB") or the last word ("256GB Storage Black").
+  // A colour word inside the product name ("Blue Star 1.5 Ton", "Face Cream 50 g") is not a colour.
+  const COLOR_PART = new RegExp(`^(?:[a-z]+ ){0,2}(?:${COLORS})(?: [a-z]+)?$`, 'i');
+  const COLOR_ONE = new RegExp(`^(?:${COLORS})$`, 'i');
+  const COLOR_NOT = /^(storage|ram|rom|memory|gb|tb|with|and|in|for|the|of|edition|variant|colou?r|wifi|cellular|gps|lte|dual|sim|new|only|pack|combo|free|size)$/i;
+  const colorOf = full => {
+    const part = s => { s = clean(String(s || '').replace(/\bcolou?r\b\s*[:-]?/i, ' ')); return s.length >= 3 && s.length <= 30 && COLOR_PART.test(s) && !s.split(' ').some(w => COLOR_NOT.test(w)) ? s : ''; };
+    for (const b of String(full).matchAll(/[(\[]([^)\]]*)[)\]]/g)) { const c = b[1].split(/[,|/]/).map(part).filter(Boolean).pop(); if (c) return c; }   // "(Copper, US-Q19YNZE1, White)": the last one is the colour
+    const flat = String(full).replace(/[(\[][^)\]]*[)\]]/g, ' ');
+    for (const p of flat.split(/\s*[,|]\s*|\s+[-\u2013\u2014]\s+/).slice(1)) { const c = part(p); if (c) return c; }
+    const w = clean(flat.replace(/-[A-Za-z0-9]+\s*$/, ' ')).split(' ').filter(Boolean);   // "... Pitch Black-OnePlus": a store adds "-Brand" at the end
+    const two = i => (i > 0 && COLOR_ONE.test(w[i - 1]) ? w[i - 1] + ' ' : '') + w[i];
+    for (let i = 1; i < w.length; i++) {
+      if (!COLOR_ONE.test(w[i])) continue;
+      const nx = w[i + 1] || '', nx2 = w[i + 2] || '';
+      if (i === w.length - 1 || /^\d+\s?(gb|tb)$/i.test(nx) || (/^\d+$/.test(nx) && /^(gb|tb)$/i.test(nx2))) return clean(two(i));
+    }
+    return null;
+  };
+  // two titles that both name a colour, and not the same one (Lavender / Black): another variant, never shown as the same product
+  E.colorClash = (a, b) => { const x = colorOf(String(a || '')), y = colorOf(String(b || '')); return !!(x && y && !sameVal('color', x, y)); };
 
   const tokens = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b([a-z])-(\d{2,}[a-z0-9]*)\b/g, '$1$2').replace(/\d+(?:\.\d+)?\s*%/g, ' ').replace(/\bw\//g, ' with ').replace(/\bair[\s-]?fryers?\b/g, 'airfryer').replace(/\b([a-z]+\d+[a-z0-9]*)\/\d{1,3}\b/g, '$1').replace(/(\d\s?(?:gb|tb))\s*\+\s*(?=\d)/g, '$1 ').replace(/(\d)\s*\+\s*(?=\d+\s?(?:gb|tb))/g, '$1gb ').replace(/\b(spf\s?\d+)\s*\++/g, '$1 ').replace(/\bpa\s*\++/g, 'pa ').replace(/\+/g, ' plus ').replace(/[^a-z0-9.]+/g, ' ').replace(/(\D)\.|\.(\D)/g, '$1 $2').split(' ').filter(Boolean);
   // the title's core: no brackets, cut at "|", " - ", ","
@@ -2782,7 +2810,7 @@ const ppFp=(()=>{const E={};
     let qty = fields.qty ? fields.qty.v || fields.qty : (mq ? qtyVal(`${mq[1]} ${mq[2]}`) : null);
     // colour: details first, else a colour word inside the title's brackets / after the core
     let color = fields.color ? fields.color.v || fields.color : null;
-    if (!color) { const br = full.match(/\(([^)]*)\)/); const src = br ? br[1].split(',')[0] : full.slice(core.length); const m = src.match(new RegExp(`((?:[a-z]+ )?(?:${COLORS})(?: [a-z]+)?)`, 'i')); if (m && m[1].length <= 30) color = clean(m[1]); }
+    if (!color) color = colorOf(full);
     return {
       screen: (lower.match(/(?<![\d.])\b(\d{2,3})(?:\.\d+)?\s?(?:inch(?:es)?|in\b|")/) || [])[1] || null, // V2.0.1: TV / monitor size
       brand: brand || ((ct[0] === 'the' ? ct[1] : ct[0]) || ''), codes, quals, words, allWords, ram, storage, network, qty, color, gender,
@@ -2812,6 +2840,22 @@ const ppFp=(()=>{const E={};
     if (cand.combo && !src.combo) return null;
     if (cand.accessory && !src.accessory) return null;
     if (src.gtin && cand.gtin) return src.gtin === cand.gtin ? 'exact' : null;
+    // V2.1.82 GLOBAL: one store writes a model code in one piece ("B640WGG9DF", also the words of a link), another splits it ("B640WGG-9DF").
+    // A long code that is exactly the other side's code + the piece that side writes after it is the SAME code: it is compared piece by piece.
+    const unjoin = (a, b) => {
+      if (!a.strong || !b.strong || !a.strong.size || !b.strong.size) return a;
+      let out = a;
+      for (const x of a.strong) {
+        if (b.strong.has(x)) continue;
+        const p = [...b.strong].find(c => x.length >= c.length + 2 && x.startsWith(c) && (b.codes.has(x.slice(c.length)) || b.toks.has(x.slice(c.length))));
+        if (!p) continue;
+        const rest = x.slice(p.length);
+        if (out === a) out = { ...a, strong: new Set(a.strong), codes: new Set(a.codes), toks: new Set(a.toks) };
+        out.strong.delete(x); out.strong.add(p); out.codes.delete(x); out.codes.add(p); out.codes.add(rest); out.toks.add(p); out.toks.add(rest);
+      }
+      return out;
+    };
+    src = unjoin(src, cand); cand = unjoin(cand, src);
     // brand must be in the candidate's title
     const bt = tokens(src.brand);
     // AJIO leaves the brand out of the name ("Women Downshifter 13 Running Shoes"); its link still has it
@@ -2828,7 +2872,9 @@ const ppFp=(()=>{const E={};
     if (sa.size && sb.size) {
       if (![...sa].some(x => sb.has(x))) return null;
       codesOk = [...sa].every(x => sb.has(x)) || [...sb].every(x => sa.has(x));
-      if (codesOk && src.prevW && cand.prevW && src.prevW !== cand.prevW) return null;   // Tune 770NC is not Live 770NC
+      // Tune 770NC is not Live 770NC. V2.1.82: only when neither title names the other's word at all ("CASIO B640WGG-9DF Vintage ..." has the
+      // code right after the brand, "Casio Vintage B640WGG9DF" after the series: the same watch, "vintage" is in both)
+      if (codesOk && src.prevW && cand.prevW && src.prevW !== cand.prevW && !cand.toks.has(src.prevW) && !src.toks.has(cand.prevW)) return null;
     }
     if (src.codes.size || codesOk) {
       // V2.1.73: one store puts the code in brackets ("MacBook Air (13.6 inch, M5, ...)"): each side's codes named anywhere in the other title = same
@@ -2910,7 +2956,7 @@ const ppFp=(()=>{const E={};
 
   return E;})();
 function ppSame(a,b){try{return ppFp.match(ppFp.signature(String(a||''),{}),ppFp.signature(String(b||''),{}));}catch(x){return null;}}
-window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,same:ppSame,productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
+window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,same:ppSame,colorClash:(a,b)=>{try{return ppFp.colorClash(a,b);}catch(x){return false;}},productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
   dealAnalysis,dealInsightHTML:(...a)=>dealInsightHTML(...a),requestTrack:(...a)=>PPData.requestTrack(...a),
   lowestSeries,trackFollowup:(...a)=>PPData.trackFollowup(...a)};
 const CAT_QUERY_WORD={mobiles:'smartphone',laptops:'laptop'};

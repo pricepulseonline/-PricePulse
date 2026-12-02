@@ -368,15 +368,34 @@ function gcTiltBind(root){
   const hero=document.querySelector('.ppg-hero'),fan=document.querySelector('.ppg-fan');
   if(hero&&fan&&!hero.dataset.tb){hero.dataset.tb=1;hero.addEventListener('mousemove',e=>{const r=hero.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;fan.style.transform=`rotateY(${(x*8).toFixed(1)}deg) rotateX(${(-y*8).toFixed(1)}deg)`;});hero.addEventListener('mouseleave',()=>{fan.style.transform='';});}
 }
+/* 3 Dec 2026 (user): amount boxes = low amounts first, high amounts after, the LAST one is the brand's own max (a ₹50,000 brand no longer
+   stops at ₹10,000). Any-amount brands: 3 low + about a quarter, a half and the full max. Fixed-amount brands with more than 6 amounts:
+   the 3 lowest + the 3 highest. */
+const GC_NICE=[10,20,50,100,200,250,500,1000,2000,2500,5000,10000,15000,20000,25000,30000,40000,50000,75000,100000,150000,200000,250000,500000];
 function gcAmounts(b){
-  let a=(b.denoms||[]).map(Number).filter(v=>v>0);
-  if(b.denom_type==='FLEXIBLE'||!a.length){const mn=Number(b.min_value)||0,mx=Number(b.max_value)||1e9;a=[500,1000,2000,2500,5000,10000].filter(v=>v>=mn&&v<=mx);if(!a.length&&mn)a=[mn];}
-  return [...new Set(a)].sort((x,y)=>x-y).slice(0,6);
+  const al=gcAllowed(b);
+  if(al)return al.length<=6?al:[...al.slice(0,3),...al.slice(-3)];
+  const mn=Number(b.min_value)||1,mx=Number(b.max_value)||0;
+  if(!(mx>0)||mx>=1e9)return [500,1000,2000,2500,5000,10000].filter(v=>v>=mn);
+  const nice=GC_NICE.filter(v=>v>=mn&&v<=mx),le=x=>{const c=nice.filter(v=>v<=x);return c.length?c[c.length-1]:0;};
+  const hi=[...new Set([le(mx/4),le(mx/2),mx].filter(v=>v>=mn))],below=nice.filter(v=>v<hi[0]);
+  const lo=[500,1000,2000].filter(v=>below.includes(v));
+  for(let i=below.length-1;i>=0&&lo.length<3;i--)if(!lo.includes(below[i]))lo.push(below[i]);
+  return [...new Set([...lo,...hi])].sort((x,y)=>x-y);
 }
 /* 2 Dec: amount box on every brand. Fixed-amount brands accept only the amounts the brand sells (null = any amount in range). */
 function gcAllowed(b){if(!b||b.denom_type==='FLEXIBLE')return null;const a=[...new Set((b.denoms||[]).map(Number).filter(v=>v>0))].sort((x,y)=>x-y);return a.length?a:null;}
 function gcOwnHint(b){const al=gcAllowed(b);if(!al)return `Any amount from ${M(Number(b.min_value)||1)} to ${M(Number(b.max_value)||0)}`;
   return al.length===1?`This card comes in ${M(al[0])} only`:'Available: '+al.slice(0,12).map(v=>M(v)).join(', ')+(al.length>12?'…':'');}
+/* why an amount is not allowed for this brand ('' = allowed). One text for the brand page box and the Saving stack box. */
+function gcOwnErr(b,v){if(gcAmtOk(b,v))return '';const al=gcAllowed(b);
+  return al?(al.length===1?`This card comes in ${M(al[0])} only`:'Choose one of: '+al.slice(0,12).map(x=>M(x)).join(', ')+(al.length>12?'…':'')):`Enter an amount between ${M(Number(b.min_value)||1)} and ${M(Number(b.max_value)||1e9)}`;}
+/* wallet: not open yet (GC_WAL_LIVE false = the row is locked, "Coming soon"). ONE on / off state (GC.wal) and ONE row for the brand page
+   and the Saving stack, so a switch turned on in the stack is already on when the brand page opens ("&wal=1" does the same for a link
+   from outside, e.g. the extension). */
+const GC_WAL_LIVE=false;
+function gcWalRow(){const on=GC_WAL_LIVE&&!!GC.wal;
+  return `<div class="ppg-wal${GC_WAL_LIVE?'':' is-soon'}${on?' is-on':''}"${GC_WAL_LIVE?` role="switch" tabindex="0" aria-checked="${on}" data-ppg-wal`:''}><span class="ppg-wal-ic">₹</span><div><b>Use wallet balance</b>${GC_WAL_LIVE?'':'<small>Coming soon</small>'}</div><i class="ppg-wal-sw" aria-hidden="true"></i></div>`;}
 function gcAmtOk(b,v){const al=gcAllowed(b);v=Number(v);return al?al.includes(v):v>=(Number(b.min_value)||1)&&v<=(Number(b.max_value)||1e9);}
 function gcOwnMin(b){const al=gcAllowed(b);return al?al[0]:(Number(b.min_value)||1);}
 /* V314: each brand has its own page (#/gift-cards/<id>). The old popup is gone: same card, amounts and checkout, plus
@@ -492,12 +511,12 @@ function gcStackDraw(){
 let gcOwnT=0;
 function gcOwn(inp){
   const b=GC.cur,msg=document.getElementById('ppgOwnMsg');if(!b||!msg)return;
-  const raw=String(inp.value).replace(/[^\d]/g,''),v=Number(raw),mn=Number(b.min_value)||1,mx=Number(b.max_value)||1e9,al=gcAllowed(b),ok=gcOwnHint(b);
+  const raw=String(inp.value).replace(/[^\d]/g,''),v=Number(raw),ok=gcOwnHint(b);
   const buy=on=>{const x=document.querySelector('[data-ppg-buy]');if(x)x.disabled=!on;};
   if(raw&&inp.value!==v.toLocaleString('en-IN')){inp.value=v.toLocaleString('en-IN');}
   clearTimeout(gcOwnT);
   if(!raw){msg.textContent=ok;msg.classList.remove('is-err');buy(true);return;}
-  if(al?!al.includes(v):!(v>=mn&&v<=mx)){msg.textContent=al?(al.length===1?`This card comes in ${M(al[0])} only`:'Choose one of: '+al.slice(0,12).map(x=>M(x)).join(', ')+(al.length>12?'…':'')):`Enter an amount between ${M(mn)} and ${M(mx)}`;msg.classList.add('is-err');buy(false);return;}
+  const er=gcOwnErr(b,v);if(er){msg.textContent=er;msg.classList.add('is-err');buy(false);return;}
   msg.textContent=ok;msg.classList.remove('is-err');buy(true);
   gcOwnT=setTimeout(()=>gcSetAmt(v),350);
 }
@@ -530,7 +549,7 @@ function gcQuoteDraw(q){
   if(!ok.some(m=>m.method===GC.pm))GC.pm=best.method;
   const sel=ok.find(m=>m.method===GC.pm)||best,F=Number(q.amount),bp=Number(best.pay),sp=Number(sel.pay),fee=Math.round((sp-bp)*100)/100,save=Math.round((F-sp)*100)/100,disc=Math.round((F-bp)*100)/100;
   const pct=x=>(Math.round(x/F*1000)/10).toString();gcDealDraw(q,sel);
-  if(q.sdk){box.innerHTML=`<div class="ppg-wal is-soon"><span class="ppg-wal-ic">₹</span><div><b>Use wallet balance</b><small>Coming soon</small></div><i class="ppg-wal-sw" aria-hidden="true"></i></div><div class="ppg-k">PRICE DETAILS</div><div class="ppg-sum">
+  if(q.sdk){box.innerHTML=`${gcWalRow()}<div class="ppg-k">PRICE DETAILS</div><div class="ppg-sum">
       <div><span>Gift card value</span><b>${M(F)}</b></div>
       <div><span>Gift card discount${disc>0?` <em>${pct(disc)}% off</em>`:''}</span><b class="is-g">${disc>0?'− '+M2(disc):'₹0'}</b></div>
       <div class="is-tot"><span>You pay</span><b>${M2(sp)}</b></div>
@@ -603,7 +622,9 @@ async function renderGiftBrand(id){
   await fw;if(!/^#\/gift-cards\/[^/]+$/.test(location.hash||''))return;
   /* same brand drawn again (login comes back, return from checkout): the chosen amount stays if the partner still allows it */
   const err=GC.amtErr;GC.amtErr=0;
-  const keep=GC.cur===b&&GC.amt&&gcAmtOk(b,GC.amt);GC.cur=b;const am=gcAmounts(b);if(!keep)GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||0);GC.pm=GC.pm||'upi';
+  const want=GC.want&&GC.want.id===b.id?GC.want.amt:0;GC.want=null;
+  const keep=GC.cur===b&&GC.amt&&gcAmtOk(b,GC.amt);GC.cur=b;const am=gcAmounts(b);
+  if(want&&gcAmtOk(b,want))GC.amt=want;else if(!keep)GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||0);GC.pm=GC.pm||'upi';
   window.ppShowPage('gift-cards',gcBrandHTML(b));scrollTo(0,0);
   document.title=b.name+' gift card | PricePulse';
   gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();
@@ -885,6 +906,10 @@ async function renderGiftOrder(oid){
     const box=document.getElementById('ppgOpCode');if(box)box.innerHTML=d&&d.cards&&d.cards.length?gcCodeHTML(d.cards):'<div class="ppg-cdp"><div class="ppg-cdp-w">The code could not load here. It is in your email.</div></div>';}
 }
 async function renderGift(param){
+  /* 3 Dec 2026: "#/gift-cards/<brand>?amt=10000" (Buy button in the Saving stack / the extension) opens the brand page with that amount filled in
+     ("&wal=1" = wallet switch already on, once the wallet is open) */
+  {const hm=/^#\/gift-cards\/([^/?]+)\?amt=(\d{1,7})(&wal=1)?$/.exec(location.hash||'');
+    if(hm){let id=hm[1];try{id=decodeURIComponent(id);}catch(_){}GC.want={id,amt:Number(hm[2])};if(hm[3])GC.wal=true;try{history.replaceState(null,'',location.href.split('#')[0]+'#/gift-cards/'+hm[1]);}catch(_){}}}
   if(param==='orders')return renderGiftOrders();
   if(param==='help')return renderGiftHelp();
   if(param&&/^orders\/./.test(param))return renderGiftOrder(param.slice(7));
@@ -913,12 +938,18 @@ window.ppGiftKit={load:gcLoad,tile:gcTile,pct:gcPct,online:gcOnline,list:()=>GC.
     /* strict: brand must BE this store (exact name, or name minus " shopping"). No prefix guessing, so Fresh/Pay/Luxe/Reseller variants never show on the wrong store. */
     const c=GC.list.filter(b=>b.product_type==='Gift cards'&&gcOnline(b)&&b.user_disc>0&&(gcNorm(b.name)===t||gcNorm(gcStoreName(b))===t));
     c.sort((x,y)=>(y.user_disc-x.user_disc));return c[0]||null;},
-  amounts:gcAmounts,how(b){return gcHow(b).slice(0,3);},
-  amt(b,price){const p=Math.round(Number(price)||0),mn=Number(b.min_value)||0,mx=Number(b.max_value)||0;
-    if(b.denom_type==='FLEXIBLE'){let a=p;if(mn&&a<mn)a=mn;if(mx&&a>mx)a=mx;return a;}
-    const am=gcAmounts(b);if(!am.length)return 0;const le=am.filter(v=>v<=p);return le.length?le[le.length-1]:am[0];},
+  amounts:gcAmounts,
+  /* 3 Dec 2026 (user): the gift card for a product = its price by the partner's own rule for that brand (same rule as the amount box
+     on the brand page): fixed-amount brands = the biggest amount they sell up to the price, any-amount brands = the price within min / max */
+  amt(b,price){const p=Math.round(Number(price)||0),al=gcAllowed(b);
+    if(al){const le=al.filter(v=>v<=p);return le.length?le[le.length-1]:al[0];}
+    const mn=Number(b.min_value)||0,mx=Number(b.max_value)||0;let a=p;if(mn&&a<mn)a=mn;if(mx&&a>mx)a=mx;return a;},
+  fresh:gcFresh,ok:gcAmtOk,err:gcOwnErr,hint:gcOwnHint,walRow:gcWalRow,
+  buyHash(b,amt){return '#/gift-cards/'+encodeURIComponent(b.id)+'?amt='+amt;},
   mode(){return GC.mode;},
-  async quote(b,price){const a=this.amt(b,price);if(!a)return null;if(GC.mode==='sdk')return gcSdkQ(b,a);
+  /* amt = the amount typed in the Saving stack box (allowed ones only); none = the product's own amount */
+  async quote(b,price,amt){if(GC.mode==='sdk'){try{await gcFresh(b);}catch(_){}}/* the partner's own % / min / max / amounts first, as on the brand page */
+    const a=amt&&gcAmtOk(b,amt)?Number(amt):this.amt(b,price);if(!a)return null;if(GC.mode==='sdk')return gcSdkQ(b,a);
     const ask=async v=>{const key=b.id+'|'+v;if(GCQ[key])return GCQ[key];let q=null;try{const r=await supabaseClient.rpc('pp_gift_quote',{p_brand:b.id,p_amount:v});q=r&&!r.error&&r.data&&r.data.ok?r.data:null;}catch(_){q=null;}if(q)GCQ[key]=q;return q;};
     let q=await ask(a);
     if(!q&&b.denom_type==='FLEXIBLE'){const am=gcAmounts(b).filter(v=>v<=a),f=am[am.length-1];if(f&&f!==a)q=await ask(f);}
@@ -945,6 +976,7 @@ document.addEventListener('click',e=>{
   if(t.closest('[data-ppg-tobuy]')){const x=document.querySelector('.ppg-bp-buy');if(x)scrollTo({top:x.getBoundingClientRect().top+scrollY-(stickOff()+12),behavior:'smooth'});return;}
   const tb=t.closest('[data-ppg-tab]');if(tb){const k=tb.dataset.ppgTab;document.querySelectorAll('[data-ppg-tab]').forEach(x=>{const on=x===tb;x.classList.toggle('is-on',on);x.setAttribute('aria-selected',on);});document.querySelectorAll('.ppg-bp-tp').forEach(x=>{x.hidden=x.id!=='ppgP-'+k;});return;}
   const cg=t.closest('[data-ppg-catgo]');if(cg){GC.cats=true;GC.view=cg.dataset.ppgCatgo;GC.q='';GC.exp=false;GC.backY=null;GC.goBody=true;location.hash='#/gift-cards';return;}
+  const wl=t.closest('[data-ppg-wal]');if(wl){GC.wal=!GC.wal;gcQuote();window.dispatchEvent(new Event('ppf-gifts'));return;}
   const am=t.closest('[data-ppg-amt]');if(am){const ow=document.querySelector('[data-ppg-own]');if(ow){clearTimeout(gcOwnT);ow.value=Number(am.dataset.ppgAmt).toLocaleString('en-IN');const m=document.getElementById('ppgOwnMsg'),b=GC.cur;if(m&&b){m.textContent=gcOwnHint(b);m.classList.remove('is-err');}}gcSetAmt(+am.dataset.ppgAmt);return;}
   const pm=t.closest('[data-ppg-pm]');if(pm){GC.pm=pm.dataset.ppgPm;const q=GC.cur&&GCQ[GC.cur.id+'|'+GC.amt];if(q)gcQuoteDraw(q);return;}
   if(t.closest('[data-ppg-notify]')){const f=document.getElementById('ppGiftNotify'),i=document.getElementById('ppGiftEmail');if(f){scrollTo({top:f.getBoundingClientRect().top+scrollY-(stickOff()+120),behavior:'smooth'});setTimeout(()=>i&&i.focus({preventScroll:true}),400);}return;}
