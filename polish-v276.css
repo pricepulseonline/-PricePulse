@@ -1653,3 +1653,18 @@ html body.pp-v276 .ppg-co>.ppg-co-box{margin-top:calc(-1 * var(--pp79-g,0px))!im
   .ppg-bp-buy .ppg-pay{margin-top:8px;padding:12px}
 }
 @media (min-width:761px){.ppg-co-fr.is-pay:not(.is-help):not(.is-qr){--h:clamp(440px,calc(100vh - 384px),600px)}}
+/* 2 Dec (V455): phone - brand page blocks full width; payment card fits between header and bottom bar; one-line breadcrumb on checkout; top menu: no "Soon" on Gift cards once live, Get app scrolls with the menu (only Live deals stays pinned) */
+@media (max-width:760px){
+  html body.pp-v276 .ppg-bp>.ppg-bp-body{align-items:stretch}
+  .ppg-bp .ppg-bp-stage,.ppg-bp .ppg-bp-facts,.ppg-bp .ppg-bp-m{width:100%;box-sizing:border-box;min-width:0}
+  .ppg-co-fr.is-pay:not(.is-help),.ppg-co-fr.is-pay.is-qr:not(.is-help){--h:clamp(400px,calc(100vh - 262px),650px)}
+  .ppg-co .ppx-crumbs{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
+  .ppg-co .ppx-crumbs>:nth-child(3),.ppg-co .ppx-crumbs>:nth-child(4){display:none}
+  .ppg-co .ppx-crumbs>*{flex:none}.ppg-co .ppx-crumbs>:nth-child(5){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+}
+@media (max-width:700px){
+  html body.pp-gc-live .category-nav a.pp-mnav[data-pp-mnav="gift-cards"] .pp-soon{display:none!important}
+  html body .category-nav #pp84App{position:relative!important;right:auto!important;z-index:0!important;box-shadow:none!important;background:transparent!important}
+  html body .category-nav #pp84App .pp-soon{position:absolute;top:1px;right:0;margin:0!important;font-size:7px!important;padding:1px 3px!important}
+  html body .category-nav .deals-nav{box-shadow:-14px 0 12px -4px #fff,16px 0 0 0 #fff!important}
+}

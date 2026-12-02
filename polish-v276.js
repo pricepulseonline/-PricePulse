@@ -647,8 +647,13 @@ async function renderGiftBuy(id){
   /* 2 Dec: the partner's payment page in a narrow card (its phone layout: one clean Pay page, no search bar, no sheet over another page) */
   if(!GC.demo)fr.classList.add('is-pay');
   fr.innerHTML=gcLoadBox+'<iframe id="ppgCoIf" title="Secure checkout" allow="clipboard-write *; payment *" src="'+H(url)+'"></iframe>';
-  if(!GC.demo)requestAnimationFrame(()=>{const lk=document.getElementById('ppgCoLk'),r=fr.getBoundingClientRect(),need=(lk?lk.getBoundingClientRect().bottom:r.bottom)-innerHeight+8,max=r.top-((typeof stickOff==='function'?stickOff():64)+8);
-    if(need>0&&max>0)scrollBy({top:Math.min(need,max),behavior:'smooth'});});
+  if(!GC.demo)requestAnimationFrame(()=>gcCoFit(fr));
+}
+/* the payment card fully on screen: between the sticky header and the phone bottom bar; moves the page only as much as needed */
+function gcCoFit(fr){
+  const lk=document.getElementById('ppgCoLk'),bn=document.getElementById('ppBottomNav'),bb=bn&&getComputedStyle(bn).display!=='none'&&getComputedStyle(bn).position==='fixed'?bn.getBoundingClientRect().height:0;
+  const r=fr.getBoundingClientRect(),need=(lk?lk.getBoundingClientRect().bottom:r.bottom)-(innerHeight-bb)+8,max=r.top-((typeof stickOff==='function'?stickOff():64)+8);
+  if(need>0&&max>0)scrollBy({top:Math.min(need,max),behavior:'smooth'});
 }
 /* 2 Dec: help (#/gift-cards/help) = the partner's own Help & support page, signed in as this user. Orders, payments and refunds are answered by the partner. */
 function gcHelpUrl(u){const i=String(u||'').indexOf('?');return i>0&&/^https:\/\/sdk\.(dev\.)?myhubble\.money\//.test(u)?u.slice(0,i).replace(/\/?$/,'/')+'help'+u.slice(i):'';}
@@ -737,7 +742,7 @@ window.addEventListener('message',e=>{
   if(d.type==='action'&&d.action==='app_ready'){const l=document.getElementById('ppgCoLd');if(l)l.remove();fr.classList.add('is-ready');return;}
   /* 2 Dec: the partner's QR sheet sits at the bottom of its page and never fills it. While a sheet is open the frame shows the bottom part only (CSS .is-qr), so QR + timer are in view. */
   if(d.operationType==='modalStateChange'){if(fr.classList.contains('is-pay')){fr.classList.toggle('is-qr',!!d.isOpen);
-    if(d.isOpen)requestAnimationFrame(()=>{const lk=document.getElementById('ppgCoLk'),r=fr.getBoundingClientRect(),need=(lk?lk.getBoundingClientRect().bottom:r.bottom)-innerHeight+8,max=r.top-((typeof stickOff==='function'?stickOff():64)+8);if(need>0&&max>0)scrollBy({top:Math.min(need,max),behavior:'smooth'});});}return;}
+    if(d.isOpen)requestAnimationFrame(()=>gcCoFit(fr));}return;}
   /* close: after a payment -> My orders (new order on top), before it -> back to the gift card */
   if(d.type==='action'&&d.action==='close'){location.hash=gcCoDone?'#/gift-cards/orders':'#/gift-cards/'+encodeURIComponent(b.id);return;}
   if(d.type==='action'&&d.action==='error'){fr.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}
