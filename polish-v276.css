@@ -1595,3 +1595,37 @@ html body.pp-v276 #ppxRecent h2{font-size:34px!important;font-weight:800!importa
   html body.pp-v276 #ppxRecent>.container{border-radius:22px!important;padding:20px!important}
   html body.pp-v276 #ppxRecent h2{font-size:26px!important}
 }
+
+/* 2 Dec (V450): order box fits the first desktop view (slim wallet row, tighter rows); partner payment in a narrow card; help links */
+.ppg-bp-buy{padding:2px 16px 14px}
+.ppg-ord{margin-bottom:10px;padding-bottom:12px}
+.ppg-ord .ppg-k{margin:11px 0 8px}
+.ppg-ord-in{padding:7px 14px;border-radius:14px;box-shadow:0 0 0 3px #ECF8F2}
+.ppg-ord-in span{font-size:20px}.ppg-ord-in input{font-size:22px}
+.ppg-ord .ppg-mm{margin:6px 2px 9px;font-size:12px}
+.ppg-bp .ppg-ord .ppg-dn{gap:6px}.ppg-bp .ppg-ord .ppg-dn button{padding:6px 4px}
+.ppg-wal{gap:10px;padding:7px 12px;border-radius:14px;margin-bottom:10px}
+.ppg-wal-ic{width:26px;height:26px;border-radius:9px;font-size:13px}
+.ppg-wal>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ppg-wal b{font-size:13.5px}
+.ppg-wal small{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:99px;background:#F1F3F2;color:#5B655F}
+.ppg-wal-sw{width:36px;height:20px}.ppg-wal-sw:after{top:2px;left:2px;width:16px;height:16px}
+.ppg-wal+.ppg-k{margin:0 0 7px}
+.ppg-bp-buy .ppg-sum{padding:4px 14px 6px}.ppg-bp-buy .ppg-sum>div{padding:5px 0}.ppg-bp-buy .ppg-sum .is-tot{padding-top:8px}
+.ppg-bp-buy .ppg-pay{margin-top:10px;padding:13px}
+@media (min-width:761px) and (max-height:900px){
+  html body.pp-v276 .ppg-bp>.ppg-bh{padding:16px 32px!important}
+  html body.pp-v276 .ppg-bp>.ppg-bh h1{font-size:26px!important}
+  .ppg-bp>.ppg-bh p{display:none}
+  .ppg-bp>.ppg-bp-body{padding-top:16px}
+}
+.ppg-co-fr.is-pay{--h:clamp(360px,calc(100vh - 424px),560px);display:block;width:min(440px,calc(100% - 24px));height:var(--h);min-height:0;margin:12px auto 4px;overflow:hidden;border:1px solid #E1E6E3;border-radius:22px;background:#fff;box-shadow:0 24px 48px -34px rgba(8,19,15,.55)}
+.ppg-co-fr.is-pay iframe{height:100%}
+.ppg-co-fr.is-pay .ppg-co-msg{position:absolute;inset:0;z-index:2;background:#fff;padding:20px}
+.ppg-co-fr.is-pay.is-hide{height:0;margin:0;border:0;box-shadow:none}
+.ppg-co-fr.is-help{--h:clamp(420px,calc(100vh - 372px),680px)}
+.ppg-co-lk{display:flex;justify-content:space-between;gap:12px;width:min(440px,calc(100% - 24px));margin:0 auto;padding:8px 4px 14px;font:800 12.5px Manrope,sans-serif}
+.ppg-co-lk a{color:#52625C;text-decoration:none}.ppg-co-lk a:hover{color:#0F1F1A;text-decoration:underline}.ppg-co-lk a+a{color:#1F7A55}
+.ppg-rs-hp{align-self:center;margin-left:auto;font:800 12.5px Manrope,sans-serif;color:#1F7A55;text-decoration:none}.ppg-rs-hp:hover{text-decoration:underline}
+.ppg-co-msg span a{color:#1F7A55;font-weight:800}
+@media (max-width:760px){.ppg-co-fr.is-pay{--h:clamp(380px,calc(100vh - 330px),560px)}.ppg-co-fr.is-help{--h:clamp(420px,calc(100vh - 250px),680px)}.ppg-co-fr.is-pay iframe{height:100%}.ppg-rs-hp{flex:1 1 100%;text-align:center;margin:2px 0 0}
+  html body.pp-v276 .ppg-hp .ppg-co-hero.is-slim{grid-template-columns:minmax(0,1fr)}}
