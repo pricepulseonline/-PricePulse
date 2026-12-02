@@ -678,8 +678,8 @@ async function renderGiftHelp(){
   fr.innerHTML=gcLoadBox.replace('Opening secure checkout…','Opening help…')+'<iframe id="ppgHpIf" title="Gift card help" allow="clipboard-write *" src="'+H(url)+'"></iframe>';
   setTimeout(()=>{const l=fr.querySelector('#ppgCoLd');if(l)l.remove();},6000);
 }
-/* 1 Dec: after payment the partner page is hidden (kept loaded: it later shows card number + PIN in our "Card details" sheet).
-   Our own screen: creating -> ready (webhook sets the order to delivered) / failed. Codes and PINs are never read or stored by us. */
+/* 1-2 Dec: after payment the partner frame is hidden and our own screen shows: creating -> ready (webhook sets the order to delivered) / failed.
+   Card number + PIN: the webhook saves them encrypted (pp_gift_orders.codes_enc); only gift-sdk {action:'codes'} opens them, for the order's own user. Never in Admin. */
 function gcCodeHTML(cards){
   if(!cards||!cards.length)return `<div class="ppg-cdp is-wait"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code<span>Only you can see this</span></div><div class="ppg-cdp-w"><span class="ppg-co-spin"></span>Your code is on its way. It shows here and comes to your email.</div></div>`;
   const sp=n=>String(n).replace(/\s+/g,'').replace(/(.{4})(?=.)/g,'$1 ');
@@ -715,7 +715,7 @@ function gcCoShow(b,st,pay,cards,till){
   if(bd&&st!=='fail')bd.innerHTML=st==='ready'&&save>0?`<small>YOU SAVED</small><b>${M2(save)}</b>`:`<small>YOU PAID</small><b>${M2(pay||0)}</b>${save>0?`<em>You saved ${M2(save)}</em>`:''}`;
   if(!old){const h=document.querySelector('.ppg-co-hero');if(h)scrollTo({top:Math.max(0,h.getBoundingClientRect().top+scrollY-(typeof stickOff==='function'?stickOff()+12:90)),behavior:'smooth'});}
 }
-/* order status from our DB (the partner's webhook sets delivered / failed / refunded); every 3 s for 2 min */
+/* order status + codes from our DB (the partner's webhook sets delivered / failed / refunded); every 2 s, then 4 s, up to ~9 min */
 async function gcCoWatch(b,pay){
   const tk=GC.coTk=Date.now(),here=()=>GC.coTk===tk&&/^#\/gift-cards\/.+\/buy$/.test(location.hash||'');
   if(GC.demo){await new Promise(r=>setTimeout(r,2500));if(here())gcCoShow(b,'ready',pay);return;}
