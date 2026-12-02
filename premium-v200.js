@@ -1404,6 +1404,7 @@ function accountHTML(){
       <section class="ppx-panel ppx-acc-links"><h2 class="ppx-sr">Account shortcuts</h2>
         ${tile('#/wishlist',ICON.heart,'My Wishlist','Saved products &amp; price updates')}
         ${tile('#/alerts',ICON.bell,'Deal Alerts',`${alerts} of ${limit} in use`)}
+        ${/* 2 Dec: app download now lives here (not in the phone top menu); hidden inside the installed app */(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)?'':tile('#/get-app','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>','Get the app','Android app · Coming soon','data-pp84-soon="app"')}
         ${tile('wallet.html',ICON.check,'Wallet','Rewards, referrals &amp; redemptions')}
         ${tile('#/gift-cards/orders','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8A2.5 2.5 0 1 0 12 6.5"/></svg>','Gift card orders','Your purchases &amp; codes','data-gc-orders')}
         ${tile('#/plus',ICON.crown,'PricePulse Plus',plus?'Membership active':'₹99/year · savings membership')}
