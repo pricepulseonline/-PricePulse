@@ -1142,23 +1142,25 @@ html body.pp-v276 .ppg-co-hero.is-slim h1{font-size:19px!important;margin:2px 0 
   html body.pp-v276 .ppg-co-hero.is-slim{display:grid!important;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:8px 12px;padding:12px 14px!important}.ppg-co-hero.is-slim .ppg-mc{width:52px}html body.pp-v276 .ppg-co-hero.is-slim h1{font-size:17px!important}
   .ppg-co-hero.is-slim .ppg-bh-bd{grid-column:1/-1;display:flex;align-items:center;gap:10px;width:auto;box-sizing:border-box}.ppg-co-hero.is-slim .ppg-bh-bd b{margin-left:auto}.ppg-co-hero.is-slim .ppg-bh-bd em{display:none}.ppg-cdp-h span{display:none}}
 /* 2 Dec: brand page order box - YOUR ORDER (typed amount on top, chips fill it), wallet (Coming soon), price details */
-.ppg-ord{margin-bottom:14px;padding-bottom:16px;border-bottom:1px solid #E6ECE9}
-.ppg-ord .ppg-k{margin-bottom:12px}
-.ppg-ord-l{display:block;font:800 13.5px Manrope,sans-serif;color:#0F1F1A;margin-bottom:8px}
-.ppg-ord-in{display:flex;align-items:center;gap:8px;border:1.5px solid #0F1F1A;border-radius:16px;padding:10px 16px;background:#fff;box-shadow:0 0 0 4px #ECF8F2}
-.ppg-ord-in span{font:800 24px Sora,Manrope,sans-serif;color:#6B7A74}
-.ppg-ord-in input{flex:1;min-width:0;border:0;outline:0;padding:0;background:transparent;font:800 26px Sora,Manrope,sans-serif;color:#0F1F1A}
-.ppg-ord .ppg-mm{margin:8px 2px 12px;font:600 12.5px Manrope,sans-serif}
+.ppg-ord{margin-bottom:10px;padding-bottom:12px;border-bottom:1px solid #E6ECE9}
+.ppg-ord .ppg-k{margin:11px 0 8px}
+.ppg-ord-in{display:flex;align-items:center;gap:8px;border:1.5px solid #0F1F1A;border-radius:14px;padding:9px 16px;background:#fff;box-shadow:0 0 0 3px #ECF8F2}
+.ppg-ord-in span{font:800 20px Sora,Manrope,sans-serif;color:#6B7A74}
+.ppg-ord-in input{flex:1;min-width:0;border:0;outline:0;padding:0;background:transparent;font:800 24px Sora,Manrope,sans-serif;color:#0F1F1A}
+.ppg-ord-in input::placeholder{color:#B4BFBA;opacity:1}
+.ppg-ord .ppg-mm{margin:6px 2px 9px;font:600 12px Manrope,sans-serif}.ppg-ord .ppg-mm.is-err{color:#B3261E}
 .ppg-bp .ppg-ord .ppg-dn{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.ppg-bp .ppg-ord .ppg-dn button{min-width:0;padding:9px 4px;border-radius:12px}
+.ppg-bp .ppg-ord .ppg-dn button{min-width:0;padding:8px 4px;border-radius:12px}
 .ppg-bp .ppg-ord .ppg-dn button.is-on{border-color:#1E7A55;background:#ECF8F2;color:#0F1F1A;box-shadow:inset 0 0 0 1px #1E7A55}
 .ppg-bp .ppg-ord .ppg-dn button.is-on small{color:#1E7A55}
-.ppg-wal{display:flex;align-items:center;gap:12px;border:1px solid #E1E6E3;border-radius:16px;padding:12px 14px;margin-bottom:16px;background:#fff}
-.ppg-wal-ic{width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:#F3D27A;color:#2A1E05;font:800 16px Sora,sans-serif;flex:none}
-.ppg-wal>div{flex:1;min-width:0}.ppg-wal b{display:block;font:800 14px Manrope,sans-serif;color:#0F1F1A}.ppg-wal small{font:700 12px Manrope,sans-serif;color:#8A9792}
-.ppg-wal-sw{width:46px;height:26px;border-radius:99px;background:#D5DDD9;position:relative;flex:none}
-.ppg-wal-sw:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.ppg-wal{display:flex;align-items:center;gap:10px;border:1px solid #E1E6E3;border-radius:14px;padding:9px 12px;margin-bottom:10px;background:#fff}
+.ppg-wal-ic{width:26px;height:26px;border-radius:9px;display:grid;place-items:center;background:#F3D27A;color:#2A1E05;font:800 13px Sora,sans-serif;flex:none}
+.ppg-wal>div{flex:1;min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ppg-wal b{display:block;font:800 13.5px Manrope,sans-serif;color:#0F1F1A}
+.ppg-wal small{font:800 10.5px Manrope,sans-serif;padding:2px 8px;border-radius:99px;background:#F1F3F2;color:#5B655F}
+.ppg-wal-sw{width:36px;height:20px;border-radius:99px;background:#D5DDD9;position:relative;flex:none}
+.ppg-wal-sw:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .ppg-wal.is-soon{opacity:.7}
+.ppg-wal+.ppg-k{margin:0 0 7px}
 /* phone: order box straight under the card (facts after it) */
 @media (max-width:760px){html body.pp-v276 .ppg-bp>.ppg-bp-body{display:flex!important;flex-direction:column}.ppg-bp .ppg-bp-l{display:contents}.ppg-bp .ppg-bp-stage{order:1}.ppg-bp .ppg-bp-r{order:2;margin-top:18px;width:100%;max-width:100%;box-sizing:border-box}.ppg-bp .ppg-bp-buy{min-width:0}.ppg-bp .ppg-bp-facts{order:3;margin-top:16px}.ppg-bp .ppg-bp-m{order:4}}
 @media (max-width:760px){.ppg-rs{grid-template-columns:1fr;gap:16px;padding:20px 16px 22px}.ppg-rs-art{max-width:250px;margin:0 auto}.ppg-rs h2{font-size:23px}.ppg-rs-t b{font-size:16px}.ppg-rs-t div{padding:10px}.ppg-rs-b>*{flex:1;justify-content:center;text-align:center}.ppg-rs-b>.ppg-pay{flex:1 1 100%}}
@@ -1596,50 +1598,41 @@ html body.pp-v276 #ppxRecent h2{font-size:34px!important;font-weight:800!importa
   html body.pp-v276 #ppxRecent h2{font-size:26px!important}
 }
 
-/* 2 Dec (V450): order box fits the first desktop view (slim wallet row, tighter rows); partner payment in a narrow card; help links */
+/* 2 Dec (V450-V463): gift card checkout flow + phone layout. One block; later rules override earlier ones on purpose. */
+.ppg-pay:disabled{opacity:.45;cursor:not-allowed}
+/* brand page order box: Buy in the first view */
 .ppg-bp-buy{padding:2px 16px 14px}
-.ppg-ord{margin-bottom:10px;padding-bottom:12px}
-.ppg-ord .ppg-k{margin:11px 0 8px}
-.ppg-ord-in{padding:9px 16px;border-radius:14px;box-shadow:0 0 0 3px #ECF8F2}
-.ppg-ord-in span{font-size:20px}.ppg-ord-in input{font-size:24px}.ppg-ord-in input::placeholder{color:#B4BFBA;opacity:1}
-.ppg-ord .ppg-mm.is-err{color:#B3261E}.ppg-pay:disabled{opacity:.45;cursor:not-allowed}
-.ppg-ord .ppg-mm{margin:6px 2px 9px;font-size:12px}
-.ppg-bp .ppg-ord .ppg-dn{gap:8px}.ppg-bp .ppg-ord .ppg-dn button{padding:8px 4px}
-.ppg-wal{gap:10px;padding:9px 12px;border-radius:14px;margin-bottom:10px}
-.ppg-wal-ic{width:26px;height:26px;border-radius:9px;font-size:13px}
-.ppg-wal>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ppg-wal b{font-size:13.5px}
-.ppg-wal small{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:99px;background:#F1F3F2;color:#5B655F}
-.ppg-wal-sw{width:36px;height:20px}.ppg-wal-sw:after{top:2px;left:2px;width:16px;height:16px}
-.ppg-wal+.ppg-k{margin:0 0 7px}
 .ppg-bp-buy .ppg-sum{padding:5px 14px 9px}.ppg-bp-buy .ppg-sum>div{padding:6px 0}.ppg-bp-buy .ppg-sum .is-tot{padding-top:8px}
 .ppg-bp-buy .ppg-pay{margin-top:10px;padding:13px}
-@media (min-width:761px){
-  html body.pp-v276 .ppg-bp>.ppg-bh{padding:16px 32px!important}
-  html body.pp-v276 .ppg-bp>.ppg-bh h1{font-size:26px!important}
-  .ppg-bp>.ppg-bh p{display:none}
-  .ppg-bp>.ppg-bp-body{padding-top:18px}
-}
+/* partner payment in a narrow card (its phone layout = one clean Pay page); QR sheet open (.is-qr) = frame shows the bottom of the partner page */
 .ppg-co-fr.is-pay{--h:clamp(470px,calc(100vh - 180px),600px);display:block;width:min(440px,calc(100% - 24px));height:var(--h);min-height:0;margin:8px auto 4px;overflow:hidden;border:1px solid #E1E6E3;border-radius:22px;background:#fff;box-shadow:0 24px 48px -34px rgba(8,19,15,.55)}
 .ppg-co-fr.is-pay iframe{height:100%}
+.ppg-co-fr.is-pay.is-qr iframe{height:800px;margin-top:calc(var(--h) - 800px)}
 .ppg-co-fr.is-pay .ppg-co-msg{position:absolute;inset:0;z-index:2;background:#fff;padding:20px}
 .ppg-co-fr.is-pay.is-hide{height:0;margin:0;border:0;box-shadow:none}
 .ppg-co-fr.is-help{--h:clamp(420px,calc(100vh - 372px),680px)}
+/* card with only a message (sign in, error): as tall as the message */
+.ppg-co-fr.is-pay:not(:has(iframe)){height:auto;min-height:240px}
+.ppg-co-fr.is-pay:not(:has(iframe)) .ppg-co-msg{position:static;padding:40px 20px}
+/* links under the card, help links */
 .ppg-co-lk{display:flex;justify-content:space-between;gap:12px;width:min(440px,calc(100% - 24px));margin:0 auto;padding:8px 4px 14px;font:800 12.5px Manrope,sans-serif}
 .ppg-co-lk a{color:#52625C;text-decoration:none}.ppg-co-lk a:hover{color:#0F1F1A;text-decoration:underline}.ppg-co-lk a+a{color:#1F7A55}
 .ppg-rs-hp{align-self:center;margin-left:auto;font:800 12.5px Manrope,sans-serif;color:#1F7A55;text-decoration:none}.ppg-rs-hp:hover{text-decoration:underline}
 .ppg-co-msg span a{color:#1F7A55;font-weight:800}
-@media (max-width:760px){.ppg-co-fr.is-pay{--h:clamp(420px,calc(100vh - 190px),650px)}.ppg-rs-how{grid-auto-flow:row;grid-template-columns:1fr}.ppg-co-fr.is-help{--h:clamp(420px,calc(100vh - 250px),680px)}.ppg-co-fr.is-pay iframe{height:100%}.ppg-rs-hp{flex:1 1 100%;text-align:center;margin:2px 0 0}
-  html body.pp-v276 .ppg-hp .ppg-co-hero.is-slim{grid-template-columns:minmax(0,1fr)}}
-/* 2 Dec (V451): checkout / help hero joined to the card below (no gap); how-to boxes share the full width */
+/* checkout / help hero joined to the card below (no gap) */
 html body.pp-v276 .ppg-co>.ppg-co-hero{border-bottom-left-radius:0!important;border-bottom-right-radius:0!important;margin-bottom:0!important}
 html body.pp-v276 .ppg-co>.ppg-co-box{margin-top:calc(-1 * var(--pp79-g,0px))!important;border-top:0;border-radius:0 0 28px 28px}
-@media (max-width:760px){html body.pp-v276 .ppg-co>.ppg-co-box{border-radius:0 0 22px 22px}}
-@media (min-width:761px){.ppg-rs-how{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.ppg-rs-how li{font-size:12.5px;line-height:1.5}}
-/* 2 Dec (V452): QR sheet open = frame shows the bottom of the partner page; brand page top spacing same as the other gift card pages */
-.ppg-co-fr.is-pay.is-qr iframe{height:800px;margin-top:calc(var(--h) - 800px)}
-@media (max-width:760px){.ppg-co-fr.is-pay.is-qr iframe{height:800px}}
-@media (min-width:761px){.ppg-bp>.ppg-bp-top{margin-top:-12px;margin-bottom:-6px}html body.pp-v276 .ppg-bp>.ppg-bh{margin-top:0!important}}
-/* 2 Dec (V454): laptop-height screens - Buy button in the first view; payment card only as tall as the Pay page needs (hero stays), taller only while the QR sheet is open */
+/* desktop: slim brand hero, same top spacing as the other gift card pages; how-to boxes share the width; Pay step card only as tall as needed */
+@media (min-width:761px){
+  html body.pp-v276 .ppg-bp>.ppg-bh{padding:16px 32px!important;margin-top:0!important}
+  html body.pp-v276 .ppg-bp>.ppg-bh h1{font-size:26px!important}
+  .ppg-bp>.ppg-bh p{display:none}
+  .ppg-bp>.ppg-bp-body{padding-top:18px}
+  .ppg-bp>.ppg-bp-top{margin-top:-12px;margin-bottom:-6px}
+  .ppg-rs-how{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.ppg-rs-how li{font-size:12.5px;line-height:1.5}
+  .ppg-co-fr.is-pay:not(.is-help):not(.is-qr){--h:clamp(440px,calc(100vh - 384px),600px)}
+}
+/* laptop-height screens (MacBook): Buy button in the first view */
 @media (min-width:761px) and (max-height:830px){
   html body.pp-v276 .ppg-bp>.ppg-bh{padding:11px 32px!important}
   .ppg-bp>.ppg-bp-body{padding-top:12px}
@@ -1652,37 +1645,37 @@ html body.pp-v276 .ppg-co>.ppg-co-box{margin-top:calc(-1 * var(--pp79-g,0px))!im
   .ppg-bp-buy .ppg-sum{padding:3px 14px 7px}.ppg-bp-buy .ppg-sum>div{padding:4px 0}.ppg-bp-buy .ppg-sum .is-tot{padding-top:6px}
   .ppg-bp-buy .ppg-pay{margin-top:8px;padding:12px}
 }
-@media (min-width:761px){.ppg-co-fr.is-pay:not(.is-help):not(.is-qr){--h:clamp(440px,calc(100vh - 384px),600px)}}
-/* 2 Dec (V455): phone - brand page blocks full width; payment card fits between header and bottom bar; one-line breadcrumb on checkout; top menu: no "Soon" on Gift cards once live, Get app scrolls with the menu (only Live deals stays pinned) */
+/* phone: brand page blocks full width; payment card between header and bottom bar; one-line checkout breadcrumb */
 @media (max-width:760px){
   html body.pp-v276 .ppg-bp>.ppg-bp-body{align-items:stretch}
   .ppg-bp .ppg-bp-stage,.ppg-bp .ppg-bp-facts,.ppg-bp .ppg-bp-m{width:100%;box-sizing:border-box;min-width:0}
   .ppg-co-fr.is-pay:not(.is-help),.ppg-co-fr.is-pay.is-qr:not(.is-help){--h:clamp(400px,calc(100vh - 262px),650px)}
+  .ppg-co-fr.is-help{--h:clamp(420px,calc(100vh - 250px),680px)}
+  html body.pp-v276 .ppg-co>.ppg-co-box{border-radius:0 0 22px 22px}
+  html body.pp-v276 .ppg-hp .ppg-co-hero.is-slim{grid-template-columns:minmax(0,1fr)}
+  .ppg-rs-how{grid-auto-flow:row;grid-template-columns:1fr}
+  .ppg-rs-hp{flex:1 1 100%;text-align:center;margin:2px 0 0}
   .ppg-co .ppx-crumbs{flex-wrap:nowrap;white-space:nowrap;overflow:hidden}
   .ppg-co .ppx-crumbs>:nth-child(3),.ppg-co .ppx-crumbs>:nth-child(4){display:none}
   .ppg-co .ppx-crumbs>*{flex:none}.ppg-co .ppx-crumbs>:nth-child(5){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 }
+/* phone top menu = the desktop menu, scaled down: Categories, Sales, Coupons, Gift cards, Price check | Live deals in one row.
+   "Get app" is not in the phone menu (Account page, home card and footer have it). Nothing pinned over anything; items never shrink below
+   their text; equal 12 px space left of Categories and right of Live deals; Live deals has 5 px above/below so its ring is never cut. */
 @media (max-width:700px){
   html body.pp-gc-live .category-nav a.pp-mnav[data-pp-mnav="gift-cards"] .pp-soon{display:none!important}
-}
-/* 2 Dec (V458-V462): phone top menu = the desktop menu, scaled down; "Get app" not in the phone menu (Account page, home card and footer have it). Items never shrink below their text; equal 12 px space left of Categories and right of Live deals. All items in one row (Categories, Sales, Coupons, Gift cards, Price check | Get app, Live deals),
-   nothing pinned over anything; text, icons and gaps shrink with the screen (320-700 px), space before Get app like desktop. */
-@media (max-width:700px){
-  html body .category-nav.category-nav.category-nav{justify-content:flex-start!important;gap:clamp(6px,2.3vw,14px)!important;padding-left:12px!important;padding-right:9px!important;margin-left:0!important;margin-right:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:visible!important}
-  html body .category-nav.category-nav>#allCategoriesBtn,html body .category-nav.category-nav>a.pp-mnav,html body .category-nav.category-nav>#pp84App,html body .category-nav.category-nav>.deals-nav{display:flex!important;flex:0 0 auto!important;min-width:0!important;position:relative!important;right:auto!important;z-index:auto!important;box-shadow:none!important;padding:6px 0 7px!important;font-size:clamp(8.5px,2.6vw,12px)!important;gap:2px!important;white-space:nowrap!important;letter-spacing:0!important}
+  html body .category-nav.category-nav.category-nav{justify-content:flex-start!important;gap:clamp(6px,2.3vw,14px)!important;padding-left:12px!important;padding-right:12px!important;margin-left:0!important;margin-right:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box!important;overflow:visible!important}
+  html body .category-nav.category-nav>#allCategoriesBtn,html body .category-nav.category-nav>a.pp-mnav,html body .category-nav.category-nav>.deals-nav{display:flex!important;flex:0 0 auto!important;min-width:0!important;position:relative!important;right:auto!important;z-index:auto!important;box-shadow:none!important;padding:6px 0 7px!important;font-size:clamp(8.5px,2.6vw,12px)!important;gap:2px!important;white-space:nowrap!important;letter-spacing:0!important}
   html body .category-nav.category-nav>#pp84App{display:none!important}
   html body .category-nav.category-nav>#allCategoriesBtn{padding-left:0!important}
-  html body .category-nav.category-nav>.deals-nav.ppx-deals-pill{margin-left:0!important;padding-left:clamp(5px,1.4vw,10px)!important;padding-right:clamp(5px,1.4vw,10px)!important;box-shadow:0 8px 20px -10px rgba(232,185,84,.9)!important}
+  html body .category-nav.category-nav>.deals-nav.ppx-deals-pill{margin:0!important;padding:4px clamp(5px,1.4vw,10px)!important;align-self:center!important;transform:none!important;box-shadow:0 8px 20px -10px rgba(232,185,84,.9)!important}
+  html body .category-nav.category-nav>.deals-nav.ppx-deals-pill:hover,html body .category-nav.category-nav>.deals-nav.ppx-deals-pill:active{transform:none!important}
   html body .category-nav.category-nav>.deals-nav.ppx-deals-pill.is-current,html body .category-nav.category-nav>.deals-nav.ppx-deals-pill.is-on{box-shadow:0 0 0 2px #12211C,0 8px 20px -10px rgba(232,185,84,.9)!important}
   html body .category-nav .pp-mnav-ic svg,html body .category-nav #allCategoriesBtn .ppx-nicon svg{width:clamp(14px,4.4vw,18px)!important;height:clamp(14px,4.4vw,18px)!important}
   html body .category-nav.category-nav>.pp-mnav-space{display:block!important;flex:1 1 auto!important;min-width:clamp(4px,2vw,16px)!important}
-  html body .category-nav.category-nav>#pp84App .pp-soon{position:absolute!important;top:0;right:-2px;margin:0!important;font-size:7px!important;padding:1px 3px!important;line-height:1!important}
   /* product page: name + wishlist/share on one row, "Tell me when it's back in stock" full width below */
   html body .pp80-titlerow{flex-wrap:wrap!important;row-gap:10px}
   html body .pp80-titlerow>h1{order:1;flex:1 1 0!important;min-width:0}
   html body .pp80-titlerow>.ppx-id-actions{order:2}
   html body .pp80-titlerow>.ppae-btn{order:3;flex:1 1 100%!important;justify-content:center}
 }
-/* payment / help card with only a message (sign in, error): as tall as the message */
-.ppg-co-fr.is-pay:not(:has(iframe)){height:auto;min-height:240px}
-.ppg-co-fr.is-pay:not(:has(iframe)) .ppg-co-msg{position:static;padding:40px 20px}
