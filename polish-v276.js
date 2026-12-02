@@ -425,7 +425,7 @@ function gcBrandHTML(b){
       <ul class="ppg-bp-facts">${facts.map(f=>`<li><i aria-hidden="true">${f[0]}</i>${H(f[1])}</li>`).join('')}</ul>
     </div>
     <aside class="ppg-bp-r" aria-label="Checkout"><div class="ppg-bp-buy">${am.length||flex?`<div class="ppg-ord"><div class="ppg-k">YOUR ORDER</div>
-      <div class="ppg-ord-in"><span>₹</span><input id="ppgOwn" type="text" aria-label="Gift card amount" inputmode="numeric" autocomplete="off" placeholder="${gcOwnMin(b).toLocaleString('en-IN')}" value="${GC.ownSet&&GC.amt?Number(GC.amt).toLocaleString('en-IN'):''}" data-ppg-own></div><div class="ppg-mm" id="ppgOwnMsg">${H(gcOwnHint(b))}</div>
+      <div class="ppg-ord-in"><span>₹</span><input id="ppgOwn" type="text" aria-label="Gift card amount" inputmode="numeric" autocomplete="off" placeholder="${gcOwnMin(b).toLocaleString('en-IN')}" value="${GC.amt?Number(GC.amt).toLocaleString('en-IN'):''}" data-ppg-own></div><div class="ppg-mm" id="ppgOwnMsg">${H(gcOwnHint(b))}</div>
       <div class="ppg-dn" role="radiogroup" aria-label="Gift card amount">${am.map(v=>`<button type="button" role="radio" aria-checked="${v===GC.amt}" class="${v===GC.amt?'is-on':''}" data-ppg-amt="${v}"><span>${M(v)}</span><small data-ppg-cs="${v}"></small></button>`).join('')}</div></div>`:''}<div id="ppgQ" class="ppg-q" aria-live="polite"></div>
       <ul class="ppg-bp-tr"><li>Delivered by email</li><li>No refund once delivered</li></ul></div></aside>
     <div class="ppg-bp-m">
@@ -733,6 +733,9 @@ window.addEventListener('message',e=>{
   if(hp){if(d.type==='action'&&d.action==='app_ready'){const l=hp.querySelector('#ppgCoLd');if(l)l.remove();}else if(d.type==='action'&&d.action==='close')location.hash='#/gift-cards/orders';return;}
   const fr=document.getElementById('ppgCoFr'),b=GC.cur;if(!fr||!b)return;
   if(d.type==='action'&&d.action==='app_ready'){const l=document.getElementById('ppgCoLd');if(l)l.remove();fr.classList.add('is-ready');return;}
+  /* 2 Dec: the partner's QR sheet sits at the bottom of its page and never fills it. While a sheet is open the frame shows the bottom part only (CSS .is-qr), so QR + timer are in view. */
+  if(d.operationType==='modalStateChange'){if(fr.classList.contains('is-pay')){fr.classList.toggle('is-qr',!!d.isOpen);
+    if(d.isOpen)requestAnimationFrame(()=>{const lk=document.getElementById('ppgCoLk'),r=fr.getBoundingClientRect(),need=(lk?lk.getBoundingClientRect().bottom:r.bottom)-innerHeight+8,max=r.top-((typeof stickOff==='function'?stickOff():64)+8);if(need>0&&max>0)scrollBy({top:Math.min(need,max),behavior:'smooth'});});}return;}
   /* close: after a payment -> My orders (new order on top), before it -> back to the gift card */
   if(d.type==='action'&&d.action==='close'){location.hash=gcCoDone?'#/gift-cards/orders':'#/gift-cards/'+encodeURIComponent(b.id);return;}
   if(d.type==='action'&&d.action==='error'){fr.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}

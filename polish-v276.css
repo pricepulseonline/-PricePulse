@@ -1619,7 +1619,7 @@ html body.pp-v276 #ppxRecent h2{font-size:34px!important;font-weight:800!importa
   .ppg-bp>.ppg-bh p{display:none}
   .ppg-bp>.ppg-bp-body{padding-top:18px}
 }
-.ppg-co-fr.is-pay{--h:clamp(470px,calc(100vh - 180px),650px);display:block;width:min(440px,calc(100% - 24px));height:var(--h);min-height:0;margin:8px auto 4px;overflow:hidden;border:1px solid #E1E6E3;border-radius:22px;background:#fff;box-shadow:0 24px 48px -34px rgba(8,19,15,.55)}
+.ppg-co-fr.is-pay{--h:clamp(470px,calc(100vh - 180px),600px);display:block;width:min(440px,calc(100% - 24px));height:var(--h);min-height:0;margin:8px auto 4px;overflow:hidden;border:1px solid #E1E6E3;border-radius:22px;background:#fff;box-shadow:0 24px 48px -34px rgba(8,19,15,.55)}
 .ppg-co-fr.is-pay iframe{height:100%}
 .ppg-co-fr.is-pay .ppg-co-msg{position:absolute;inset:0;z-index:2;background:#fff;padding:20px}
 .ppg-co-fr.is-pay.is-hide{height:0;margin:0;border:0;box-shadow:none}
@@ -1635,3 +1635,7 @@ html body.pp-v276 .ppg-co>.ppg-co-hero{border-bottom-left-radius:0!important;bor
 html body.pp-v276 .ppg-co>.ppg-co-box{margin-top:calc(-1 * var(--pp79-g,0px))!important;border-top:0;border-radius:0 0 28px 28px}
 @media (max-width:760px){html body.pp-v276 .ppg-co>.ppg-co-box{border-radius:0 0 22px 22px}}
 @media (min-width:761px){.ppg-rs-how{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}.ppg-rs-how li{font-size:12.5px;line-height:1.5}}
+/* 2 Dec (V452): QR sheet open = frame shows the bottom of the partner page; brand page top spacing same as the other gift card pages */
+.ppg-co-fr.is-pay.is-qr iframe{height:800px;margin-top:calc(var(--h) - 800px)}
+@media (max-width:760px){.ppg-co-fr.is-pay.is-qr iframe{height:800px}}
+@media (min-width:761px){.ppg-bp>.ppg-bp-top{margin-top:-12px;margin-bottom:-6px}html body.pp-v276 .ppg-bp>.ppg-bh{margin-top:0!important}}
