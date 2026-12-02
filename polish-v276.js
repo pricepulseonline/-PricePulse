@@ -453,7 +453,8 @@ async function gcChipSaves(b){
   const am=gcAmounts(b);
   await Promise.all(am.map(async v=>{
     const key=b.id+'|'+v;let q=GCQ[key];
-    if(!q){try{const r=await supabaseClient.rpc('pp_gift_quote',{p_brand:b.id,p_amount:v});q=r&&!r.error&&r.data&&r.data.ok?r.data:null;}catch(_){q=null;}if(q)GCQ[key]=q;}
+    if(GC.mode==='sdk')q=gcSdkQ(b,v);/* V465: same partner % as Price details (the DB quote is for our own-API mode) */
+    else if(!q){try{const r=await supabaseClient.rpc('pp_gift_quote',{p_brand:b.id,p_amount:v});q=r&&!r.error&&r.data&&r.data.ok?r.data:null;}catch(_){q=null;}if(q)GCQ[key]=q;}
     if(GC.cur!==b||!q||!q.methods)return;
     const ok=q.methods.filter(m=>m.available);if(!ok.length)return;
     const sv=Math.floor(v-Math.min(...ok.map(m=>Number(m.pay))));
@@ -571,15 +572,16 @@ function giftOldHTML(){
 }
 function gcSkeleton(){return `<div class="ppx-product ppx-list-page container pp-gift-page ppg-page">${crumbs([['Gift Cards','']])}<section class="ppg-hero ppg-skel" aria-busy="true"><div class="ppg-hero-tx"><div class="ppg-eb">PRICEPULSE GIFT CARDS <em>Coming soon</em></div><h1>Pay less at the stores<br>you <span>already shop.</span></h1><p>Loading brands…</p></div></section></div>`;}
 /* 2 Dec (V465): one source = the partner. Fresh User % / min / max / fixed amounts from gift-sdk "rate" (live partner data) before the brand page
-   and checkout show anything; 10 min per brand; 3 s max (then our saved data, which the partner sync keeps the same in production) */
-const gcFreshAt={},gcFreshP={};
-function gcFresh(b){
+   and checkout show anything; 10 min per brand; brand page waits max 5 s (then our saved data), checkout opens only on partner data */
+const gcFreshAt={},gcFreshP={},gcFreshNo={};
+const gcFreshOk=b=>Date.now()-(gcFreshAt[b.id]||0)<6e5;/* partner data read in the last 10 min */
+function gcFresh(b,force){
   if(GC.mode!=='sdk'||!b)return Promise.resolve(false);
   if(gcFreshP[b.id])return gcFreshP[b.id];
-  if(Date.now()-(gcFreshAt[b.id]||0)<6e5)return Promise.resolve(false);
+  if(gcFreshOk(b)||(!force&&Date.now()-(gcFreshNo[b.id]||0)<6e4))return Promise.resolve(false);/* no answer: ask again after 1 min (checkout always asks) */
   return gcFreshP[b.id]=(async()=>{
-    let d=null;try{const r=await Promise.race([supabaseClient.functions.invoke('gift-sdk',{body:{action:'rate',brand:b.id}}),new Promise(z=>setTimeout(()=>z(null),3000))]);d=r&&!r.error&&r.data&&r.data.ok&&r.data.fresh?r.data:null;}catch(_){}
-    delete gcFreshP[b.id];if(!d){gcFreshAt[b.id]=Date.now()-54e4;return false;}gcFreshAt[b.id]=Date.now();/* no answer: our saved data, ask again after 1 min */
+    let d=null;try{const r=await Promise.race([supabaseClient.functions.invoke('gift-sdk',{body:{action:'rate',brand:b.id}}),new Promise(z=>setTimeout(()=>z(null),force?9000:5000))]);d=r&&!r.error&&r.data&&r.data.ok&&r.data.fresh?r.data:null;}catch(_){}
+    delete gcFreshP[b.id];if(!d){gcFreshNo[b.id]=Date.now();return false;}gcFreshAt[b.id]=Date.now();
     const ud=Math.max(0,Number(d.user_disc)||0),dn=Array.isArray(d.denoms)?[...new Set(d.denoms.map(Number).filter(v=>v>0))].sort((x,y)=>x-y):null;
     const ch=ud!==Number(b.user_disc)||(d.min!=null&&+d.min!==+b.min_value)||(d.max!=null&&+d.max!==+b.max_value)||(dn&&String(dn)!==String(b.denoms||[]));
     GC.rates[b.id]=ud;b.user_disc=ud;if(d.min!=null)b.min_value=+d.min;if(d.max!=null)b.max_value=+d.max;
@@ -597,7 +599,7 @@ async function renderGiftBrand(id){
   const b=L&&L.find(x=>x.id===key);
   if(!b){window.ppShowPage('gift-cards',`<div class="ppx-product ppx-list-page container pp-gift-page">${crumbs([['Gift Cards','#/gift-cards'],['Not found','']])}<div class="ppf-cp-empty"><b>This gift card is not listed right now</b><span><a href="#/gift-cards">See all gift cards</a></span></div></div>`);document.title='Gift card not found | PricePulse';return;}
   /* partner data first, then the page is drawn once (no % / amount change after it shows) */
-  const fw=gcFresh(b);if(GC.mode==='sdk'&&!(Date.now()-(gcFreshAt[b.id]||0)<6e5))window.ppShowPage('gift-cards',gcSkeleton());
+  const fw=gcFresh(b);if(GC.mode==='sdk'&&!gcFreshOk(b))window.ppShowPage('gift-cards',gcSkeleton());
   await fw;if(!/^#\/gift-cards\/[^/]+$/.test(location.hash||''))return;
   /* same brand drawn again (login comes back, return from checkout): the chosen amount stays if the partner still allows it */
   const err=GC.amtErr;GC.amtErr=0;
@@ -627,7 +629,8 @@ async function renderGiftBuy(id){
   const L=await gcLoad();if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   const b=L&&L.find(x=>x.id===id),back='#/gift-cards/'+encodeURIComponent(id);
   if(!b||GC.mode!=='sdk'){location.replace(back);return;}
-  gcPre();await gcFresh(b);if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
+  gcPre();await gcFresh(b,true);if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
+  const live=gcFreshOk(b);/* false = partner did not answer: page shows, checkout does not open (amount not confirmed) */
   if(!GC.amt||GC.cur!==b){GC.cur=b;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||1000);}
   if(!gcAmtOk(b,GC.amt)){GC.amtErr=GC.amt;location.replace(back);return;}
   const q=gcSdkQ(b,GC.amt),pay=q.methods[0].pay,save=Math.max(0,GC.amt-pay);gcCoDone=false;GC.coPay=pay;
@@ -645,6 +648,7 @@ async function renderGiftBuy(id){
     <p class="ppf-off-note">Check the amount before you pay. Gift cards cannot be refunded once delivered.</p></div>`);
   document.title=b.name+' gift card checkout | PricePulse';active();scrollTo(0,0);
   if(!signed)return;
+  if(!live){const f=document.getElementById('ppgCoFr');if(f)f.innerHTML='<div class="ppg-co-msg"><b>Checkout could not open</b><span>We could not confirm the latest price with our gift card partner. Please try again in a minute.</span><button type="button" class="ppg-pay" data-ppg-retry>Try again</button></div>';return;}
   let url='';
   let why='';
   try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'url',brand:b.id,amount:GC.amt}});url=r&&!r.error&&r.data&&r.data.ok?r.data.url:'';why=r&&r.data&&r.data.error||'';}catch(_){url='';}
