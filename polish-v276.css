@@ -1183,6 +1183,7 @@ html body.pp-v276 .ppg-co-hero.is-slim h1{font-size:19px!important;margin:2px 0 
   .ppg-co-hero .ppg-mc{width:84px}.ppg-co-hero .ppg-bh-tx{flex:1;min-width:0}.ppg-co-hero h1,.ppg-oh h1{font-size:21px}
   .ppg-co-pay,.ppg-oh-bd{margin-left:0;width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;gap:8px}
   .ppg-co-pay em,.ppg-oh-bd em{margin-top:0}
+  .ppg-bh:has(>.ppg-oh-bd){flex-wrap:wrap}/* V465 order page: "You saved" goes under the title (561-760 px the title was squeezed to 0) */
   .ppg-cs{padding:12px}.ppg-cs li{font-size:11px;gap:6px;flex-direction:column;text-align:center}.ppg-cs li:after{display:none}
   .ppg-co-tr{grid-template-columns:1fr}
 }

@@ -1,4 +1,4 @@
-// PricePulse gift cards - partner checkout (Hubble SDK). V5, 2 Dec 2026 (JWT SSO + webhook + store API sync + fresh rate + card codes). Deploy with Verify JWT OFF
+// PricePulse gift cards - partner checkout (Hubble SDK). V6, 2 Dec 2026 (JWT SSO + webhook + store API sync + fresh rate/amounts + card codes + one row per order). Deploy with Verify JWT OFF
 // (Hubble's webhook has no Supabase login; the site call is checked here with the user's own token).
 // Secrets (Supabase > Edge Functions > Secrets, never in chat or in the site):
 //   HUBBLE_CLIENT_ID, HUBBLE_APP_SECRET - SDK credentials (staging and production are different)
@@ -102,7 +102,9 @@ async function freshRate(s: any, brand: string) {
   if (ud != null) row.user_disc = ud; if (num(ac.minAmount) != null) row.min_value = num(ac.minAmount); if (num(ac.maxAmount) != null) row.max_value = num(ac.maxAmount);
   const { data: cf } = await s.from("pp_gift_config").select("sdk_env").eq("id", 1).maybeSingle();
   if (cf?.sdk_env === "production") await s.from("pp_gift_offers").update(row).eq("vendor", "hubble").eq("vendor_brand_id", of.vendor_brand_id);  // staging = shown only, never saved
-  return { ok: true, fresh: true, user_disc: ud ?? of.user_disc, min: num(ac.minAmount) ?? of.min_value, max: num(ac.maxAmount) ?? of.max_value, status: st };
+  // V6: the partner's fixed amounts too (empty = any amount between min and max), so the site never offers an amount the partner refuses
+  const dn = Array.isArray(ac.denominations) ? ac.denominations.map(num).filter((x: any) => x != null && x > 0) : [];
+  return { ok: true, fresh: true, user_disc: ud ?? of.user_disc, min: num(ac.minAmount) ?? of.min_value, max: num(ac.maxAmount) ?? of.max_value, denoms: dn, status: st };
 }
 // ---- card codes: locked with AES-GCM before they reach the database; only the order's own user can open them ----
 let CK: CryptoKey | null = null;
@@ -167,16 +169,19 @@ async function webhook(req: Request) {
     ({ data: row } = await q.order("created_at", { ascending: false }).limit(1).maybeSingle());
   }
   const pay = b.amount != null && b.discountAmount != null ? Number(b.amount) - Number(b.discountAmount) : null;
-  const codes = st === "delivered" && v.length ? await lockCodes(v).catch(() => null) : null;
+  const codes = st === "delivered" && v.length ? await lockCodes(v).catch((e) => { console.log("[gift hook] code lock failed", ref, (e as Error).message); return null; }) : null;
+  if (st === "delivered" && !codes) console.log("[gift hook] delivered without code", ref, "cards:", v.length, "voucher keys:", v[0] ? Object.keys(v[0]).filter((k) => !/pin|cardnumber|code/i.test(k)).join(",") : "none", "key set:", !!env("GIFT_CODE_KEY"));
   if (row) {
     const info = { ...(row.info || {}), hook, ...(row.ref && row.ref !== ref ? { site_ref: row.ref } : {}) };
-    const { error } = await s.from("pp_gift_orders").update({ status: st, ref, info, ...(pay != null ? { pay } : {}), ...(codes ? { codes_enc: codes } : {}), ...(brand && String(row.brand_id || "").startsWith("hubble:") ? { brand_id: brand } : {}) }).eq("id", row.id);
+    const { error } = await s.from("pp_gift_orders").update({ status: st, ref, info, ...(pay != null ? { pay } : {}), ...(b.amount != null ? { amount: b.amount } : {}), ...(codes ? { codes_enc: codes } : {}), ...(brand && String(row.brand_id || "").startsWith("hubble:") ? { brand_id: brand } : {}) }).eq("id", row.id);
     if (error) { console.log("[gift hook] update failed", ref, error.message); return out({ ok: false, error: error.message }, 500); }
   } else if (uid) {
     // brand not known yet = still save the order (My orders + Admin count); brand_id shows Hubble's name until a later event fills it
     const { error } = await s.from("pp_gift_orders").insert({ user_id: uid, brand_id: brand || "hubble:" + String(b.brandName || pbid || "unknown").slice(0, 60), amount: b.amount ?? null, pay, mode: "sdk", status: st, ref, info: { hook }, ...(codes ? { codes_enc: codes } : {}) });
     if (error) { console.log("[gift hook] insert failed", ref, error.message); return out({ ok: false, error: error.message }, 500); }
-  } else console.log("[gift hook] no match", ref, b.orderStatus, "keys:", Object.keys(b).join(","), "user:", String(b.userId || "").slice(0, 8), "voucher keys:", v[0] ? Object.keys(v[0]).filter((k) => !/pin|cardnumber|code/i.test(k)).join(",") : "none");
+  }
+  // V6: the site may have saved the same purchase at the same moment -> one row (the partner's), see pp_gift_order_merge
+  if (uid) { const { error: me } = await s.rpc("pp_gift_order_merge", { p_user: uid }); if (me) console.log("[gift hook] merge failed", ref, me.message); } else console.log("[gift hook] no match", ref, b.orderStatus, "keys:", Object.keys(b).join(","), "user:", String(b.userId || "").slice(0, 8), "voucher keys:", v[0] ? Object.keys(v[0]).filter((k) => !/pin|cardnumber|code/i.test(k)).join(",") : "none");
   return out({ ok: true });
 }
 

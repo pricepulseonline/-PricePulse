@@ -570,15 +570,22 @@ function giftOldHTML(){
   </div>`;
 }
 function gcSkeleton(){return `<div class="ppx-product ppx-list-page container pp-gift-page ppg-page">${crumbs([['Gift Cards','']])}<section class="ppg-hero ppg-skel" aria-busy="true"><div class="ppg-hero-tx"><div class="ppg-eb">PRICEPULSE GIFT CARDS <em>Coming soon</em></div><h1>Pay less at the stores<br>you <span>already shop.</span></h1><p>Loading brands…</p></div></section></div>`;}
-/* 1 Dec: fresh User % / min / max from the partner (gift-sdk "rate", also saved to the DB) before Buy; 10 min per brand; 3 s max */
-const gcFreshAt={};
-async function gcFresh(b){
-  if(GC.mode!=='sdk'||!b||Date.now()-(gcFreshAt[b.id]||0)<6e5)return false;gcFreshAt[b.id]=Date.now();
-  let d=null;try{const r=await Promise.race([supabaseClient.functions.invoke('gift-sdk',{body:{action:'rate',brand:b.id}}),new Promise(z=>setTimeout(()=>z(null),3000))]);d=r&&!r.error&&r.data&&r.data.ok&&r.data.fresh?r.data:null;}catch(_){}
-  if(!d)return false;
-  const ud=Math.max(0,Number(d.user_disc)||0),ch=ud!==Number(b.user_disc)||(d.min!=null&&+d.min!==+b.min_value)||(d.max!=null&&+d.max!==+b.max_value);
-  GC.rates[b.id]=ud;b.user_disc=ud;if(d.min!=null)b.min_value=+d.min;if(d.max!=null)b.max_value=+d.max;
-  return ch;
+/* 2 Dec (V465): one source = the partner. Fresh User % / min / max / fixed amounts from gift-sdk "rate" (live partner data) before the brand page
+   and checkout show anything; 10 min per brand; 3 s max (then our saved data, which the partner sync keeps the same in production) */
+const gcFreshAt={},gcFreshP={};
+function gcFresh(b){
+  if(GC.mode!=='sdk'||!b)return Promise.resolve(false);
+  if(gcFreshP[b.id])return gcFreshP[b.id];
+  if(Date.now()-(gcFreshAt[b.id]||0)<6e5)return Promise.resolve(false);
+  return gcFreshP[b.id]=(async()=>{
+    let d=null;try{const r=await Promise.race([supabaseClient.functions.invoke('gift-sdk',{body:{action:'rate',brand:b.id}}),new Promise(z=>setTimeout(()=>z(null),3000))]);d=r&&!r.error&&r.data&&r.data.ok&&r.data.fresh?r.data:null;}catch(_){}
+    delete gcFreshP[b.id];if(!d){gcFreshAt[b.id]=Date.now()-54e4;return false;}gcFreshAt[b.id]=Date.now();/* no answer: our saved data, ask again after 1 min */
+    const ud=Math.max(0,Number(d.user_disc)||0),dn=Array.isArray(d.denoms)?[...new Set(d.denoms.map(Number).filter(v=>v>0))].sort((x,y)=>x-y):null;
+    const ch=ud!==Number(b.user_disc)||(d.min!=null&&+d.min!==+b.min_value)||(d.max!=null&&+d.max!==+b.max_value)||(dn&&String(dn)!==String(b.denoms||[]));
+    GC.rates[b.id]=ud;b.user_disc=ud;if(d.min!=null)b.min_value=+d.min;if(d.max!=null)b.max_value=+d.max;
+    if(dn){b.denoms=dn;b.denom_type=dn.length?'FIXED':'FLEXIBLE';}
+    return ch;
+  })();
 }
 async function renderGiftBrand(id){
   document.title='Gift card | PricePulse';
@@ -589,14 +596,17 @@ async function renderGiftBrand(id){
   let key=id;try{key=decodeURIComponent(id);}catch(_){}
   const b=L&&L.find(x=>x.id===key);
   if(!b){window.ppShowPage('gift-cards',`<div class="ppx-product ppx-list-page container pp-gift-page">${crumbs([['Gift Cards','#/gift-cards'],['Not found','']])}<div class="ppf-cp-empty"><b>This gift card is not listed right now</b><span><a href="#/gift-cards">See all gift cards</a></span></div></div>`);document.title='Gift card not found | PricePulse';return;}
-  /* same brand drawn again (login comes back, return from checkout): the chosen amount stays */
+  /* partner data first, then the page is drawn once (no % / amount change after it shows) */
+  const fw=gcFresh(b);if(GC.mode==='sdk'&&!(Date.now()-(gcFreshAt[b.id]||0)<6e5))window.ppShowPage('gift-cards',gcSkeleton());
+  await fw;if(!/^#\/gift-cards\/[^/]+$/.test(location.hash||''))return;
+  /* same brand drawn again (login comes back, return from checkout): the chosen amount stays if the partner still allows it */
+  const err=GC.amtErr;GC.amtErr=0;
   const keep=GC.cur===b&&GC.amt&&gcAmtOk(b,GC.amt);GC.cur=b;const am=gcAmounts(b);if(!keep)GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||0);GC.pm=GC.pm||'upi';
   window.ppShowPage('gift-cards',gcBrandHTML(b));scrollTo(0,0);
   document.title=b.name+' gift card | PricePulse';
   gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();
   const OK=window.ppOffersKit;if(OK&&OK.load)Promise.resolve(OK.load()).then(()=>{if(GC.cur===b&&document.getElementById('ppgStk'))gcStackDraw();}).catch(()=>{});
-  gcFresh(b).then(ch=>{if(!ch||GC.cur!==b||!/^#\/gift-cards\/[^/]+$/.test(location.hash||''))return;const y=scrollY,am2=gcAmounts(b);if(!gcAmtOk(b,GC.amt))GC.amt=am2.includes(1000)?1000:(am2[0]||Number(b.min_value)||0);
-    window.ppShowPage('gift-cards',gcBrandHTML(b));scrollTo(0,y);gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();});
+  if(err){const m=document.getElementById('ppgOwnMsg');if(m){m.textContent=`${M(err)} is not available for this gift card right now. ${gcOwnHint(b)}.`;m.classList.add('is-err');}}
 }
 /* V370: partner checkout page (#/gift-cards/<id>/buy). Our header and back link, the partner's checkout in a frame below.
    The link comes from the gift-sdk Edge Function (fresh 60 s login JWT for this user; needs the mobile number). */
@@ -617,8 +627,9 @@ async function renderGiftBuy(id){
   const L=await gcLoad();if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   const b=L&&L.find(x=>x.id===id),back='#/gift-cards/'+encodeURIComponent(id);
   if(!b||GC.mode!=='sdk'){location.replace(back);return;}
-  const fresh=gcFresh(b);gcPre();
+  gcPre();await gcFresh(b);if(!/^#\/gift-cards\/.+\/buy$/.test(location.hash||''))return;
   if(!GC.amt||GC.cur!==b){GC.cur=b;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||1000);}
+  if(!gcAmtOk(b,GC.amt)){GC.amtErr=GC.amt;location.replace(back);return;}
   const q=gcSdkQ(b,GC.amt),pay=q.methods[0].pay,save=Math.max(0,GC.amt-pay);gcCoDone=false;GC.coPay=pay;
   /* opened straight on this link: the login session comes back a moment after the page */
   for(let i=0;i<12&&!(typeof currentUser!=='undefined'&&currentUser);i++)await new Promise(r=>setTimeout(r,250));
@@ -636,8 +647,6 @@ async function renderGiftBuy(id){
   if(!signed)return;
   let url='';
   let why='';
-  /* fresh % and the checkout link at the same time; a new % only updates the price shown */
-  fresh.then(ch=>{if(!ch||GC.cur!==b)return;const p2=gcSdkQ(b,GC.amt).methods[0].pay,s2=Math.max(0,GC.amt-p2);GC.coPay=p2;const bd=document.querySelector('.ppg-co-pay');if(bd)bd.innerHTML=`<small>YOU PAY</small><b>${M2(p2)}</b>${s2>0?`<em>You save ${M2(s2)}</em>`:''}`;});
   try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'url',brand:b.id,amount:GC.amt}});url=r&&!r.error&&r.data&&r.data.ok?r.data.url:'';why=r&&r.data&&r.data.error||'';}catch(_){url='';}
   const fr=document.getElementById('ppgCoFr');if(!fr)return;
   if(why==='mobile'){fr.innerHTML='<div class="ppg-co-msg"><b>Add your mobile number</b><span>Our gift card partner needs your 10-digit mobile number to deliver your gift card.</span><button type="button" class="ppg-pay" data-ppg-mobile>Add mobile number</button></div>';return;}
@@ -681,6 +690,8 @@ async function renderGiftHelp(){
 /* 1-2 Dec: after payment the partner frame is hidden and our own screen shows: creating -> ready (webhook sets the order to delivered) / failed.
    Card number + PIN: the webhook saves them encrypted (pp_gift_orders.codes_enc); only gift-sdk {action:'codes'} opens them, for the order's own user. Never in Admin. */
 function gcCodeHTML(cards){
+  /* V465: card made but no code from the partner after ~2 min = it comes by email (the partner sends it); no endless spinner */
+  if(cards==='late')return `<div class="ppg-cdp is-wait"><div class="ppg-cdp-h">${gcIcoMail}Your gift card code<span>Sent by email</span></div><div class="ppg-cdp-w">Your code has been sent to your email by our gift card partner. If it is not in your inbox in a few minutes, check spam or <a href="#/gift-cards/help">get help</a>.</div></div>`;
   if(!cards||!cards.length)return `<div class="ppg-cdp is-wait"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code<span>Only you can see this</span></div><div class="ppg-cdp-w"><span class="ppg-co-spin"></span>Your code is on its way. It shows here and comes to your email.</div></div>`;
   const sp=n=>String(n).replace(/\s+/g,'').replace(/(.{4})(?=.)/g,'$1 ');
   return cards.map((c,i)=>`<div class="ppg-cdp"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code${cards.length>1?' '+(i+1):''}<span>Only you can see this</span></div>
@@ -725,8 +736,9 @@ async function gcCoWatch(b,pay){
     let d=null;try{const r=await supabaseClient.functions.invoke('gift-sdk',{body:{action:'codes',brand:b.id}});d=r&&!r.error&&r.data&&r.data.ok?r.data:null;}catch(_){}
     if(!here())return;if(!d)continue;
     if(d.status==='failed'||d.status==='refunded'){gcCoShow(b,'fail',pay);return;}
-    if(d.status==='delivered'&&!shown){gcCoShow(b,'ready',pay,d.cards,d.till);shown=true;}
+    if(d.status==='delivered'&&!shown){gcCoShow(b,'ready',pay,d.cards,d.till);shown=Date.now();}
     if(shown&&d.cards&&d.cards.length){gcCoShow(b,'ready',pay,d.cards,d.till);return;}
+    if(shown&&shown!==1&&Date.now()-shown>12e4){gcCoShow(b,'ready',pay,'late',d.till);shown=1;}
   }
 }
 /* partner frame events: app_ready / close / error; analytics payment_success (or voucher_generation_fail = paid, code delayed) -> one row in My orders.

@@ -391,8 +391,8 @@ function markScrollers(root){(root||document).querySelectorAll('.ppf-sc').forEac
 if(!window.__ppfScr){window.__ppfScr=1;let rt;window.addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(()=>markScrollers(),150);});}
 function offersPanelHTML(offers,price,calc,storeName,fromPage,key,open,cards,pl){
   const gk=!(calc&&calc.gift)&&storeName&&window.ppGiftKit?(window.ppGiftKit.warm(),window.ppGiftKit.forStore(storeName)):null;
-  /* the store's gift card counts for the product price, max ₹10,000 (GC_MAX) */
-  const gkPct=gk?Number(window.ppGiftKit.pct(gk.user_disc))||0:0,gkAmt=gk&&Number.isFinite(price)?Math.min(Math.round(price),GC_MAX):0,gkSave=Math.round(gkAmt*gkPct/100);
+  /* the store's gift card counts for the product price, up to that gift card's own max (partner limit, gcMax) */
+  const gkPct=gk?Number(window.ppGiftKit.pct(gk.user_disc))||0:0,gkAmt=gk&&Number.isFinite(price)?Math.min(Math.round(price),gcMax(gk)):0,gkSave=Math.round(gkAmt*gkPct/100);
   /* saving = card/bank + coupon + gift card + PricePulse cashback; card + coupon + bank = plan() (same as the Saving stack) */
   const pc=pl&&pl.calc,cbk=window.ppCashback,cbH=document.querySelector('.ppf-card.ppf-main h1');/* same cashback as the row's "Earn up to ₹X" chip (product name decides the brand rate) */
   const cb=pl&&Number.isFinite(price)&&cbk?cbk.upTo(Number(cbk.amount(storeName||key,price,stackCats[0]||'',{name:cbH?cbH.textContent.trim():'',brand:''}))||0):0;
@@ -551,9 +551,9 @@ function stackHTML(rows){
   const lo=pr.slice().sort((a,b)=>P(a).final-P(b).final)[0];
   const r=(stackPick&&pr.find(x=>sameStore(x.store,stackPick)))||lo;
   const pl=P(r),calc=pl.calc,bc=pl.card,final0=pl.final;
-  /* 30 Nov 2026: "Best you can pay" also counts the store gift card (bought for the product price, max ₹10,000 = GC_MAX) */
+  /* 30 Nov 2026: "Best you can pay" also counts the store gift card (bought for the product price, up to the partner max = gcMax) */
   const sLab=storeLabel(r.store),xgk=!(calc&&calc.gift)&&window.ppGiftKit?(window.ppGiftKit.warm(),window.ppGiftKit.forStore(sLab)):null;
-  const xgPct=xgk?Number(window.ppGiftKit.pct(xgk.user_disc))||0:0,xgAmt=xgk?Math.min(Math.round(r.price),GC_MAX):0,xgSave=Math.round(xgAmt*xgPct/100);
+  const xgPct=xgk?Number(window.ppGiftKit.pct(xgk.user_disc))||0:0,xgAmt=xgk?Math.min(Math.round(r.price),gcMax(xgk)):0,xgSave=Math.round(xgAmt*xgPct/100);
   const final=Math.max(0,final0-xgSave);
   const cards=cardsFor(r.store,pl.listPay,null);const mine=myCards();
   const shown=mine.length?cards.filter(c=>mine.includes(c.card)).concat(cards.filter(c=>!mine.includes(c.card))):cards;
@@ -580,11 +580,12 @@ function stackHTML(rows){
 }
 /* Saving stack gift row: the store's gift card brand from the Gift cards page list (online brands only). No brand = no row. Extra saving, never counted in "Best you can pay". */
 let gcOpen=null,gcPm='',gcCtx=null;const gcQres={};
-const GC_MAX=10000;/* 30 Nov 2026 (user): a gift card is bought for the product price, at most ₹10,000 */
+/* 2 Dec 2026 (user): a gift card is bought for the product price, up to the partner's own max for that brand (same limit everywhere) */
+const gcMax=b=>Number(b&&b.max_value)>0?Number(b.max_value):Infinity;
 const gcM2=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const gcR2=n=>Math.round(n*100)/100;
 function stkGiftPanel(b,r){
-  const k=window.ppGiftKit,gp=Math.min(Math.round(r.price),GC_MAX),key=b.id+'|'+gp;let res=gcQres[key];
+  const k=window.ppGiftKit,gp=Math.min(Math.round(r.price),gcMax(b)),key=b.id+'|'+gp;let res=gcQres[key];
   if(res===undefined){gcQres[key]='load';res='load';k.quote(b,gp).then(q=>{gcQres[key]=q||'fail';gcRedraw();});}
   let inner;
   const ok=res&&res.methods?res.methods.filter(m=>m.available):[];
@@ -602,7 +603,7 @@ function stkGiftPanel(b,r){
     <div class="ppf-gcx-w"><span>Wallet cashback</span><em>Coming soon</em></div>
     <ol class="ppf-gcx-st">${k.how(b).map(s=>`<li>${H(s)}</li>`).join('')}</ol>
     <a class="ppf-gcx-buy" href="#/gift-cards/${encodeURIComponent(b.id)}">Buy gift card ${res.sdk?'<span aria-hidden="true">→</span>':'<em>Opens soon</em>'}</a>
-    <p class="ppf-gcx-n">${mx>0&&mx<1e9?'Max '+M(mx)+' per card. ':''}Counted in "Best you can pay" (gift card for the product price, up to ₹10,000).</p>`;
+    <p class="ppf-gcx-n">${mx>0&&mx<1e9?'Max '+M(mx)+' per card. ':''}Counted in "Best you can pay" (gift card for the product price, up to the max per card).</p>`;
   }
   return `<div class="ppf-gcx-b" id="ppfGcx">${inner}</div>`;
 }

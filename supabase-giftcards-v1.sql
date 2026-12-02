@@ -1241,6 +1241,30 @@ $$;
 revoke all on function public.pp_gift_mode() from public;
 grant execute on function public.pp_gift_mode() to anon, authenticated;
 
+-- V6 (2 Dec): one purchase = one row, even when the partner's webhook and the site save it at the same moment
+-- (both checks ran before either row existed). Called after every save by both sides; whichever saves last joins them:
+-- the site's 'reported' row goes, its reference stays on the webhook row (which has the real amount, status and code).
+create or replace function public.pp_gift_order_merge(p_user uuid)
+returns int language plpgsql security definer set search_path=public as $$
+declare r record; n int := 0;
+begin
+  for r in select s.id sid, s.ref sref, s.info->>'event' sev, h.id hid
+             from public.pp_gift_orders s
+             join lateral (select h.id from public.pp_gift_orders h
+                            where h.user_id=s.user_id and h.brand_id=s.brand_id and h.id<>s.id and h.info ? 'hook' and not (h.info ? 'site_ref')
+                              and abs(extract(epoch from h.created_at-s.created_at))<7200
+                            order by abs(extract(epoch from h.created_at-s.created_at)) limit 1) h on true
+            where s.user_id=p_user and s.status='reported' and not (s.info ? 'hook') and s.created_at>now()-interval '2 hours'
+  loop
+    update public.pp_gift_orders set info=coalesce(info,'{}'::jsonb)||jsonb_strip_nulls(jsonb_build_object('site_ref',coalesce(r.sref,''),'event',r.sev)) where id=r.hid;
+    delete from public.pp_gift_orders where id=r.sid;
+    n := n+1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.pp_gift_order_merge(uuid) from public, anon, authenticated;
+grant execute on function public.pp_gift_order_merge(uuid) to service_role;
+
 -- Partner checkout says "payment done" -> we keep a row for My orders (max 20 a day per person)
 create or replace function public.pp_gift_order_log(p jsonb)
 returns jsonb language plpgsql security definer set search_path=public as $$
@@ -1259,6 +1283,7 @@ begin
   insert into public.pp_gift_orders(user_id,brand_id,amount,pay,mode,status,ref,info)
   values(u,p->>'brand',nullif(p->>'amount','')::numeric,nullif(p->>'pay','')::numeric,'sdk','reported',left(p->>'ref',120),
          jsonb_strip_nulls(jsonb_build_object('event',left(p->>'event',60),'props',p->'props')));
+  perform public.pp_gift_order_merge(u);  -- V6: webhook saved it at the same moment -> one row
   return jsonb_build_object('ok',true);
 exception when others then return jsonb_build_object('ok',false,'error',sqlerrm);
 end $$;

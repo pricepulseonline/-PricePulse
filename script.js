@@ -2927,16 +2927,18 @@ function ppReadPlusMasterAdminTestTransfer(){
   }catch(_){return null}
 }
 async function ppLoadPlusMasterControl(){
-  ppPlusMaster={mode:'individual',activated_at:null,expires_at:null};let loaded=false;
+  /* V465: built aside, set once at the end (no flash of the default state while it loads) */
+  let m={mode:'individual',activated_at:null,expires_at:null};let loaded=false;
   if(supabaseClient&&currentUser){
     try{
       const q=await supabaseClient.rpc('pp_get_plus_master_control');
-      if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(row){ppPlusMaster={...ppPlusMaster,...row,mode:ppNormalizePlusMaster(row.mode)};loaded=true}}
+      if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(row){m={...m,...row,mode:ppNormalizePlusMaster(row.mode)};loaded=true}}
       else if(q.error&&!ppBackendTableMissing(q.error,'pp_plus_master_control'))console.warn('PricePulse Plus master load failed',q.error);
     }catch(err){console.warn('PricePulse Plus master load failed',err)}
   }
-  if(!loaded){const transferred=ppReadPlusMasterAdminTestTransfer();if(transferred){ppPlusMaster={...ppPlusMaster,...transferred,mode:ppNormalizePlusMaster(transferred.mode)};ppWriteLocalPlusMaster(ppPlusMaster);loaded=true}}
-  if(!loaded){const local=ppReadLocalPlusMaster();if(local)ppPlusMaster={...ppPlusMaster,...local,mode:ppNormalizePlusMaster(local.mode)}}
+  if(!loaded){const transferred=ppReadPlusMasterAdminTestTransfer();if(transferred){m={...m,...transferred,mode:ppNormalizePlusMaster(transferred.mode)};ppWriteLocalPlusMaster(m);loaded=true}}
+  if(!loaded){const local=ppReadLocalPlusMaster();if(local)m={...m,...local,mode:ppNormalizePlusMaster(local.mode)}}
+  ppPlusMaster=m;
   // A finished Master-Activate window returns control to each user's individual membership.
   // It must never become a permanent global OFF state automatically.
   if(ppPlusMaster.mode==='active'&&!ppMasterIsActive()){ppPlusMaster={...ppPlusMaster,mode:'individual',activated_at:null,expires_at:null};ppWriteLocalPlusMaster(ppPlusMaster)}
@@ -2964,9 +2966,10 @@ function ppReadPlusAdminTestTransfer(){
   }catch(_){return null}
 }
 async function ppLoadPlusMembership(){
-  ppPlusMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
-  ppPlusMaster={mode:'individual',activated_at:null,expires_at:null};
-  if(!currentUser)return ppPlusMembership;
+  /* V465: the state on screen stays until the new one is read (Plus member no longer shows as Free for a moment on every auth refresh) */
+  let m={status:'available',claimed_at:null,activated_at:null,expires_at:null};
+  if(!currentUser){ppPlusMembership=m;ppPlusMaster={mode:'individual',activated_at:null,expires_at:null};return ppPlusMembership;}
+  if(ppPlusMembership._uid!==currentUser.id)ppPlusMembership={...m};/* another account: never show the last one's Plus */
 
   // V78.8.142 — always reconcile against the authenticated Supabase user before
   // reading membership. This prevents an old local/test state from winning after
@@ -2995,7 +2998,7 @@ async function ppLoadPlusMembership(){
         backendAvailable=true;
         loaded=true;
         const row=Array.isArray(own.data)?own.data[0]:own.data;
-        if(row)ppPlusMembership={...ppPlusMembership,...row,status:ppNormalizePlusStatus(row.status)};
+        if(row)m={...m,...row,status:ppNormalizePlusStatus(row.status)};
         try{const key=ppPlusLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
       }else{
         // Backward-compatible fallback for installations that have not yet run the
@@ -3007,7 +3010,7 @@ async function ppLoadPlusMembership(){
         if(!q.error){
           backendAvailable=true;
           loaded=true;
-          if(q.data)ppPlusMembership={...ppPlusMembership,...q.data,status:ppNormalizePlusStatus(q.data.status)};
+          if(q.data)m={...m,...q.data,status:ppNormalizePlusStatus(q.data.status)};
           try{const key=ppPlusLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
         }else if(!ppBackendTableMissing(q.error,'pp_plus_memberships')){
           backendAvailable=true;
@@ -3022,15 +3025,17 @@ async function ppLoadPlusMembership(){
   if(!backendAvailable&&!loaded){
     const transferred=ppReadPlusAdminTestTransfer();
     if(transferred){
-      ppPlusMembership={...ppPlusMembership,...transferred,status:ppNormalizePlusStatus(transferred.status)};
-      ppWriteLocalPlus(ppPlusMembership);
+      m={...m,...transferred,status:ppNormalizePlusStatus(transferred.status)};
+      ppWriteLocalPlus(m);
       loaded=true;
     }
   }
   if(!backendAvailable&&!loaded){
     const local=ppReadLocalPlus();
-    if(local)ppPlusMembership={...ppPlusMembership,...local,status:ppNormalizePlusStatus(local.status)};
+    if(local)m={...m,...local,status:ppNormalizePlusStatus(local.status)};
   }
+
+  m._uid=authUser?.id||currentUser?.id||'';ppPlusMembership=m;
 
   // Expired is based ONLY on the selected user's own expires_at. Master OFF is only
   // a temporary global override and must not mutate an individual active record.
@@ -3714,13 +3719,14 @@ function ppAlertLimitPopup(productId){
 }
 function ppDealAlertLimitUpsell(productId){ppAlertLimitPopup(productId)}
 async function ppLoadMyPlan(){
-  ppPlan={plan:'free',pro_active:false,pro_expires_at:null,offer:'new',renewal_window:false};
+  /* V465: set once when read (no free-plan flash while it loads) */
+  const base={plan:'free',pro_active:false,pro_expires_at:null,offer:'new',renewal_window:false};
   try{
-    if(!supabaseClient||!currentUser)return ppPlan;
+    if(!supabaseClient||!currentUser){ppPlan=base;return ppPlan;}
     const q=await supabaseClient.rpc('pp_get_my_plan');
     const row=Array.isArray(q.data)?q.data[0]:q.data;
-    if(!q.error&&row)ppPlan={...ppPlan,...row};
-  }catch(e){}
+    ppPlan=!q.error&&row?{...base,...row}:base;
+  }catch(e){ppPlan=base;}
   return ppPlan;
 }
 
