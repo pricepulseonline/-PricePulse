@@ -1,9 +1,10 @@
-// PricePulse gift cards - partner checkout (Hubble SDK). V4, 1 Dec 2026 (JWT SSO + webhook + store API sync + fresh rate). Deploy with Verify JWT OFF
+// PricePulse gift cards - partner checkout (Hubble SDK). V5, 2 Dec 2026 (JWT SSO + webhook + store API sync + fresh rate + card codes). Deploy with Verify JWT OFF
 // (Hubble's webhook has no Supabase login; the site call is checked here with the user's own token).
 // Secrets (Supabase > Edge Functions > Secrets, never in chat or in the site):
 //   HUBBLE_CLIENT_ID, HUBBLE_APP_SECRET - SDK credentials (staging and production are different)
 //   HUBBLE_JWT_PRIVATE_KEY              - our RSA private key (PEM). Its public key is uploaded in Hubble's Integration Portal
 //   HUBBLE_WEBHOOK_SECRET               - from Hubble, checks the X-Verify signature of webhooks
+//   GIFT_CODE_KEY                       - any long random text (32+ characters); locks the card number + PIN we keep for the shopper
 //   GIFT_SYNC_KEY                       - any long random text; the daily Cron job sends it in header x-sync-key
 // Admin > Wallet & Rewards > Gift cards decides the mode (off / sdk) and the environment (staging / production / demo).
 //
@@ -17,7 +18,8 @@
 //    -> Hubble public store API (header X-CLIENT-ID = HUBBLE_CLIENT_ID, no login) -> every ACTIVE brand with OUR User %
 //    -> pp_gift_hubble_upsert: new brands added, User % updated, missing ones hidden.
 // 4) Rate: POST {action:"rate", brand:"<our brand id>"} (no login) -> fresh User %, min/max from Hubble voucher-product,
-//    saved to pp_gift_offers too. The brand page calls it before Buy.
+//    saved to pp_gift_offers only in production (staging rates are test data). The brand page calls it before Buy.
+// 5) Codes: POST {action:"codes", ref} with the user's Authorization -> that user's own card number + PIN (AES-GCM, key GIFT_CODE_KEY).
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
@@ -98,8 +100,25 @@ async function freshRate(s: any, brand: string) {
   const st = String(v.status || "").toUpperCase() === "ACTIVE" ? "ACTIVE" : "INACTIVE";
   const row: Record<string, unknown> = { status: st, synced_at: new Date().toISOString(), updated_at: new Date().toISOString() };
   if (ud != null) row.user_disc = ud; if (num(ac.minAmount) != null) row.min_value = num(ac.minAmount); if (num(ac.maxAmount) != null) row.max_value = num(ac.maxAmount);
-  await s.from("pp_gift_offers").update(row).eq("vendor", "hubble").eq("vendor_brand_id", of.vendor_brand_id);  // not the RPC: Admin's "last sync" stays the daily sync
+  const { data: cf } = await s.from("pp_gift_config").select("sdk_env").eq("id", 1).maybeSingle();
+  if (cf?.sdk_env === "production") await s.from("pp_gift_offers").update(row).eq("vendor", "hubble").eq("vendor_brand_id", of.vendor_brand_id);  // staging = shown only, never saved
   return { ok: true, fresh: true, user_disc: ud ?? of.user_disc, min: num(ac.minAmount) ?? of.min_value, max: num(ac.maxAmount) ?? of.max_value, status: st };
+}
+// ---- card codes: locked with AES-GCM before they reach the database; only the order's own user can open them ----
+let CK: CryptoKey | null = null;
+async function codeKey() { CK ||= await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", enc.encode(env("GIFT_CODE_KEY"))), "AES-GCM", false, ["encrypt", "decrypt"]); return CK; }
+async function lockCodes(v: any[]) {
+  if (!env("GIFT_CODE_KEY")) return null;
+  const list = v.map((x) => ({ n: String(x.cardNumber ?? x.voucherCode ?? x.code ?? ""), p: String(x.cardPin ?? x.pin ?? ""), t: x.validTill ?? null, a: x.amount ?? null })).filter((x) => x.n);
+  if (!list.length) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await codeKey(), enc.encode(JSON.stringify(list))));
+  return b64(iv) + "." + b64(ct);
+}
+async function openCodes(t: string) {
+  const [a, b] = String(t || "").split("."); if (!a || !b) return null;
+  const un = (x: string) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: un(a) }, await codeKey(), un(b))));
 }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -148,13 +167,14 @@ async function webhook(req: Request) {
     ({ data: row } = await q.order("created_at", { ascending: false }).limit(1).maybeSingle());
   }
   const pay = b.amount != null && b.discountAmount != null ? Number(b.amount) - Number(b.discountAmount) : null;
+  const codes = st === "delivered" && v.length ? await lockCodes(v).catch(() => null) : null;
   if (row) {
     const info = { ...(row.info || {}), hook, ...(row.ref && row.ref !== ref ? { site_ref: row.ref } : {}) };
-    const { error } = await s.from("pp_gift_orders").update({ status: st, ref, info, ...(pay != null ? { pay } : {}), ...(brand && String(row.brand_id || "").startsWith("hubble:") ? { brand_id: brand } : {}) }).eq("id", row.id);
+    const { error } = await s.from("pp_gift_orders").update({ status: st, ref, info, ...(pay != null ? { pay } : {}), ...(codes ? { codes_enc: codes } : {}), ...(brand && String(row.brand_id || "").startsWith("hubble:") ? { brand_id: brand } : {}) }).eq("id", row.id);
     if (error) { console.log("[gift hook] update failed", ref, error.message); return out({ ok: false, error: error.message }, 500); }
   } else if (uid) {
     // brand not known yet = still save the order (My orders + Admin count); brand_id shows Hubble's name until a later event fills it
-    const { error } = await s.from("pp_gift_orders").insert({ user_id: uid, brand_id: brand || "hubble:" + String(b.brandName || pbid || "unknown").slice(0, 60), amount: b.amount ?? null, pay, mode: "sdk", status: st, ref, info: { hook } });
+    const { error } = await s.from("pp_gift_orders").insert({ user_id: uid, brand_id: brand || "hubble:" + String(b.brandName || pbid || "unknown").slice(0, 60), amount: b.amount ?? null, pay, mode: "sdk", status: st, ref, info: { hook }, ...(codes ? { codes_enc: codes } : {}) });
     if (error) { console.log("[gift hook] insert failed", ref, error.message); return out({ ok: false, error: error.message }, 500); }
   } else console.log("[gift hook] no match", ref, b.orderStatus, "keys:", Object.keys(b).join(","), "user:", String(b.userId || "").slice(0, 8), "voucher keys:", v[0] ? Object.keys(v[0]).filter((k) => !/pin|cardnumber|code/i.test(k)).join(",") : "none");
   return out({ ok: true });
@@ -176,6 +196,18 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   let body: any = {};
   try { body = await req.json(); } catch { return out({ ok: false, error: "bad json" }, 400); }
   if (body.action === "rate") return out(await freshRate(db(), String(body.brand || "").slice(0, 80)));
+  if (body.action === "codes") {
+    const s = db(), jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+    const { data: ud } = jwt ? await s.auth.getUser(jwt) : { data: null };
+    const uid = ud?.user?.id; if (!uid) return out({ ok: false, error: "sign in" }, 401);
+    let q = s.from("pp_gift_orders").select("id,ref,status,codes_enc,info,brand_id,created_at").eq("user_id", uid);
+    q = body.id ? q.eq("id", Number(body.id)) : q.eq("brand_id", String(body.brand || "")).gte("created_at", new Date(Date.now() - 2 * 3600e3).toISOString());
+    const { data: o } = await q.order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (!o) return out({ ok: true, status: "none" });
+    if (!o.codes_enc) return out({ ok: true, status: o.status, id: o.id });
+    try { return out({ ok: true, status: o.status, id: o.id, cards: await openCodes(o.codes_enc), till: o.info?.hook?.valid_till ?? null }); }
+    catch { return out({ ok: false, error: "code key changed" }, 500); }
+  }
   if (body.action !== "url") return out({ ok: false, error: "unknown action" }, 400);
 
   // ---- site asks for the checkout link ----
@@ -211,7 +243,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   } catch (e) { return out({ ok: false, error: "key error: " + (e as Error).message }, 500); }
   const q = new URLSearchParams({ clientId: cid, appSecret: sec, token });
   const amt = Math.round(Number(body.amount) || 0);
-  if (pid) { if (amt > 0 && amt <= 10000) q.set("amount", String(amt)); q.set("showBackButton", "true"); q.set("exitOnBack", "true"); }
+  if (pid) { if (amt > 0 && amt <= 10000) { q.set("amount", String(amt)); q.set("skipToPayment", "true"); } q.set("showBackButton", "true"); q.set("exitOnBack", "true"); }
   const url = (BASE[cf.sdk_env] || BASE.staging) + (pid ? "buy/" + encodeURIComponent(pid) : "") + "?" + q.toString();
   return out({ ok: true, url, env: cf.sdk_env });
 });

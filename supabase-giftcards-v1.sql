@@ -1265,9 +1265,12 @@ end $$;
 revoke all on function public.pp_gift_order_log(jsonb) from public, anon;
 grant execute on function public.pp_gift_order_log(jsonb) to authenticated;
 
+-- 2 Dec: card number + PIN for the shopper's own order page. Locked (AES-GCM) by the gift-sdk Edge Function with secret GIFT_CODE_KEY
+-- before it is saved; the database never holds a readable code. Only gift-sdk {action:"codes"} opens it, and only for the order's own user.
+alter table public.pp_gift_orders add column if not exists codes_enc text;
 create or replace function public.pp_gift_my_orders()
 returns jsonb language sql stable security definer set search_path=public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'brand',o.brand_id,'name',b.name,'thumb',b.thumb_url,'amount',o.amount,'pay',o.pay,'status',o.status,'at',o.created_at,'demo',coalesce(o.ref,'') like 'DEMO-%') order by o.created_at desc),'[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'brand',o.brand_id,'name',b.name,'thumb',b.thumb_url,'amount',o.amount,'pay',o.pay,'status',o.status,'at',o.created_at,'demo',coalesce(o.ref,'') like 'DEMO-%','code',o.codes_enc is not null) order by o.created_at desc),'[]')
   from public.pp_gift_orders o left join public.pp_gift_brands b on b.id=o.brand_id where o.user_id=auth.uid();
 $$;
 revoke all on function public.pp_gift_my_orders() from public, anon;
