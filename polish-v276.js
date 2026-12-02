@@ -371,8 +371,13 @@ function gcTiltBind(root){
 function gcAmounts(b){
   let a=(b.denoms||[]).map(Number).filter(v=>v>0);
   if(b.denom_type==='FLEXIBLE'||!a.length){const mn=Number(b.min_value)||0,mx=Number(b.max_value)||1e9;a=[500,1000,2000,2500,5000,10000].filter(v=>v>=mn&&v<=mx);if(!a.length&&mn)a=[mn];}
-  return [...new Set(a)].sort((x,y)=>x-y).slice(0,10);
+  return [...new Set(a)].sort((x,y)=>x-y).slice(0,6);
 }
+/* 2 Dec: amount box on every brand. Fixed-amount brands accept only the amounts the brand sells (null = any amount in range). */
+function gcAllowed(b){if(!b||b.denom_type==='FLEXIBLE')return null;const a=[...new Set((b.denoms||[]).map(Number).filter(v=>v>0))].sort((x,y)=>x-y);return a.length?a:null;}
+function gcOwnHint(b){const al=gcAllowed(b);if(!al)return `Any amount from ${M(Number(b.min_value)||1)} to ${M(Number(b.max_value)||0)}`;
+  return al.length===1?`This card comes in ${M(al[0])} only`:'Available: '+al.slice(0,12).map(v=>M(v)).join(', ')+(al.length>12?'…':'');}
+function gcOwnMin(b){const al=gcAllowed(b);return al?al[0]:(Number(b.min_value)||1);}
 /* V314: each brand has its own page (#/gift-cards/<id>). The old popup is gone: same card, amounts and checkout, plus
    key facts, a "Stack the savings" calculator, tabs, products we track on that store and similar brands. */
 const gcStoreName=b=>String(b.name||'').replace(/\s+shopping$/i,'').trim();
@@ -420,7 +425,7 @@ function gcBrandHTML(b){
       <ul class="ppg-bp-facts">${facts.map(f=>`<li><i aria-hidden="true">${f[0]}</i>${H(f[1])}</li>`).join('')}</ul>
     </div>
     <aside class="ppg-bp-r" aria-label="Checkout"><div class="ppg-bp-buy">${am.length||flex?`<div class="ppg-ord"><div class="ppg-k">YOUR ORDER</div>
-      ${flex?`<div class="ppg-ord-in"><span>₹</span><input id="ppgOwn" type="text" aria-label="Gift card amount" inputmode="numeric" autocomplete="off" value="${GC.amt?Number(GC.amt).toLocaleString('en-IN'):''}" data-ppg-own></div><div class="ppg-mm" id="ppgOwnMsg">Any amount from ${M(b.min_value)} to ${M(b.max_value)}</div>`:''}
+      <div class="ppg-ord-in"><span>₹</span><input id="ppgOwn" type="text" aria-label="Gift card amount" inputmode="numeric" autocomplete="off" placeholder="${gcOwnMin(b).toLocaleString('en-IN')}" value="${GC.ownSet&&GC.amt?Number(GC.amt).toLocaleString('en-IN'):''}" data-ppg-own></div><div class="ppg-mm" id="ppgOwnMsg">${H(gcOwnHint(b))}</div>
       <div class="ppg-dn" role="radiogroup" aria-label="Gift card amount">${am.map(v=>`<button type="button" role="radio" aria-checked="${v===GC.amt}" class="${v===GC.amt?'is-on':''}" data-ppg-amt="${v}"><span>${M(v)}</span><small data-ppg-cs="${v}"></small></button>`).join('')}</div></div>`:''}<div id="ppgQ" class="ppg-q" aria-live="polite"></div>
       <ul class="ppg-bp-tr"><li>Delivered by email</li><li>No refund once delivered</li></ul></div></aside>
     <div class="ppg-bp-m">
@@ -485,12 +490,14 @@ function gcStackDraw(){
 let gcOwnT=0;
 function gcOwn(inp){
   const b=GC.cur,msg=document.getElementById('ppgOwnMsg');if(!b||!msg)return;
-  const raw=String(inp.value).replace(/[^\d]/g,''),v=Number(raw),mn=Number(b.min_value)||1,mx=Number(b.max_value)||1e9,ok=`Any amount from ${M(mn)} to ${M(mx)}`;
+  const raw=String(inp.value).replace(/[^\d]/g,''),v=Number(raw),mn=Number(b.min_value)||1,mx=Number(b.max_value)||1e9,al=gcAllowed(b),ok=gcOwnHint(b);
+  const buy=on=>{const x=document.querySelector('[data-ppg-buy]');if(x)x.disabled=!on;};
   if(raw&&inp.value!==v.toLocaleString('en-IN')){inp.value=v.toLocaleString('en-IN');}
-  if(!raw){msg.textContent=ok;msg.classList.remove('is-err');return;}
-  if(!(v>=mn&&v<=mx)){msg.textContent=`Enter an amount between ${M(mn)} and ${M(mx)}`;msg.classList.add('is-err');return;}
-  msg.textContent=ok;msg.classList.remove('is-err');
-  clearTimeout(gcOwnT);gcOwnT=setTimeout(()=>gcSetAmt(v),350);
+  clearTimeout(gcOwnT);
+  if(!raw){msg.textContent=ok;msg.classList.remove('is-err');buy(true);return;}
+  if(al?!al.includes(v):!(v>=mn&&v<=mx)){msg.textContent=al?(al.length===1?`This card comes in ${M(al[0])} only`:'Choose one of: '+al.slice(0,12).map(x=>M(x)).join(', ')+(al.length>12?'…':'')):`Enter an amount between ${M(mn)} and ${M(mx)}`;msg.classList.add('is-err');buy(false);return;}
+  msg.textContent=ok;msg.classList.remove('is-err');buy(true);GC.ownSet=true;
+  gcOwnT=setTimeout(()=>gcSetAmt(v),350);
 }
 function gcSetAmt(v){
   GC.amt=v;document.querySelectorAll('[data-ppg-amt]').forEach(b=>{const on=+b.dataset.ppgAmt===v;b.classList.toggle('is-on',on);b.setAttribute('aria-checked',on);});
@@ -524,7 +531,8 @@ function gcQuoteDraw(q){
   if(q.sdk){box.innerHTML=`<div class="ppg-wal is-soon"><span class="ppg-wal-ic">₹</span><div><b>Use wallet balance</b><small>Coming soon</small></div><i class="ppg-wal-sw" aria-hidden="true"></i></div><div class="ppg-k">PRICE DETAILS</div><div class="ppg-sum">
       <div><span>Gift card value</span><b>${M(F)}</b></div>
       <div><span>Gift card discount${disc>0?` <em>${pct(disc)}% off</em>`:''}</span><b class="is-g">${disc>0?'− '+M2(disc):'₹0'}</b></div>
-      <div class="is-tot"><span>You pay</span><b>${M2(sp)}</b></div></div>
+      <div class="is-tot"><span>You pay</span><b>${M2(sp)}</b></div>
+      <p class="${save>0?'is-g':''}">${save>0?`Net saving ${M2(save)} (${pct(save)}%).`:'You pay the card value.'}</p></div>
     <button type="button" class="ppg-pay" data-ppg-buy>Buy for ${M2(sp)} <span aria-hidden="true">→</span></button>
     <div class="ppg-pay-note">Sign in needed. Your gift card code comes by email and stays in My orders.</div>`;return;}
   box.innerHTML=`<div class="ppg-k">PRICE DETAILS</div><div class="ppg-sum">
@@ -580,7 +588,7 @@ async function renderGiftBrand(id){
   let key=id;try{key=decodeURIComponent(id);}catch(_){}
   const b=L&&L.find(x=>x.id===key);
   if(!b){window.ppShowPage('gift-cards',`<div class="ppx-product ppx-list-page container pp-gift-page">${crumbs([['Gift Cards','#/gift-cards'],['Not found','']])}<div class="ppf-cp-empty"><b>This gift card is not listed right now</b><span><a href="#/gift-cards">See all gift cards</a></span></div></div>`);document.title='Gift card not found | PricePulse';return;}
-  GC.cur=b;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||0);GC.pm=GC.pm||'upi';
+  GC.cur=b;GC.ownSet=false;const am=gcAmounts(b);GC.amt=am.includes(1000)?1000:(am[0]||Number(b.min_value)||0);GC.pm=GC.pm||'upi';
   window.ppShowPage('gift-cards',gcBrandHTML(b));scrollTo(0,0);
   document.title=b.name+' gift card | PricePulse';
   gcTiltBind(document);gcQuote();gcStackDraw();gcChipSaves(b);gcBarBind();active();
@@ -637,6 +645,8 @@ async function renderGiftBuy(id){
   /* 2 Dec: the partner's payment page in a narrow card (its phone layout: one clean Pay page, no search bar, no sheet over another page) */
   if(!GC.demo)fr.classList.add('is-pay');
   fr.innerHTML=gcLoadBox+'<iframe id="ppgCoIf" title="Secure checkout" allow="clipboard-write *; payment *" src="'+H(url)+'"></iframe>';
+  if(!GC.demo)requestAnimationFrame(()=>{const lk=document.getElementById('ppgCoLk'),r=fr.getBoundingClientRect(),need=(lk?lk.getBoundingClientRect().bottom:r.bottom)-innerHeight+8,max=r.top-((typeof stickOff==='function'?stickOff():64)+8);
+    if(need>0&&max>0)scrollBy({top:Math.min(need,max),behavior:'smooth'});});
 }
 /* 2 Dec: help (#/gift-cards/help) = the partner's own Help & support page, signed in as this user. Orders, payments and refunds are answered by the partner. */
 function gcHelpUrl(u){const i=String(u||'').indexOf('?');return i>0&&/^https:\/\/sdk\.(dev\.)?myhubble\.money\//.test(u)?u.slice(0,i).replace(/\/?$/,'/')+'help'+u.slice(i):'';}
@@ -909,7 +919,7 @@ document.addEventListener('click',e=>{
   if(t.closest('[data-ppg-tobuy]')){const x=document.querySelector('.ppg-bp-buy');if(x)scrollTo({top:x.getBoundingClientRect().top+scrollY-(stickOff()+12),behavior:'smooth'});return;}
   const tb=t.closest('[data-ppg-tab]');if(tb){const k=tb.dataset.ppgTab;document.querySelectorAll('[data-ppg-tab]').forEach(x=>{const on=x===tb;x.classList.toggle('is-on',on);x.setAttribute('aria-selected',on);});document.querySelectorAll('.ppg-bp-tp').forEach(x=>{x.hidden=x.id!=='ppgP-'+k;});return;}
   const cg=t.closest('[data-ppg-catgo]');if(cg){GC.cats=true;GC.view=cg.dataset.ppgCatgo;GC.q='';GC.exp=false;GC.backY=null;GC.goBody=true;location.hash='#/gift-cards';return;}
-  const am=t.closest('[data-ppg-amt]');if(am){const ow=document.querySelector('[data-ppg-own]');if(ow){clearTimeout(gcOwnT);ow.value=Number(am.dataset.ppgAmt).toLocaleString('en-IN');const m=document.getElementById('ppgOwnMsg'),b=GC.cur;if(m&&b){m.textContent=`Any amount from ${M(Number(b.min_value)||1)} to ${M(Number(b.max_value)||0)}`;m.classList.remove('is-err');}}gcSetAmt(+am.dataset.ppgAmt);return;}
+  const am=t.closest('[data-ppg-amt]');if(am){const ow=document.querySelector('[data-ppg-own]');if(ow){clearTimeout(gcOwnT);GC.ownSet=true;ow.value=Number(am.dataset.ppgAmt).toLocaleString('en-IN');const m=document.getElementById('ppgOwnMsg'),b=GC.cur;if(m&&b){m.textContent=gcOwnHint(b);m.classList.remove('is-err');}}gcSetAmt(+am.dataset.ppgAmt);return;}
   const pm=t.closest('[data-ppg-pm]');if(pm){GC.pm=pm.dataset.ppgPm;const q=GC.cur&&GCQ[GC.cur.id+'|'+GC.amt];if(q)gcQuoteDraw(q);return;}
   if(t.closest('[data-ppg-notify]')){const f=document.getElementById('ppGiftNotify'),i=document.getElementById('ppGiftEmail');if(f){scrollTo({top:f.getBoundingClientRect().top+scrollY-(stickOff()+120),behavior:'smooth'});setTimeout(()=>i&&i.focus({preventScroll:true}),400);}return;}
   const cb=t.closest('[data-ppg-cats]');if(cb){gcToggleCats();return;}
