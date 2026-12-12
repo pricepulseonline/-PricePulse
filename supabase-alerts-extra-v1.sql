@@ -1,7 +1,6 @@
 -- PricePulse AI-PLAN Q10 (back-in-stock alert) + M (price alerts on Telegram) + P8 (weekly price email, opt-in).
 -- Run ONCE in Supabase > SQL Editor (after supabase-telegram-v1.sql). Old deal-alert tables/functions are NOT changed.
--- Sending: Edge Function "alerts-extra" (cron every hour, below). Uses BREVO_API_KEY + ALERT_FROM (same as send-deal-alerts)
--- and TELEGRAM_BOT_TOKEN.
+-- Sending: Edge Function "send-deal-alerts" (every 10 min; M moved there 5 Dec 2026, alerts-extra removed - supabase-telegram-alerts-v2.sql).
 
 -- ---------- Q10: back in stock ----------
 create table if not exists public.pp_stock_alerts (
@@ -116,16 +115,3 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.pp_best_now(text[]) from public, anon, authenticated;
 
--- cron: every hour at :40
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') and exists (select 1 from pg_extension where extname = 'pg_net') then
-    if exists (select 1 from cron.job where jobname = 'alerts-extra') then perform cron.unschedule('alerts-extra'); end if;
-    perform cron.schedule('alerts-extra', '40 * * * *',
-      $job$ select net.http_post(url := 'https://akdrydxbvdtadmcphhxj.supabase.co/functions/v1/alerts-extra',
-        headers := '{"Content-Type":"application/json"}'::jsonb, body := '{}'::jsonb, timeout_milliseconds := 5000) $job$);
-  else
-    raise notice 'pg_cron / pg_net not enabled: add the job in Supabase > Integrations > Cron instead (every hour, POST alerts-extra).';
-  end if;
-end $$;
--- After deploy: update pp_tg_settings set bot_username = 'YourBotName';   (without @)

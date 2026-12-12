@@ -100,7 +100,10 @@ begin
       end if;
     end loop;
     if jsonb_array_length(v_cat) = 0 and jsonb_array_length(r.category) > 0 then v_cat := r.category; end if;
-    if jsonb_array_length(v_img) = 0 and jsonb_array_length(coalesce(r.images,'[]'::jsonb)) > 0 then v_img := r.images; end if;
+    -- 4 Dec 2026: photos of ALL stores together (was: only the first store's), each link once, max 24; the site keeps the best 4
+    for src in select e.value #>> '{}' from jsonb_array_elements(coalesce(r.images,'[]'::jsonb)) e loop
+      if src is not null and jsonb_array_length(v_img) < 24 and not (v_img ? src) then v_img := v_img || to_jsonb(src); end if;
+    end loop;
   end loop;
   -- disagreeing fields: dropped (an Admin-approved value was already protected above)
   for k in select unnest(v_bad) loop

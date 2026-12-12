@@ -1,6 +1,6 @@
 // PricePulse AI-PLAN Q1: Telegram bot - a shopper sends any product link, the bot answers with the same result as the
 // Price Check page (AI link compare engine: only real links, prices read by our server, cached for everyone).
-// Secrets: TELEGRAM_BOT_TOKEN (same bot as telegram-deals is fine), TELEGRAM_WEBHOOK_SECRET (any long random text).
+// Secrets: TELEGRAM_BOT_TOKEN (same bot as social-post), TELEGRAM_WEBHOOK_SECRET (any long random text).
 // M (price alerts on Telegram): "/start <code>" from the site's "Get alerts on Telegram" button links this chat to the account; "/stop" unlinks.
 // Deploy with "Verify JWT" OFF. Then set the webhook ONCE (open in a browser, put your token + secret):
 //   https://api.telegram.org/bot<TOKEN>/setWebhook?url=https://akdrydxbvdtadmcphhxj.supabase.co/functions/v1/telegram-bot&secret_token=<SECRET>

@@ -35,7 +35,7 @@ as $$
     select category from public.pp_catalog_products where product_id = p_product_id
   ),
   d as (
-    select c.product_id, p.name, p.image_url, c.retailer, c.price,
+    select c.product_id, p.name, public.pp_photo_of(p) as image_url, c.retailer, c.price,   -- 6 Dec 2026: same photo as the site (supabase-ext-photos-site-v1.sql first)
            round(a.avg_price)::int as avg30,
            round(a.avg_price - c.price)::int as drop_rs,
            round(((a.avg_price - c.price) / a.avg_price * 100)::numeric, 1) as drop_pct,

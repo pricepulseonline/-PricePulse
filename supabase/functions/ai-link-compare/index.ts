@@ -2,7 +2,7 @@
 // Site (Price Check page) sends {url, cat}. Answer = same shape the extension gives the site:
 //   {ok, product:{title,brand,variant,image,store,storeName,price,mrp,category[]}, rows:[{store,url,price,mrp,inStock,seenAt,match,src:'web'}], offers:[]}
 // Secrets (Supabase > Edge Functions > Secrets): ANTHROPIC_API_KEY and/or GEMINI_API_KEY (at least one). Never put keys in the site or in chat.
-// Modes: compare (Price Check page, everyone), fill (Admin AI fill, admin only: {url, mode:'fill'}), expand (short share link -> real link, free), offer (admin: offer text -> fields), caption (admin: Instagram caption from our facts), reel (admin: reel hooks + script from our deal facts).
+// Modes: compare (Price Check page, everyone), fill (Admin AI fill, admin only: {url, mode:'fill'}), expand (short share link -> real link, free), offer (admin: offer text -> fields).
 // Settings: table pp_ai_settings (SQL supabase-ai-link-v1.sql) - on/off, model, budget cap, per-IP limit, cache hours, rates.
 // Test: POST {"url":"<store link>","dry":true} returns the engine answer without saving the cache (usage is still logged).
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -557,60 +557,6 @@ export async function runOffer(text: string, cfg: RunCfg) {
   return { ok: true, offers, usages, provider: model };
 }
 
-/* ---------------- Admin: Instagram caption from OUR facts only (AI-PLAN G) ---------------- */
-const SYS_CAP = "You write short Instagram captions for PricePulse, an Indian price-comparison site. Use ONLY the facts given. Never add a price, discount, date or claim that is not in the facts. No fake urgency. Answer with JSON only.";
-export function capFacts(f: any) {
-  const n = (v: any) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? Math.round(x) : null; };
-  return { name: String(f?.name || "").slice(0, 140), store: String(f?.store || "").slice(0, 40), price: n(f?.price), avg30: n(f?.avg30), low30: n(f?.low30),
-    pct_below_avg: Number.isFinite(Number(f?.pct)) ? Math.round(Number(f.pct) * 10) / 10 : null, lowest_in_30_days: !!f?.lowest, checked: String(f?.checked || "").slice(0, 40), category: String(f?.category || "").slice(0, 30) };
-}
-export function buildCapPrompt(f: any, lang: string) {
-  return `Facts (JSON): ${JSON.stringify(f)}
-Write one Instagram caption in ${lang === "hinglish" ? "Hinglish (Hindi words in English letters, simple)" : "simple English"} for a deal post:
-- 3 to 5 short lines, 1-2 emojis max, first line is a hook about the price fact.
-- Mention the price and store exactly as given. If lowest_in_30_days is true you may say "lowest in 30 days"; otherwise only the % below average.
-- End with: "Price checked ${f.checked || "today"}, may change. Link in bio. #ad"
-Also give 8 to 12 relevant hashtags (no spaces inside a tag).
-Reply with ONLY: {"caption":"","hashtags":["#..."]}`;
-}
-// every rupee amount in the caption must be one of our numbers, else the caption is refused
-export function capSafe(caption: string, f: any) {
-  const ok = new Set([f.price, f.avg30, f.low30].filter(Boolean).map((x: number) => String(x)));
-  const nums = [...String(caption).matchAll(/(?:₹|rs\.?\s?|inr\s?)([\d,]+)/gi)].map((m) => m[1].replace(/,/g, ""));
-  return nums.every((x) => ok.has(x));
-}
-export async function runCaption(facts: any, lang: string, cfg: RunCfg) {
-  const f = capFacts(facts);
-  if (!f.name || !f.price) return { ok: false, error: "name and price needed", usages: [] as Usage[], provider: "" };
-  const tries = plan(cfg, false);
-  if (!tries.length) return { ok: false, error: "no api key", usages: [] as Usage[], provider: "" };
-  const { ai, usages, model } = await firstGood(buildCapPrompt(f, lang), SYS_CAP, [], tries, (o) => typeof o.ident?.caption === "string" && o.ident.caption.length > 10 && capSafe(o.ident.caption, f));
-  if (!ai || ai.error) return { ok: false, error: ai?.error || "no answer", usages, provider: model };
-  if (!capSafe(ai.ident.caption, f)) return { ok: false, error: "AI used a price that is not ours - use the plain caption", usages, provider: model };
-  const tags = (Array.isArray(ai.ident.hashtags) ? ai.ident.hashtags : []).map((t: any) => "#" + String(t).replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "")).filter((t: string) => t.length > 2).slice(0, 12);
-  return { ok: true, caption: String(ai.ident.caption).slice(0, 1200), hashtags: tags, usages, provider: model };
-}
-
-/* ---------------- Admin: reel hooks + short script from our deal facts (AI-PLAN I) ---------------- */
-export async function runReel(list: any[], lang: string, cfg: RunCfg) {
-  const facts = (Array.isArray(list) ? list : []).slice(0, 3).map(capFacts).filter((f) => f.name && f.price);
-  if (!facts.length) return { ok: false, error: "no deals", usages: [] as Usage[], provider: "" };
-  const tries = plan(cfg, false);
-  if (!tries.length) return { ok: false, error: "no api key", usages: [] as Usage[], provider: "" };
-  const prompt = `Deals (JSON, verified by PricePulse): ${JSON.stringify(facts)}
-Write for a short Instagram/YouTube reel in ${lang === "english" ? "simple English" : "Hinglish (Hindi in English letters)"} by a price-comparison channel.
-1) 5 scroll-stopping hooks (max 12 words each) about checking the REAL price before buying (real vs fake discount, 30-day average, lowest price).
-2) One script for about 30 seconds covering these deals: hook, each deal (price + store + the fact), end line "Price check karo PricePulse par, link bio me" (or English).
-Use ONLY the numbers in the deals. No other prices, no "sale ending soon", no claims about quality.
-Reply with ONLY: {"hooks":["",""],"script":""}`;
-  const allOk = (t: string) => facts.some((f) => capSafe(t, f)) && [...String(t).matchAll(/(?:₹|rs\.?\s?)([\d,]+)/gi)].every((m) => facts.some((f) => [f.price, f.avg30, f.low30].filter(Boolean).map(String).includes(m[1].replace(/,/g, ""))));
-  const good = (o: AiOut) => Array.isArray(o.ident?.hooks) && typeof o.ident?.script === "string" && allOk(o.ident.script + " " + o.ident.hooks.join(" "));
-  const { ai, usages, model } = await firstGood(prompt, SYS_CAP, [], tries, good);
-  if (!ai || ai.error) return { ok: false, error: ai?.error || "no answer", usages, provider: model };
-  if (!good(ai)) return { ok: false, error: "AI used a price that is not ours - try again", usages, provider: model };
-  return { ok: true, hooks: ai.ident.hooks.map((h: any) => String(h).slice(0, 140)).slice(0, 6), script: String(ai.ident.script).slice(0, 2500), usages, provider: model };
-}
-
 /* ---------------- short share links (phone apps share these) -> the real product link ---------------- */
 // Only the redirect address is read (redirect: manual), never the page itself - also for amzn.in.
 export const SHORT = /^(amzn\.in|amzn\.to|amzn\.eu|a\.co|dl\.flipkart\.com|fkrt\.it|fkrt\.cc|fktr\.in|myntr\.it|ajio\.me|ajiio\.in|nyk\.aa|nykaa\.me|bit\.ly|tinyurl\.com|t\.co|cutt\.ly|shorturl\.at|meesho\.com\/s|wsli\.nk|extp\.in|bitli\.in|ekaro\.in|earnkaro\.com)$/i;
@@ -654,11 +600,10 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
     if (!/^https?:\/\//i.test(url)) return out({ ok: false, error: "not a link" }, 400);
     return out({ ok: true, url: isShort(url) ? await expand(url) : url });
   }
-  const mode = body.mode === "fill" ? "fill" : body.mode === "offer" ? "offer" : body.mode === "caption" ? "caption" : body.mode === "reel" ? "reel" : "compare";
+  const mode = body.mode === "fill" ? "fill" : body.mode === "offer" ? "offer" : "compare";
   const offerText = String(body.text || "").trim().slice(0, 4000);
   let key = "";
   if (mode === "offer") { if (offerText.length < 8) return out({ ok: false, error: "no text" }, 400); key = "offer"; }
-  else if (mode === "caption" || mode === "reel") { key = mode; }
   else { try { if (!/^https?:\/\//i.test(url)) throw 0; key = linkKey(url); } catch { return out({ ok: false, error: "not a link" }, 400); } }
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -715,8 +660,6 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   let res: any;
   try {
     if (mode === "offer") res = await runOffer(offerText, cfg);
-    else if (mode === "caption") res = await runCaption(body.facts || {}, body.lang === "hinglish" ? "hinglish" : "english", cfg);
-    else if (mode === "reel") res = await runReel(body.facts || [], body.lang === "english" ? "english" : "hinglish", cfg);
     else {
       const real = isShort(url) ? await expand(url) : url;
       res = mode === "fill" ? await runFill(real, cfg) : await run(real, cat, cfg);
@@ -728,7 +671,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req) => {
   const cost = costInr(usages, s.rates || {}, Number(s.usd_inr ?? 88));
   const sum = (k: "input" | "output" | "searches") => usages.reduce((a, u) => a + (u[k] || 0), 0);
   const { error: logErr } = await db.from("pp_ai_usage").insert({
-    ip_hash: ipHash, link_key: key, url: mode === "offer" ? offerText.slice(0, 200) : mode === "caption" ? String(body.facts?.name || "").slice(0, 200) : mode === "reel" ? "reel: " + (Array.isArray(body.facts) ? body.facts.map((f: any) => f?.name).join(", ") : "").slice(0, 190) : url.slice(0, 600), kind: viaBot ? "bot" : body.dry ? "test" : mode, model: usages.map((u) => u.model).join(" > ") || res.provider || "",
+    ip_hash: ipHash, link_key: key, url: mode === "offer" ? offerText.slice(0, 200) : url.slice(0, 600), kind: viaBot ? "bot" : body.dry ? "test" : mode, model: usages.map((u) => u.model).join(" > ") || res.provider || "",
     input_tokens: sum("input"), output_tokens: sum("output"), searches: sum("searches"),
     cost_inr: cost, ok: !!res.ok, rows: res.rows?.length || 0, priced: (res.rows || []).filter((x: any) => x.price != null).length,
     note: res.error ? String(res.error).slice(0, 200) : (res.dropped?.length ? JSON.stringify(res.dropped).slice(0, 900) : null),

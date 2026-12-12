@@ -17,7 +17,7 @@
   const shortUrl=u=>{try{const x=new URL(u);if(/#search=/.test(x.hash))return 'Name search: '+decodeURIComponent(x.hash.replace(/^#search=/,''));let path=x.pathname.replace(/\/ref=.*$/,'');if(path.length>60)path=path.slice(0,57)+'…';return x.hostname.replace(/^www\./,'')+path}catch(_){return String(u).slice(0,70)}};
 
   function install(){
-    const anchor=$('plusAdminCard');if(!anchor||$('ppGrowthAdmin'))return;
+    const anchor=$('proAdminCard');if(!anchor||$('ppGrowthAdmin'))return;
     const wrap=document.createElement('div');wrap.id='ppGrowthAdmin';wrap.className='growth-only';
     wrap.innerHTML=`
     <section class="pp-deals-admin-card pp-growth-card">
@@ -45,8 +45,8 @@
         <label>Ends<input id="ppSaleEnd" type="datetime-local" required></label>
         <label class="wide">Short note (optional)<input id="ppSaleNote" maxlength="80" placeholder="Biggest sale of the year"></label>
         <label class="wide">Sale page link on the store (V276, optional)<input id="ppSaleLink" type="url" maxlength="500" placeholder="https://www.amazon.in/greatindianfestival"></label>
-        <label>Theme colour (V276)<span class="pp-sale-colour"><input id="ppSaleColorPick" type="color" value="#f28a1e"><input id="ppSaleColor" maxlength="7" placeholder="auto"></span></label>
-        <label>Dark shade (V276)<span class="pp-sale-colour"><input id="ppSaleDarkPick" type="color" value="#1d1d1d"><input id="ppSaleDark" maxlength="7" placeholder="auto"></span></label>
+        <label>Theme colour (V276)<span class="pp-sale-colour"><input id="ppSaleColorPick" type="color" value="#E8B954"><input id="ppSaleColor" maxlength="7" placeholder="auto"></span></label>
+        <label>Dark shade (V276)<span class="pp-sale-colour"><input id="ppSaleDarkPick" type="color" value="#10211B"><input id="ppSaleDark" maxlength="7" placeholder="auto"></span></label>
         <label class="wide">Banner image URL (V276, optional, your own design only)<input id="ppSaleBanner" type="url" maxlength="500" placeholder="https://..."></label>
         <p class="full muted">Leave the colours empty to use the store's default colours. Never copy the store's own sale banner or logo artwork.</p>
         <div class="full pp-deals-checks"><label><input id="ppSaleActive" type="checkbox"> Active / show on website</label></div>
@@ -57,13 +57,13 @@
       <div id="ppSaleList" class="pp-deals-list"></div>
     </section>
     <section class="pp-deals-admin-card pp-growth-card" id="ppCbCard">
-      <div class="pp-deals-admin-head"><div><h2>Cashback (V278)</h2><p class="muted">Rates come from <b>Cuelinks every morning</b> (Edge Function <b>cuelinks-rates</b>): store + category + <b>brand</b> + model rows + <b>cap per sale</b>. There is <b>no store-wide rate</b>: a product with no matching rule shows no cashback. The shopper gets the <b>share</b> below of our commission. Synced rules count only for stores whose links go through Cuelinks (Links settings). <b>Amazon is never allowed.</b> Display only; payouts come with the wallet (Step 4).</p></div><span class="pp-deals-admin-badge">💸 CASHBACK</span></div>
+      <div class="pp-deals-admin-head"><div><h2>Cashback (V278)</h2><p class="muted">Rates come from <b>Cuelinks every morning</b> (Edge Function <b>cuelinks-rates</b>): store + category + <b>brand</b> + model rows + <b>cap per sale</b>. There is <b>no store-wide rate</b>: a product with no matching rule shows no cashback. The shopper gets the <b>share of their plan</b> below of our commission (saved in the plan data "membership", used by the site and the extension). Synced rules count only for stores whose links go through Cuelinks (Links settings). <b>Amazon is never allowed.</b> Display only; payouts come with the wallet (Step 4).</p></div><span class="pp-deals-admin-badge">💸 CASHBACK</span></div>
       <form id="ppCbSetForm" class="pp-deals-form" onsubmit="return false">
-        <label>Shopper share of our commission (%)<input id="ppCbShare" type="number" min="1" max="90" step="1" value="40"></label>
+        <label>Free: shopper share (%)<input id="ppCbShareFree" type="number" min="0" max="90" step="1" value="30"></label><label>Pro: shopper share (%)<input id="ppCbSharePro" type="number" min="1" max="90" step="1" value="50"></label>
         <label>Smallest amount shown (₹)<input id="ppCbMin" type="number" min="1" max="500" step="1" value="5"></label>
         <label class="wide">Last Cuelinks sync<input id="ppCbLast" readonly value="—"></label>
       </form>
-      <div class="pp-deals-actions"><button id="ppCbSetSave" type="button">Save share</button><button id="ppCbReload" type="button" class="ghost">Refresh</button></div>
+      <div class="pp-deals-actions"><button id="ppCbSetSave" type="button">Save shares</button><button id="ppCbReload" type="button" class="ghost">Refresh</button></div>
       <p id="ppCbSetMsg" class="muted" role="status"></p>
       <h3 class="pp-cb-h" style="margin:24px 0 8px;display:flex;align-items:center;gap:10px;font-size:16px">Stores (what the last sync saw)</h3>
       <div id="ppCbStores" class="pp-deals-list"></div>
@@ -110,7 +110,7 @@
     resetSale();
     [0,900,2200].forEach(t=>setTimeout(()=>{if(document.body.dataset.adminView==='growth')loadAll()},t));
   }
-  const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e'}};
+  const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F'}};
   async function loadAll(){await Promise.all([loadReqs(),loadSales(),loadCb(),loadFind()]);}
   /* V434 STEP 6: Find page answers (pp_admin_find_summary) */
   let findDays=7;
@@ -133,6 +133,7 @@
   const cbNeedSql=e=>missing(e)?'Run supabase-cashback-v278.sql once in Supabase, then refresh.':(e?.message||'Error');
   const ruleText=r=>[r.category==='*'?'any category':h(r.category),r.brands?`brand ${h(r.brands)}`:r.brand_rx?'brand rule':'',r.words?`name has ${h(r.words)}`:r.name_rx?'model / words rule':''].filter(Boolean).join(' · ');
   const payText=r=>Number(r.flat_amount)>0?`${rs(r.flat_amount)} flat`:Number(r.commission_pct)>0?`${Number(r.commission_pct)}%`:'no cashback';
+  let cbMem=null; /* plan data "membership" (supabase-plans-v3.sql: Free + Pro) */
   async function loadCb(){
     if(!ready())return;
     const [q,st,ap]=await Promise.all([api.rpc('pp_admin_list_cashback_rates'),api.rpc('pp_admin_cashback_status'),api.rpc('pp_public_settings')]);
@@ -140,10 +141,12 @@
     cbRows=Array.isArray(q.data)?q.data:[];cbStat=st.error?null:st.data;
     if(st.error)msg('ppCbSetMsg',cbNeedSql(st.error),true);
     const set=cbStat&&cbStat.settings||{};
-    if(set.share)$('ppCbShare').value=Math.round(Number(set.share)*100);if(set.min)$('ppCbMin').value=set.min;
+    const mem=!ap.error&&ap.data&&ap.data.membership;cbMem=mem&&mem.plans?mem:null;
+    if(cbMem){const pc=k=>Math.round((Number(cbMem.plans[k]&&cbMem.plans[k].cashback)||0)*100);$('ppCbShareFree').value=pc('free');$('ppCbSharePro').value=pc('pro');}
+    if(set.min)$('ppCbMin').value=set.min;
     $('ppCbLast').value=set.last_sync?new Date(set.last_sync).toLocaleString('en-IN'):'Not synced yet - deploy the Edge Function cuelinks-rates';
     const apps=!ap.error&&ap.data&&ap.data.apps||{};$('ppAppExt').value=apps.extension_url||'';$('ppAppAndroid').value=apps.android_url||'';
-    const ST={ok:['Cashback allowed','#137A52'],cashback_not_allowed:['Cashback NOT allowed by the store','#a33'],no_campaign:['No Cuelinks campaign found','#8a6d1f'],error:['Sync error','#a33']};
+    const ST={ok:['Cashback allowed','#148362'],cashback_not_allowed:['Cashback NOT allowed by the store','#E5484D'],no_campaign:['No Cuelinks campaign found','#8A6514'],error:['Sync error','#E5484D']};
     const camps=cbStat&&Array.isArray(cbStat.campaigns)?cbStat.campaigns:[];
     $('ppCbStores').innerHTML=camps.length?camps.map(c=>{const [t,col]=ST[c.status]||[c.status,'#555'];return `<article class="pp-deals-row"><div><h3>${h(c.store)} · <span class="pp-deals-chip" style="color:${col}">${h(t)}</span>${c.campaign_id?` <span class="pp-deals-chip">Cuelinks #${h(c.campaign_id)}</span>`:''}</h3><p>${c.rules||0} rules · ${c.unmatched||0} lines not understood${c.coupons_allowed===false?' · <b>Coupons not allowed</b>':''}${c.deals_allowed===false?' · <b>Deals not allowed</b>':''}${c.validation_time?` · validation ${h(c.validation_time)}`:''}${c.payment_time?` · payment ${h(c.payment_time)}`:''}${c.error?` · ${h(c.error)}`:''}</p></div></article>`;}).join(''):'<div class="pp-deals-row"><div><h3>No sync yet</h3><p>Deploy the Edge Function <b>cuelinks-rates</b> and run it once (see README).</p></div></div>';
     const lines=cbStat&&Array.isArray(cbStat.lines)?cbStat.lines.filter(l=>l.result==='unmatched'):[];
@@ -153,21 +156,27 @@
     $('ppCbSyncedN').textContent=syn.length;
     $('ppCbSynced').innerHTML=syn.map(r=>`<article class="pp-deals-row"><div><h3>${h(r.store)} · ${h(String(r.raw_name||'').slice(0,90))} · <span class="pp-deals-chip">${payText(r)}</span>${r.cap_amount?` <span class="pp-deals-chip">max ${rs(r.cap_amount)} / sale</span>`:''}</h3><p>${ruleText(r)} · priority ${r.priority}</p></div></article>`).join('');
   }
-  function eg(r){const sh=(Number($('ppCbShare').value)||40)/100;let c=Number(r.flat_amount)>0?Number(r.flat_amount):20000*Number(r.commission_pct)/100;if(Number(r.cap_amount)>0)c=Math.min(c,Number(r.cap_amount));const a=Math.floor(c*sh);return a>=5?'₹'+a.toLocaleString('en-IN'):'no cashback';}
+  function eg(r){const sh=(Number($('ppCbSharePro').value)||50)/100;let c=Number(r.flat_amount)>0?Number(r.flat_amount):20000*Number(r.commission_pct)/100;if(Number(r.cap_amount)>0)c=Math.min(c,Number(r.cap_amount));const a=Math.floor(c*sh);return a>=5?'₹'+a.toLocaleString('en-IN'):'no cashback';}
   async function loadNoMatch(){
     if(!ready())return;const box=$('ppCbNoMatch');box.innerHTML='<p class="muted">Checking…</p>';
     const q=await api.rpc('pp_admin_cashback_no_match');
-    if(q.error){box.innerHTML=`<p class="muted" style="color:#a33">${h(cbNeedSql(q.error))}</p>`;return}
+    if(q.error){box.innerHTML=`<p class="muted" style="color:#E5484D">${h(cbNeedSql(q.error))}</p>`;return}
     const l=Array.isArray(q.data)?q.data:[];
     box.innerHTML=l.length?l.map(x=>`<article class="pp-deals-row"><div><h3>${h(x.name)} · ${h(x.store)}</h3><p>${h(x.brand||'')} · ${h(x.category||'')} · ${h(x.why||'')}</p></div><div class="pp-deals-row-actions"><button type="button" class="ghost" data-cb-fix="${h(x.store)}|${h(x.category||'*')}|${h(x.brand||'')}">Add rule</button></div></article>`).join(''):'<p class="muted">Every product on a cashback store has a rule.</p>';
   }
   async function saveCbSet(){
-    if(!ready())return;const sh=Number($('ppCbShare').value),mn=Number($('ppCbMin').value);
-    if(!(sh>=1&&sh<=90)){msg('ppCbSetMsg','Share must be 1-90 %.',true);return}
-    const q=await api.rpc('pp_admin_save_cashback_settings',{p_share:sh/100,p_min:Math.round(mn)||5,p_campaigns:null});
+    if(!ready())return;const fr=Number($('ppCbShareFree').value),pr=Number($('ppCbSharePro').value),mn=Number($('ppCbMin').value);
+    if(!(fr>=0&&fr<=90&&pr>=1&&pr<=90)){msg('ppCbSetMsg','Each share must be 0-90 %.',true);return}
+    if(!cbMem){msg('ppCbSetMsg','Plan data "membership" is missing: run supabase-plans-v3.sql once in Supabase.',true);return}
+    const mem=JSON.parse(JSON.stringify(cbMem));mem.plans.free.cashback=fr/100;mem.plans.pro.cashback=pr/100;
+    const a=await api.rpc('pp_admin_save_setting',{set_key:'membership',set_value:mem,set_public:true});
+    if(a.error){msg('ppCbSetMsg',cbNeedSql(a.error),true);return}
+    /* smallest amount shown stays in the cashback setting (the old function also wants a share: the Pro share is passed, nothing reads it) */
+    const q=await api.rpc('pp_admin_save_cashback_settings',{p_share:pr/100,p_min:Math.round(mn)||5,p_campaigns:null});
     if(q.error){msg('ppCbSetMsg',cbNeedSql(q.error),true);return}
-    msg('ppCbSetMsg',`Saved. Shoppers now see ${sh}% of our commission (on the next page load).`);await loadCb();
+    msg('ppCbSetMsg',`Saved. Shoppers now see Free ${fr}% · Pro ${pr}% of our commission (on the next page load).`);await loadCb();
   }
+
   function clearCb(){['ppCbId','ppCbBrands','ppCbWords','ppCbPct','ppCbFlat','ppCbCap','ppCbNote'].forEach(i=>$(i).value='');$('ppCbCat').value='*';$('ppCbActive').checked=true;msg('ppCbMsg','');}
   async function saveCb(){
     if(!ready()){msg('ppCbMsg','Admin database access required.',true);return}

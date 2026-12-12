@@ -13,7 +13,7 @@
   const inr=v=>'₹'+Math.round(Number(v)).toLocaleString('en-IN');
   const opts=(l,sel)=>l.map(([v,t])=>`<option value="${h(v)}"${v===sel?' selected':''}>${h(t)}</option>`).join('');
   let rows=[],editing=null;
-  const msg=(t,bad)=>{const el=$('ppSoMsg');if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e';}};
+  const msg=(t,bad)=>{const el=$('ppSoMsg');if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F';}};
   const needSql=e=>e&&(/does not exist|Could not find the function/i.test(e.message||'')||['PGRST202','42883','42P01'].includes(e.code));
 
   function install(){
@@ -38,7 +38,7 @@
       <div id="ppSoList" class="pp-deals-list"></div>`;
     const a=$('ppExtAdmin')||$('ppFullUrlAdmin');
     if(a&&a.parentNode===host)a.before(w);else host.prepend(w);
-    if(!$('ppSoStyle')){const st=document.createElement('style');st.id='ppSoStyle';st.textContent=`.pp-so-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}.pp-so-form label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#4a5b55}.pp-so-form .wide{grid-column:1/-1}.pp-so-form input,.pp-so-form select{padding:8px 10px;border:1px solid #d6e2dd;border-radius:10px;font:inherit;font-weight:500}.pp-so-act{display:flex;gap:8px;align-items:end}.pp-so-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #e3ece8;border-radius:12px;margin-top:8px;background:#fff}.pp-so-row.off{opacity:.55}.pp-so-row h3{font-size:14px;margin:0}.pp-so-row small{color:#64756e}.pp-so-btns{display:flex;gap:6px}`;document.head.appendChild(st);}
+    if(!$('ppSoStyle')){const st=document.createElement('style');st.id='ppSoStyle';st.textContent=`.pp-so-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}.pp-so-form label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#4a5b55}.pp-so-form .wide{grid-column:1/-1}.pp-so-form input,.pp-so-form select{padding:8px 10px;border:1px solid #E1E6E3;border-radius:10px;font:inherit;font-weight:500}.pp-so-act{display:flex;gap:8px;align-items:end}.pp-so-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #E1E6E3;border-radius:12px;margin-top:8px;background:#fff}.pp-so-row.off{opacity:.55}.pp-so-row h3{font-size:14px;margin:0}.pp-so-row small{color:#5B655F}.pp-so-btns{display:flex;gap:6px}`;document.head.appendChild(st);}
     $('ppSoForm').addEventListener('submit',save);
     $('ppSoCancel').addEventListener('click',()=>reset());
     $('ppSoList').addEventListener('click',onList);
@@ -70,7 +70,7 @@
     el.innerHTML=rows.length?rows.map(o=>{
       const expired=o.valid_till&&o.valid_till<today;
       const val=[o.pct?o.pct+'% off':'',o.flat?inr(o.flat)+' off':'',o.cap?'up to '+inr(o.cap):'',o.min_order?'min '+inr(o.min_order):''].filter(Boolean).join(' · ');
-      return `<div class="pp-so-row${o.active&&!expired?'':' off'}" data-id="${o.id}"><div><h3>${o.source==='cuelinks'?'<span style="background:#e8f0ff;color:#2450a8;border-radius:6px;padding:1px 6px;font-size:11px;margin-right:4px">Cuelinks</span>':''}${h(name(o.store))} · ${h(kname(o.kind))}${o.code?` · <code>${h(o.code)}</code>`:''}</h3><small>${h(o.title)}${o.bank?' · '+h(o.bank):''}${val?' · '+h(val):''}${o.category?' · '+h(o.category):''}${o.valid_till?' · till '+h(o.valid_till):''}${expired?' · EXPIRED':''}${o.active?'':' · HIDDEN'}</small></div><div class="pp-so-btns"><button type="button" class="subtle" data-act="edit">Edit</button><button type="button" class="subtle" data-act="toggle">${o.active?'Hide':'Show'}</button><button type="button" class="subtle" data-act="del">Delete</button></div></div>`;}).join(''):'<p class="muted">No offers yet. Add the first one above.</p>';
+      return `<div class="pp-so-row${o.active&&!expired?'':' off'}" data-id="${o.id}"><div><h3>${o.source==='cuelinks'?'<span style="background:#EDFCF7;color:#148362;border-radius:6px;padding:1px 6px;font-size:11px;margin-right:4px">Cuelinks</span>':''}${h(name(o.store))} · ${h(kname(o.kind))}${o.code?` · <code>${h(o.code)}</code>`:''}</h3><small>${h(o.title)}${o.bank?' · '+h(o.bank):''}${val?' · '+h(val):''}${o.category?' · '+h(o.category):''}${o.valid_till?' · till '+h(o.valid_till):''}${expired?' · EXPIRED':''}${o.active?'':' · HIDDEN'}</small></div><div class="pp-so-btns"><button type="button" class="subtle" data-act="edit">Edit</button><button type="button" class="subtle" data-act="toggle">${o.active?'Hide':'Show'}</button><button type="button" class="subtle" data-act="del">Delete</button></div></div>`;}).join(''):'<p class="muted">No offers yet. Add the first one above.</p>';
   }
   async function onList(e){
     const b=e.target.closest('[data-act]');if(!b)return;
@@ -95,31 +95,31 @@
   const ready=()=>typeof api!=='undefined'&&api;
   const R2=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
   let D=null,q='',flt='all',page=0;const PER=40;
-  const msg=(t,bad)=>{const el=$('ppGaMsg');if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#1f7a55';}};
+  const msg=(t,bad)=>{const el=$('ppGaMsg');if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#148362';}};
   const css=`#ppGiftAdmin .ga-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}#ppGiftAdmin label{display:grid;gap:4px;font-size:12px;font-weight:700;color:#41524b}
-  #ppGiftAdmin input,#ppGiftAdmin select{padding:7px 9px;border:1px solid #d5e0db;border-radius:9px;font:inherit;min-width:0}
+  #ppGiftAdmin input,#ppGiftAdmin select{padding:7px 9px;border:1px solid #E1E6E3;border-radius:9px;font:inherit;min-width:0}
   #ppGiftAdmin h3{margin:18px 0 8px;font-size:15px}#ppGiftAdmin .muted{font-size:12px}
-  #ppGiftAdmin table{width:100%;border-collapse:collapse;font-size:12.5px}#ppGiftAdmin th,#ppGiftAdmin td{padding:6px 7px;border-bottom:1px solid #eef2f0;text-align:left;vertical-align:middle}
-  #ppGiftAdmin th{font-size:11px;color:#64756e;text-transform:uppercase;letter-spacing:.04em}#ppGiftAdmin td input{width:74px}
-  #ppGiftAdmin .ga-wrap{overflow:auto;border:1px solid #e6ece9;border-radius:12px}#ppGiftAdmin tr.is-loss td{background:#fdecea}#ppGiftAdmin tr.is-hid td{opacity:.55}
-  #ppGiftAdmin .ga-neg{color:#b3261e;font-weight:800}#ppGiftAdmin .ga-pos{color:#1f7a55;font-weight:800}
+  #ppGiftAdmin table{width:100%;border-collapse:collapse;font-size:12.5px}#ppGiftAdmin th,#ppGiftAdmin td{padding:6px 7px;border-bottom:1px solid #F6F8F7;text-align:left;vertical-align:middle}
+  #ppGiftAdmin th{font-size:11px;color:#5B655F;text-transform:uppercase;letter-spacing:.04em}#ppGiftAdmin td input{width:74px}
+  #ppGiftAdmin .ga-wrap{overflow:auto;border:1px solid #E1E6E3;border-radius:12px}#ppGiftAdmin tr.is-loss td{background:#FCEBEB}#ppGiftAdmin tr.is-hid td{opacity:.55}
+  #ppGiftAdmin .ga-neg{color:#E5484D;font-weight:800}#ppGiftAdmin .ga-pos{color:#148362;font-weight:800}
   #ppGiftAdmin .ga-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}#ppGiftAdmin button{cursor:pointer}
   #ppGiftAdmin .ga-pg{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:8px;font-size:12px}
-  #ppGiftAdmin .ga-mode{border:1px solid #e6ece9;border-radius:14px;padding:14px;background:#fbfcfb}#ppGiftAdmin .ga-live{float:right;background:#e8f5ee;color:#1f7a55;font-weight:800;font-size:12px;padding:4px 10px;border-radius:99px}
+  #ppGiftAdmin .ga-mode{border:1px solid #E1E6E3;border-radius:14px;padding:14px;background:#FFFFFF}#ppGiftAdmin .ga-live{float:right;background:#EAFBF6;color:#148362;font-weight:800;font-size:12px;padding:4px 10px;border-radius:99px}
   
-  #ppGiftAdmin .ga-seg{display:flex;gap:0;margin-top:10px;border:1px solid #d5ddd9;border-radius:12px;overflow:hidden;background:#fff}
-  #ppGiftAdmin .ga-opt{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin:0;padding:11px 8px;text-align:center;cursor:pointer;font-weight:800;font-size:13.5px;color:#24352e;border-left:1px solid #e6ece9;background:#fff}
+  #ppGiftAdmin .ga-seg{display:flex;gap:0;margin-top:10px;border:1px solid #E1E6E3;border-radius:12px;overflow:hidden;background:#fff}
+  #ppGiftAdmin .ga-opt{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin:0;padding:11px 8px;text-align:center;cursor:pointer;font-weight:800;font-size:13.5px;color:#10211B;border-left:1px solid #E1E6E3;background:#fff}
   #ppGiftAdmin .ga-opt:first-child{border-left:0}
   #ppGiftAdmin .ga-opt input{position:absolute;opacity:0;pointer-events:none;width:0;height:0}
-  #ppGiftAdmin .ga-opt.is-on{background:#0f1f1a;color:#fff}
+  #ppGiftAdmin .ga-opt.is-on{background:#10211B;color:#fff}
   #ppGiftAdmin .ga-opt.is-off{opacity:.5;cursor:not-allowed}
   #ppGiftAdmin .ga-soon{font-size:10.5px;font-weight:700;opacity:.8}
-  #ppGiftAdmin .ga-optd{margin:8px 2px 0;font-size:12.5px;color:#64756e;line-height:1.45}
+  #ppGiftAdmin .ga-optd{margin:8px 2px 0;font-size:12.5px;color:#5B655F;line-height:1.45}
   
-  #ppGiftAdmin .ga-soon{background:#fff1e6;color:#b4540a;font-size:11px;font-weight:800;padding:1px 8px;border-radius:99px;margin-left:6px}
-  #ppGiftAdmin .ga-stat{display:flex;justify-content:space-between;font-size:12.5px;padding-top:8px;color:#64756e}#ppGiftAdmin .ga-stat b{color:#0f1f1a}
+  #ppGiftAdmin .ga-soon{background:#FCE9EA;color:#E5484D;font-size:11px;font-weight:800;padding:1px 8px;border-radius:99px;margin-left:6px}
+  #ppGiftAdmin .ga-stat{display:flex;justify-content:space-between;font-size:12.5px;padding-top:8px;color:#5B655F}#ppGiftAdmin .ga-stat b{color:#10211B}
   #ppGaBody.ga-sdk .ga-own{display:none}#ppGiftAdmin .ga-sync{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-  #ppGiftAdmin .ga-warn{color:#b4540a;font-weight:700}#ppGiftAdmin tr.is-off td{opacity:.55}`;
+  #ppGiftAdmin .ga-warn{color:#E5484D;font-weight:700}#ppGiftAdmin tr.is-off td{opacity:.55}`;
   function install(){
     const anchor=$('voucherAdminCard')||$('walletAdminCard');if(!anchor)return false;if($('ppGiftAdmin'))return true;
     const st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
@@ -187,7 +187,7 @@
       <p class="muted">A vendor that is off stops selling everywhere at once. New vendor offers come from that vendor's sync; each brand then uses the best active vendor, or the one you pick below.</p>
       <h3>Brands (${(D.brands||[]).length})</h3>
       <div class="ga-bar"><input id="ppGaQ" placeholder="Search brand" value="${h(q)}" style="width:200px">
-        ${(md==='sdk'?[['all','All'],['nouser','No User %'],['nomargin','Margin 0 or less'],['off','Not active on Hubble'],['hidden','Hidden'],['pinned','Pinned']]:[['all','All'],['loss','Red (loss / not possible)'],['hidden','Hidden'],['pinned','Pinned'],['custom','Own profit']]).map(([k,t])=>`<button type="button" data-ga-flt="${k}"${flt===k?' style="background:#0f1f1a;color:#fff"':''}>${t}</button>`).join('')}</div>
+        ${(md==='sdk'?[['all','All'],['nouser','No User %'],['nomargin','Margin 0 or less'],['off','Not active on Hubble'],['hidden','Hidden'],['pinned','Pinned']]:[['all','All'],['loss','Red (loss / not possible)'],['hidden','Hidden'],['pinned','Pinned'],['custom','Own profit']]).map(([k,t])=>`<button type="button" data-ga-flt="${k}"${flt===k?' style="background:#10211B;color:#fff"':''}>${t}</button>`).join('')}</div>
       <div id="ppGaBrands"></div>`;
     $('ppGaBody').classList.toggle('ga-sdk',md==='sdk');
     drawBrands();

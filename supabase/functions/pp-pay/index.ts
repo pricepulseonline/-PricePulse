@@ -1,0 +1,166 @@
+// PricePulse Pro payments - Cashfree Payment Gateway (12 Dec 2026). Needs supabase-pay-v1.sql. Deploy with "Verify JWT" OFF
+// (Cashfree's webhook has no Supabase login; every site call is checked here with the user's own token).
+//
+// Secrets (Supabase > Edge Functions > Secrets). NEVER in chat, in the site or in this file:
+//   CF_TEST_APP_ID, CF_TEST_SECRET     Cashfree TEST environment keys (sandbox)
+//   CF_LIVE_APP_ID, CF_LIVE_SECRET     Cashfree PRODUCTION keys (only when going live)
+//   SITE_URL                           optional, default https://price-pulse.in
+// Admin > PricePulse Pro > Payments picks ON/OFF and Test/Live (setting "payments"). Admins can pay while it is OFF (testing).
+//
+// 1) POST {action:"create", offer}  (Authorization: the user's token)
+//      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
+//      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
+// 2) POST {action:"status", order}  (Authorization) -> asks Cashfree for the order; PAID + same amount -> Pro added ONCE
+//      (pp_pay_mark_paid) -> {ok, status}. The site calls it when the Cashfree window closes.
+// 3) POST .../pp-pay/webhook  (Cashfree) -> signature checked (x-webhook-timestamp + raw body, HMAC-SHA256, base64)
+//      -> the same check as 2 (order asked again from Cashfree, amount compared) -> Pro added ONCE. Always answers 200 when signed.
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+type Any = any;
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, x-client-info, apikey, content-type",
+  "access-control-allow-methods": "POST, OPTIONS",
+};
+const out = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, "content-type": "application/json" } });
+const env = (k: string) => (globalThis as Any).Deno?.env.get(k) || "";
+const db = () => createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
+const API_VERSION = "2023-08-01";
+const BASE: Record<string, string> = { sandbox: "https://sandbox.cashfree.com/pg", production: "https://api.cashfree.com/pg" };
+const KEYS = (e: string) => e === "production" ? { id: env("CF_LIVE_APP_ID"), secret: env("CF_LIVE_SECRET") } : { id: env("CF_TEST_APP_ID"), secret: env("CF_TEST_SECRET") };
+const site = () => (env("SITE_URL") || "https://price-pulse.in").replace(/\/+$/, "");
+const enc = new TextEncoder();
+const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
+const b64 = (u: Uint8Array) => { let x = ""; for (const c of u) x += String.fromCharCode(c); return btoa(x); };
+async function hmac64(secret: string, text: string) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64(new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(text))));
+}
+async function cf(e: string, method: string, path: string, body?: unknown) {
+  const k = KEYS(e);
+  if (!k.id || !k.secret) throw new Error(`Cashfree ${e} keys missing`);
+  const r = await fetch(BASE[e] + path, {
+    method,
+    headers: { "content-type": "application/json", "x-api-version": API_VERSION, "x-client-id": k.id, "x-client-secret": k.secret },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j: Any = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Cashfree ${r.status}: ${j?.message || "error"}`);
+  return j;
+}
+async function userFrom(req: Request) {
+  const jwt = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!jwt) return null;
+  const { data, error } = await db().auth.getUser(jwt);
+  return error ? null : data?.user || null;
+}
+// "payments" switch + plan data "membership": read from the settings table, or (fallback) the same RPC the site uses
+async function settings(s: Any) {
+  const m: Any = {};
+  const t = await s.from("pp_site_settings").select("key,value").in("key", ["payments", "membership"]);
+  if (!t.error && Array.isArray(t.data) && t.data.length) for (const r of t.data) m[r.key] = r.value;
+  if (!m.payments || !m.membership) {
+    const r = await s.rpc("pp_public_settings");
+    if (r.error && !m.payments) throw new Error("settings read failed: " + (t.error?.message || "") + " / " + r.error.message);
+    const d: Any = typeof r.data === "string" ? JSON.parse(r.data) : (r.data || {});
+    m.payments = m.payments || d.payments; m.membership = m.membership || d.membership;
+  }
+  const p = m.payments || {};
+  return { pay: { on: p.on === true || p.on === "true", env: p.env === "production" ? "production" : "sandbox" }, mem: m.membership || {} };
+}
+
+// asks Cashfree for the order, compares with ours, adds Pro once when paid
+async function settle(s: Any, orderId: string, payId: string | null, from: string) {
+  const { data: o } = await s.from("pp_pay_orders").select("*").eq("order_id", orderId).maybeSingle();
+  if (!o) return { ok: false, error: "no order" };
+  if (o.applied) return { ok: true, status: "paid" };
+  const c: Any = await cf(o.env, "GET", "/orders/" + encodeURIComponent(orderId));
+  const st = String(c?.order_status || "");
+  if (st === "PAID") {
+    if (Number(c.order_amount) !== Number(o.amount) || String(c.order_currency || "INR") !== "INR") {
+      await s.from("pp_pay_orders").update({ info: { ...o.info, mismatch: { amount: c.order_amount, currency: c.order_currency } }, updated_at: new Date().toISOString() }).eq("order_id", orderId);
+      return { ok: false, error: "amount mismatch" };   // never add Pro for a different amount; Admin sees it
+    }
+    const { data: r, error } = await s.rpc("pp_pay_mark_paid", { p_order: orderId, p_cf_payment_id: payId, p_info: { by: from, cf_order_id: c.cf_order_id ?? null } });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, status: "paid", result: r };
+  }
+  if (st === "EXPIRED" || st === "TERMINATED") {
+    await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");
+    return { ok: true, status: "expired" };
+  }
+  return { ok: true, status: o.status === "failed" ? "failed" : "pending" };
+}
+
+async function webhook(req: Request) {
+  const raw = await req.text();
+  const ts = req.headers.get("x-webhook-timestamp") || "", sig = req.headers.get("x-webhook-signature") || "";
+  if (!ts || !sig) return out({ ok: false }, 400);
+  // signed with the secret of the environment it came from: try test and live
+  let good = false;
+  for (const e of ["sandbox", "production"]) { const k = KEYS(e); if (k.secret && same(await hmac64(k.secret, ts + raw), sig)) { good = true; break; } }
+  if (!good) return out({ ok: false, error: "bad signature" }, 401);
+  let j: Any = {};
+  try { j = JSON.parse(raw); } catch { return out({ ok: true }); }
+  const type = String(j?.type || ""), orderId = String(j?.data?.order?.order_id || ""), payId = j?.data?.payment?.cf_payment_id != null ? String(j.data.payment.cf_payment_id) : null;
+  if (!orderId.startsWith("PPP-")) return out({ ok: true, ignored: true });   // not a Pro order (e.g. gift cards later)
+  const s = db();
+  try {
+    if (/PAYMENT_SUCCESS/.test(type)) await settle(s, orderId, payId, "webhook");
+    else if (/PAYMENT_FAILED|PAYMENT_USER_DROPPED/.test(type)) await s.from("pp_pay_orders").update({ status: "failed", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");
+  } catch (e) { console.error("pp-pay webhook", orderId, String(e)); return out({ ok: false }, 500); }   // 500 = Cashfree retries
+  return out({ ok: true });
+}
+
+if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.method !== "POST") return out({ ok: false, error: "POST only" }, 405);
+  if (/\/webhook\/?$/.test(new URL(req.url).pathname)) return webhook(req);
+  let body: Any = {};
+  try { body = await req.json(); } catch { return out({ ok: false, error: "bad json" }, 400); }
+  const u = await userFrom(req);
+  if (!u) return out({ ok: false, error: "sign in" }, 401);
+  const s = db();
+
+  if (body.action === "status") {
+    const orderId = String(body.order || "").slice(0, 60);
+    const { data: o } = await s.from("pp_pay_orders").select("user_id").eq("order_id", orderId).maybeSingle();
+    if (!o || o.user_id !== u.id) return out({ ok: false, error: "no order" }, 404);
+    try { return out(await settle(s, orderId, null, "status")); } catch (e) { return out({ ok: false, error: String((e as Error).message || e) }, 502); }
+  }
+
+  if (body.action !== "create") return out({ ok: false, error: "unknown action" }, 400);
+  let pay: Any, mem: Any;
+  try { ({ pay, mem } = await settings(s)); } catch (e) { return out({ ok: false, error: "setup", detail: String((e as Error).message || e) }, 500); }
+  if (!pay.on) {
+    const { data: adm } = await s.from("pp_price_admins").select("user_id").eq("user_id", u.id).maybeSingle();
+    if (!adm) return out({ ok: false, error: "payments off" }, 409);   // admins may test while it is off
+  }
+  const offer = String(body.offer || "");
+  const o: Any = mem?.offers?.[offer];
+  const amount = Number(o?.price), months = Number(o?.months);
+  if (!o || !(amount > 0) || !(months > 0)) return out({ ok: false, error: "unknown offer" }, 400);
+  const { data: prof } = await s.from("profiles").select("full_name,email,mobile").eq("id", u.id).maybeSingle();
+  const phone = String(prof?.mobile || "").replace(/\D/g, "").slice(-10);
+  if (phone.length !== 10) return out({ ok: false, error: "mobile" }, 400);   // Cashfree needs a phone: the site asks to complete the profile
+  await s.rpc("pp_pay_expire_old").then(() => null, () => null);
+  const orderId = "PPP-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
+  const { error: ie } = await s.from("pp_pay_orders").insert({ order_id: orderId, user_id: u.id, offer, amount, months, env: pay.env });
+  if (ie) return out({ ok: false, error: "order save failed" }, 500);
+  try {
+    const c: Any = await cf(pay.env, "POST", "/orders", {
+      order_id: orderId,
+      order_amount: amount,
+      order_currency: "INR",
+      customer_details: { customer_id: u.id.replace(/-/g, "").slice(0, 50), customer_phone: phone, customer_email: prof?.email || u.email || undefined, customer_name: prof?.full_name || undefined },
+      order_meta: { return_url: `${site()}/#/pro/paid?order=${orderId}`, notify_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/webhook` },
+      order_note: `PricePulse Pro ${months} months`,
+      order_tags: { offer },
+    });
+    await s.from("pp_pay_orders").update({ cf_order_id: String(c.cf_order_id ?? ""), updated_at: new Date().toISOString() }).eq("order_id", orderId);
+    return out({ ok: true, order: orderId, session: c.payment_session_id, mode: pay.env });
+  } catch (e) {
+    await s.from("pp_pay_orders").update({ status: "failed", info: { create_error: String((e as Error).message || e) }, updated_at: new Date().toISOString() }).eq("order_id", orderId);
+    return out({ ok: false, error: "gateway" }, 502);
+  }
+});

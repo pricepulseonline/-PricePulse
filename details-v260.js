@@ -42,23 +42,23 @@
   if(!document.getElementById('ppDetStyle')){
     const st=document.createElement('style');st.id='ppDetStyle';
     st.textContent=`.ppd{margin:18px 0;padding:18px 20px;border:1px solid rgba(16,33,27,.1);border-radius:18px;background:#fff;color:#10211B}
-.ppd h2{margin:0 0 4px;font-size:18px}.ppd .ppd-cat{margin:0 0 12px;font-size:12.5px;color:#64756e}
+.ppd h2{margin:0 0 4px;font-size:18px}.ppd .ppd-cat{margin:0 0 12px;font-size:12.5px;color:#5B655F}
 .ppd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
-.ppd-grid div{padding:10px 12px;border-radius:12px;background:#f4f7f6}.ppd-grid small{display:block;font-size:11px;letter-spacing:.04em;color:#64756e;text-transform:uppercase}
+.ppd-grid div{padding:10px 12px;border-radius:12px;background:#F6F8F7}.ppd-grid small{display:block;font-size:11px;letter-spacing:.04em;color:#5B655F;text-transform:uppercase}
 .ppd-grid b{display:block;margin-top:2px;font-size:14px;overflow-wrap:anywhere}
-.ppd details{margin-top:12px}.ppd-tw{margin-top:8px;border-radius:12px}.ppd-tw.is-all{max-height:460px;overflow:auto;border:1px solid rgba(16,33,27,.08);padding:0 6px}.ppd-tw:not(.is-all) .ppd-x{display:none}.ppd-more{margin-top:10px;padding:8px 16px;border:1px solid #DAE0DC;border-radius:10px;background:#fff;font:800 13px Manrope,sans-serif;color:#152821;cursor:pointer}.ppd-more:hover{border-color:#E8B954;background:#F7F8F7}.ppd summary{cursor:pointer;font-weight:800;font-size:14px;display:inline-flex;align-items:center;gap:8px;list-style:none;padding:9px 16px;border:1px solid #DAE0DC;border-radius:12px;background:#fff;color:#152821}.ppd summary::-webkit-details-marker{display:none}.ppd summary::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .15s}.ppd summary:hover{border-color:#E8B954;background:#F7F8F7}.ppd details[open] summary::after{transform:rotate(-135deg) translateY(-2px)}.ppd details[open] .ppd-s-closed,.ppd details:not([open]) .ppd-s-open{display:none}
+.ppd details{margin-top:12px}.ppd-tw{margin-top:8px;border-radius:12px}.ppd-tw.is-all{max-height:460px;overflow:auto;border:1px solid rgba(16,33,27,.08);padding:0 6px}.ppd-tw:not(.is-all) .ppd-x{display:none}.ppd-more{margin-top:10px;padding:8px 16px;border:1px solid #E1E6E3;border-radius:10px;background:#fff;font:800 13px Manrope,sans-serif;color:#10211B;cursor:pointer}.ppd-more:hover{border-color:#E8B954;background:#F6F8F7}.ppd summary{cursor:pointer;font-weight:800;font-size:14px;display:inline-flex;align-items:center;gap:8px;list-style:none;padding:9px 16px;border:1px solid #E1E6E3;border-radius:12px;background:#fff;color:#10211B}.ppd summary::-webkit-details-marker{display:none}.ppd summary::after{content:'';width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform .15s}.ppd summary:hover{border-color:#E8B954;background:#F6F8F7}.ppd details[open] summary::after{transform:rotate(-135deg) translateY(-2px)}.ppd details[open] .ppd-s-closed,.ppd details:not([open]) .ppd-s-open{display:none}
 .ppd table{width:100%;margin-top:8px;border-collapse:collapse;font-size:13.5px}.ppd td{padding:7px 8px;border-top:1px solid rgba(16,33,27,.08);vertical-align:top}
-.ppd td:first-child{width:38%;color:#64756e}.ppd .ppd-note{margin:12px 0 0;font-size:11.5px;color:#64756e}
-@media (prefers-color-scheme:dark){html[data-theme="dark"] .ppd{background:#142921;color:#EAF2EF;border-color:rgba(255,255,255,.1)}}
-.ppd-lbl{margin:14px 0 8px;font-size:12.5px;color:#64756e}.ppd-chips{display:flex;flex-wrap:wrap;gap:8px}
-.ppd-chip{padding:7px 14px;border:1px solid #DAE0DC;border-radius:999px;background:#fff;color:#152821;font:700 13px Manrope,sans-serif;cursor:pointer}.ppd-chip:hover{border-color:#E8B954;background:#F7F8F7}.ppd-chip.is-on{background:#E9F5EF;border-color:#1f7a55;color:#14583c}
-.ppd-pane{margin-top:10px;padding:10px 14px;border-radius:12px;background:#f4f7f6}.ppd-pane[hidden]{display:none}.ppd-ph{margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#64756e;font-weight:700}
-.ppd-r{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid rgba(16,33,27,.08);font-size:13.5px}.ppd-r:first-of-type{border-top:0}.ppd-r span{color:#64756e}.ppd-r b{text-align:right;overflow-wrap:anywhere}
-.ppd-m td{font-size:13.5px}.ppd-m td:first-child{width:34%}.ppd-m td:last-child{text-align:right;font-weight:700;overflow-wrap:anywhere}.ppd-src{margin:6px 0 0;font-size:11.5px;color:#64756e}
-.ppd-ask{margin-top:14px;padding-top:12px;border-top:1px solid rgba(16,33,27,.08)}.ppd-ask>p{margin:0 0 8px;font-size:13px;color:#64756e}.ppd-ask form{display:flex;gap:8px}
-.ppd-ask input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid #d5e2db;border-radius:10px;background:#fff;color:inherit}.ppd-ask button{border:0;border-radius:10px;background:#1f7a55;color:#fff;padding:9px 18px;font:800 13px Manrope,sans-serif;cursor:pointer}
-.ppd-ask .ppd-err{margin:6px 0 0;font-size:12.5px;color:#b3261e}.ppd-ask .ppd-err:empty{display:none}
-@media (prefers-color-scheme:dark){html[data-theme="dark"] .ppd-chip{background:#142921;color:#EAF2EF;border-color:rgba(255,255,255,.14)}html[data-theme="dark"] .ppd-chip.is-on{background:#1d3b30;color:#BFE9D3;border-color:#3f9c78}html[data-theme="dark"] .ppd-pane{background:rgba(255,255,255,.06)}html[data-theme="dark"] .ppd-ask input{background:#0f211b;color:#EAF2EF;border-color:rgba(255,255,255,.14)}html[data-theme="dark"] .ppd-r span,html[data-theme="dark"] .ppd-ph,html[data-theme="dark"] .ppd-lbl,html[data-theme="dark"] .ppd-ask>p,html[data-theme="dark"] .ppd-src{color:#9db3aa}}`;
+.ppd td:first-child{width:38%;color:#5B655F}.ppd .ppd-note{margin:12px 0 0;font-size:11.5px;color:#5B655F}
+@media (prefers-color-scheme:dark){html[data-theme="dark"] .ppd{background:#10211B;color:#E1E6E3;border-color:rgba(255,255,255,.1)}}
+.ppd-lbl{margin:14px 0 8px;font-size:12.5px;color:#5B655F}.ppd-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ppd-chip{padding:7px 14px;border:1px solid #E1E6E3;border-radius:999px;background:#fff;color:#10211B;font:700 13px Manrope,sans-serif;cursor:pointer}.ppd-chip:hover{border-color:#E8B954;background:#F6F8F7}.ppd-chip.is-on{background:#EAFBF6;border-color:#148362;color:#148362}
+.ppd-pane{margin-top:10px;padding:10px 14px;border-radius:12px;background:#F6F8F7}.ppd-pane[hidden]{display:none}.ppd-ph{margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#5B655F;font-weight:700}
+.ppd-r{display:flex;justify-content:space-between;gap:14px;padding:7px 0;border-top:1px solid rgba(16,33,27,.08);font-size:13.5px}.ppd-r:first-of-type{border-top:0}.ppd-r span{color:#5B655F}.ppd-r b{text-align:right;overflow-wrap:anywhere}
+.ppd-m td{font-size:13.5px}.ppd-m td:first-child{width:34%}.ppd-m td:last-child{text-align:right;font-weight:700;overflow-wrap:anywhere}.ppd-src{margin:6px 0 0;font-size:11.5px;color:#5B655F}
+.ppd-ask{margin-top:14px;padding-top:12px;border-top:1px solid rgba(16,33,27,.08)}.ppd-ask>p{margin:0 0 8px;font-size:13px;color:#5B655F}.ppd-ask form{display:flex;gap:8px}
+.ppd-ask input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border:1px solid #E1E6E3;border-radius:10px;background:#fff;color:inherit}.ppd-ask button{border:0;border-radius:10px;background:#148362;color:#fff;padding:9px 18px;font:800 13px Manrope,sans-serif;cursor:pointer}
+.ppd-ask .ppd-err{margin:6px 0 0;font-size:12.5px;color:#E5484D}.ppd-ask .ppd-err:empty{display:none}
+@media (prefers-color-scheme:dark){html[data-theme="dark"] .ppd-chip{background:#10211B;color:#E1E6E3;border-color:rgba(255,255,255,.14)}html[data-theme="dark"] .ppd-chip.is-on{background:#10211B;color:#B7F2E1;border-color:#18D49D}html[data-theme="dark"] .ppd-pane{background:rgba(255,255,255,.06)}html[data-theme="dark"] .ppd-ask input{background:#10211B;color:#E1E6E3;border-color:rgba(255,255,255,.14)}html[data-theme="dark"] .ppd-r span,html[data-theme="dark"] .ppd-ph,html[data-theme="dark"] .ppd-lbl,html[data-theme="dark"] .ppd-ask>p,html[data-theme="dark"] .ppd-src{color:#9db3aa}}`;
     document.head.appendChild(st);
   }
 
@@ -218,14 +218,15 @@
     if(!d||!Array.isArray(d.images)||!d.images.length){host.dataset.ppdNoGal=id;return;}
     const stage=host.querySelector('.ppx-stage');if(!stage)return;
     const skip=usedSources(id);
-    const keys=new Set();let imgs=d.images.filter(u=>{if(!/^https:\/\//.test(u))return false;const k=ukey(u);if(skip.has(k)||keys.has(k))return false;keys.add(k);return true;});
+    /* 4 Dec 2026: store photos come from our own copy when there is one (fast); blurry / marketing ones are skipped (image-mirror check) */
+    const bad=window.PP_IMG_BAD||new Set(),mir=typeof ppImgMirror==='function'?ppImgMirror:(u=>u);
+    const keys=new Set();let imgs=d.images.filter(u=>/^https:\/\//.test(u)&&!bad.has(u)&&!skip.has(ukey(u))).map(mir).filter(u=>{const k=ukey(u);if(skip.has(k)||keys.has(k))return false;keys.add(k);return true;});
     const siteBar=host.querySelector('.ppx-thumbs:not(.ppd-thumbs)');
     if(siteBar){
       if(siteBar.dataset.ppdx===id)return;
       siteBar.dataset.ppdx=id;
       const have=new Set([...siteBar.querySelectorAll('img')].map(i=>ukey(i.getAttribute('src'))));
-      const room=MAX_PICS-siteBar.querySelectorAll('.ppx-thumb').length;
-      imgs=imgs.filter(u=>!have.has(ukey(u))).slice(0,Math.max(0,room));if(!imgs.length)return;
+      imgs=imgs.filter(u=>!have.has(ukey(u)));if(!imgs.length)return;/* 4 Dec 2026: ALL store photos go in; dedupe() keeps the first 4 different ones */
       const onShow=(b,u)=>{const main=stage.querySelector('img.ppx-main-image');if(!main)return;showStore(main,u);
         siteBar.querySelectorAll('.ppx-thumb').forEach(x=>{const on=x===b;x.classList.toggle('is-active',on);x.setAttribute('aria-pressed',String(on));});};
       imgs.forEach((u,i)=>siteBar.appendChild(thumb(u,i,onShow)));
@@ -238,7 +239,7 @@
     let main=stage.querySelector('img.ppx-main-image');
     if(!main){stage.querySelector('.ppx-noimg')?.remove();main=document.createElement('img');main.className='pp-global-product-image ppx-main-image ppd-store-img';main.alt=host.dataset.productName||'';main.loading='eager';main.style.cssText='object-fit:contain;max-width:100%;max-height:100%';main.referrerPolicy='no-referrer';main.src=imgs[0];stage.appendChild(main);}
     const first=main.getAttribute('src')||'';
-    const list=[first,...imgs.filter(u=>ukey(u)!==ukey(first))].filter(Boolean).slice(0,MAX_PICS);
+    const list=[first,...imgs.filter(u=>ukey(u)!==ukey(first))].filter(Boolean);/* all of them; dedupe() keeps the first 4 different ones */
     if(list.length<2){host.dataset.ppdNoGal=id;return;}
     const bar=document.createElement('div');bar.className='ppx-thumbs ppd-thumbs';bar.setAttribute('aria-label','Product pictures');
     const orig={src:first,style:main.getAttribute('style')||''};
@@ -246,6 +247,37 @@
       bar.querySelectorAll('.ppx-thumb').forEach(x=>{const on=x===b;x.classList.toggle('is-active',on);x.setAttribute('aria-pressed',String(on));});};
     list.forEach((u,i)=>{const b=thumb(u,i,onShow);if(i===0)b.classList.add('is-active');bar.appendChild(b);});
     stage.insertAdjacentElement('afterend',bar);
+  }
+  /* 4 Dec 2026: the same photo from two places (Amazon + our copy of the store's, two stores, two Admin slots) is shown ONCE.
+     Each picture is cut to its product (white edges off), made 24x24 grey, compared; nearly the same = the later one goes.
+     The result per picture is kept in localStorage, so the next visit needs no work. The page shows after this (premium-v200.js). */
+  const SIGK='ppImgSig1';let sigs={};try{sigs=JSON.parse(localStorage.getItem(SIGK)||'{}')||{};}catch(_){sigs={};}
+  function sigOf(u){
+    if(sigs[u])return Promise.resolve(sigs[u]);
+    return new Promise(r=>{const i=new Image();i.crossOrigin='anonymous';i.referrerPolicy='no-referrer';
+      const done=v=>{if(v){sigs[u]=v;try{const k=Object.keys(sigs);if(k.length>600)k.slice(0,200).forEach(x=>delete sigs[x]);localStorage.setItem(SIGK,JSON.stringify(sigs));}catch(_){}}r(v);};
+      i.onload=()=>{try{const W=128,c=document.createElement('canvas');c.width=W;c.height=W;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,W);
+        const k=Math.min(W/i.naturalWidth,W/i.naturalHeight),w=i.naturalWidth*k,h=i.naturalHeight*k;x.drawImage(i,(W-w)/2,(W-h)/2,w,h);
+        const d=x.getImageData(0,0,W,W).data;let x0=W,y0=W,x1=-1,y1=-1;
+        for(let y=0;y<W;y++)for(let q=0;q<W;q++){const a=(y*W+q)*4;if(d[a]<235||d[a+1]<235||d[a+2]<235){if(q<x0)x0=q;if(q>x1)x1=q;if(y<y0)y0=y;if(y>y1)y1=y;}}
+        if(x1<0){done(null);return;}
+        const c2=document.createElement('canvas');c2.width=24;c2.height=24;const x2=c2.getContext('2d');x2.fillStyle='#fff';x2.fillRect(0,0,24,24);x2.drawImage(c,x0,y0,x1-x0+1,y1-y0+1,0,0,24,24);
+        const e=x2.getImageData(0,0,24,24).data;let g='';for(let q=0;q<e.length;q+=4)g+=String.fromCharCode(65+Math.round((e[q]+e[q+1]+e[q+2])/3/255*50));
+        done({g,ar:+((x1-x0+1)/(y1-y0+1)).toFixed(3)});}catch(_){done(null);}};
+      i.onerror=()=>done(null);setTimeout(()=>done(null),4000);i.src=u;});
+  }
+  function same(a,b){if(!a||!b||Math.abs(a.ar-b.ar)>Math.max(a.ar,b.ar)*0.08)return false;let m=0;for(let q=0;q<576;q++)m+=Math.abs(a.g.charCodeAt(q)-b.g.charCodeAt(q));return m/576*255/50<=10;}
+  async function dedupe(host,id){
+    if(host.dataset.ppdDedup===id||host.dataset.ppdDedupBusy===id)return;host.dataset.ppdDedupBusy=id;
+    try{
+      const bars=[...host.querySelectorAll('.ppx-thumbs')];
+      for(const bar of bars){
+        const btns=[...bar.querySelectorAll('.ppx-thumb')];if(btns.length<2)continue;
+        const list=await Promise.all(btns.map(b=>sigOf(b.querySelector('img')?.src||'')));
+        const kept=[];let n=0;btns.forEach((b,i)=>{if(n>=MAX_PICS||(list[i]&&kept.some(k=>same(k,list[i]))))b.remove();else{n++;if(list[i])kept.push(list[i]);}});/* first 4 different ones stay */
+        if(bar.querySelectorAll('.ppx-thumb').length<2)bar.hidden=true;/* one picture left: no strip */
+      }
+    }finally{delete host.dataset.ppdDedupBusy;host.dataset.ppdDedup=id;}
   }
   function galleryDone(host,id){return host.dataset.ppdNoGal===id||!!host.querySelector('.ppd-thumbs')||host.querySelector('.ppx-thumbs')?.dataset.ppdx===id;}
 
@@ -258,8 +290,9 @@
     if(host.dataset.ppdBusy===id)return;host.dataset.ppdBusy=id;
     const d=await load(id);
     delete host.dataset.ppdBusy;
-    if(!d||!host.isConnected)return;
-    if(place!=='after')try{ensureGallery(host,d,id);}catch(_){}
+    if(!d){if(place!=='after'){host.dataset.ppdNoGal=id;dedupe(host,id);}return;}/* no store details = no store photos: the page need not wait for them */
+    if(!host.isConnected)return;
+    if(place!=='after'){try{ensureGallery(host,d,id);}catch(_){}dedupe(host,id);}
     const html=blockHTML2(d,id);if(!html)return;/* 30 Nov 2026: Price Check shows the same full block as the product page (topics + ask) */
     if(place==='after'?sib():host.querySelector(':scope > .ppd'))return;
     const el=document.createElement('section');el.className='ppd ppd-m';el.dataset.for=id;el.innerHTML=html;
@@ -270,11 +303,14 @@
   function scan(){
     t=0;
     const pr=document.querySelector('.ppx-product[data-product-id]');
-    if(pr)ensure(pr,pr.dataset.productId,'inside');
+    if(pr){ensure(pr,pr.dataset.productId,'inside');if(galleryDone(pr,pr.dataset.productId))dedupe(pr,pr.dataset.productId);}
     const fd=document.querySelector('.ppf-main[data-product-id]');
     if(fd)ensure(fd,fd.dataset.productId,'after');
   }
   const mo=new MutationObserver(()=>{if(!t)t=setTimeout(scan,250);});
-  const start=()=>{mo.observe(document.body,{childList:true,subtree:true});scan();};
+  /* 4 Dec 2026: a product link asks for its details (store photos) right away, together with the rest of the page data (the page shows only when all is in) */
+  const early=()=>{const m=/^#\/product\/([^/?#]+)/.exec(location.hash);if(m)load(decodeURIComponent(m[1]));};
+  window.addEventListener('hashchange',early);
+  const start=()=>{early();mo.observe(document.body,{childList:true,subtree:true});scan();};
   if(document.body)start();else document.addEventListener('DOMContentLoaded',start);
 })();

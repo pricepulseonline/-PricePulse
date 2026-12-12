@@ -8,7 +8,8 @@
  */
 const SUPABASE_URL="https://akdrydxbvdtadmcphhxj.supabase.co";
 const SUPABASE_KEY="sb_publishable_RZAK4TwpJO6fi3Y306EGaA_PpZdiqHG";
-const api=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
+/* 12 Dec 2026: the Admin keeps its OWN sign-in (own storage key), so a shopper signed in on the site is never signed in here */
+const api=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{storageKey:'pp-admin-session',persistSession:true,autoRefreshToken:true}});
 const byId=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const slugify=s=>String(s||'').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80);
@@ -395,106 +396,90 @@ let user=null,permitted=false,rows=[],products=[],brands=[],stores=[],catalogLis
 const captures=new Map();
 function msg(id,text,error=false){const el=byId(id);if(!el)return;el.textContent=text;el.className=error?'bad':'muted';}
 
-// PricePulse V78.8.134 — Plus master override preserves individual membership state; adds explicit Individual Mode.
-// Until the final Plus SQL is installed, this safely falls back to same-origin localStorage for UI testing.
-function ppAdminPlusLocalKey(uid){return uid?`pp-plus-membership-v2:${uid}`:'';}
-const PP_PLUS_MASTER_KEY='pp-plus-master-v1';
-function ppAdminMasterReadLocal(){try{const raw=localStorage.getItem(PP_PLUS_MASTER_KEY);return raw?JSON.parse(raw):null}catch{return null}}
-function ppAdminMasterWriteLocal(value){try{localStorage.setItem(PP_PLUS_MASTER_KEY,JSON.stringify(value));return true}catch{return false}}
+// PricePulse V78.8.134 — Pro master override preserves individual membership state; adds explicit Individual Mode.
+// Until the final Pro SQL is installed, this safely falls back to same-origin localStorage for UI testing.
+function ppAdminProLocalKey(uid){return uid?`pp-pro-membership-v2:${uid}`:'';}
+const PP_PRO_MASTER_KEY='pp-pro-master-v1';
+function ppAdminMasterReadLocal(){try{const raw=localStorage.getItem(PP_PRO_MASTER_KEY);return raw?JSON.parse(raw):null}catch{return null}}
+function ppAdminMasterWriteLocal(value){try{localStorage.setItem(PP_PRO_MASTER_KEY,JSON.stringify(value));return true}catch{return false}}
 function ppAdminMasterNormalize(v){v=String(v||'individual').toLowerCase();return ['active','inactive','individual'].includes(v)?v:'individual'}
-function ppAdminPlusReadLocal(uid){try{const raw=localStorage.getItem(ppAdminPlusLocalKey(uid));return raw?JSON.parse(raw):null}catch{return null}}
-function ppAdminPlusWriteLocal(uid,value){try{localStorage.setItem(ppAdminPlusLocalKey(uid),JSON.stringify(value));return true}catch{return false}}
-// V78.8.132 local-file test bridge: file:// pages do not reliably share localStorage.
-// Push the chosen test state into the PricePulse tab through a short-lived URL transfer.
-function ppAdminPlusPushLocalTestToSite(uid,value){
-  try{
-    const url=new URL('index.html',location.href);
-    url.searchParams.set('pp_plus_test',ppAdminPlusNormalize(value?.status));
-    url.searchParams.set('pp_plus_uid',uid);
-    if(value?.claimed_at)url.searchParams.set('pp_plus_claimed',value.claimed_at);
-    if(value?.activated_at)url.searchParams.set('pp_plus_activated',value.activated_at);
-    if(value?.expires_at)url.searchParams.set('pp_plus_expires',value.expires_at);
-    const w=window.open(url.href,'pricepulse-main');
-    try{w?.focus()}catch(_){}
-    return Boolean(w);
-  }catch(err){console.warn('Plus local test bridge failed',err);return false}
-}
+function ppAdminProReadLocal(uid){try{const raw=localStorage.getItem(ppAdminProLocalKey(uid));return raw?JSON.parse(raw):null}catch{return null}}
 function ppAdminMasterPushLocalTestToSite(value){
   try{
     const url=new URL('index.html',location.href);
-    url.searchParams.set('pp_plus_master',ppAdminMasterNormalize(value?.mode));
-    if(value?.activated_at)url.searchParams.set('pp_plus_master_activated',value.activated_at);
-    if(value?.expires_at)url.searchParams.set('pp_plus_master_expires',value.expires_at);
+    url.searchParams.set('pp_pro_master',ppAdminMasterNormalize(value?.mode));
+    if(value?.activated_at)url.searchParams.set('pp_pro_master_activated',value.activated_at);
+    if(value?.expires_at)url.searchParams.set('pp_pro_master_expires',value.expires_at);
     const w=window.open(url.href,'pricepulse-main');
     try{w?.focus()}catch(_){}
     return Boolean(w);
-  }catch(err){console.warn('Plus master local test bridge failed',err);return false}
+  }catch(err){console.warn('Pro master local test bridge failed',err);return false}
 }
-function ppAdminPlusNormalize(v){v=String(v||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
-let ppAdminPlusCurrentRecord=null;
+function ppAdminProNormalize(v){v=String(v||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
+let ppAdminProCurrentRecord=null;
 let ppAdminMasterCurrentRecord={mode:'individual'};
-function ppAdminPlusRenderEffectiveState(){
-  const box=byId('plusAdminState');if(!box||!ppAdminPlusCurrentRecord)return;
-  const r=ppAdminPlusCurrentRecord||{status:'available'};const st=ppAdminPlusNormalize(r.status);const master=ppAdminMasterCurrentRecord||{mode:'individual'};const masterMode=ppAdminMasterNormalize(master.mode);
-  const ownDetail=st==='active'?(r.expires_at?`Individual membership active until ${ppAdminPlusFmt(r.expires_at)}`:'Individual membership is active'):
-    st==='pending'?(r.claimed_at?`Claimed ${ppAdminPlusFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
-    st==='expired'?'Individual membership period completed':'Plus not claimed yet';
+function ppAdminProRenderEffectiveState(){
+  const box=byId('proAdminState');if(!box||!ppAdminProCurrentRecord)return;
+  const r=ppAdminProCurrentRecord||{status:'available'};const st=ppAdminProNormalize(r.status);const master=ppAdminMasterCurrentRecord||{mode:'individual'};const masterMode=ppAdminMasterNormalize(master.mode);
+  const ownDetail=st==='active'?(r.expires_at?`Individual membership active until ${ppAdminProFmt(r.expires_at)}`:'Individual membership is active'):
+    st==='pending'?(r.claimed_at?`Claimed ${ppAdminProFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
+    st==='expired'?'Individual membership period completed':'Pro not claimed yet';
   if(masterMode==='inactive'){
-    const detail=st==='active'?`${ownDetail}. Master OFF is temporarily pausing Plus system-wide; this individual status is preserved.`:`Master OFF is temporarily pausing Plus system-wide. Individual status remains ${st}.`;
-    box.innerHTML=`<div><strong>${st==='active'?'PricePulse Plus active · paused by Master':'PricePulse Plus paused by Master'}</strong><small>${esc(detail)}</small></div><span class="plus-state-pill master-paused">PAUSED BY MASTER</span>`;
+    const detail=st==='active'?`${ownDetail}. Master OFF is temporarily pausing Pro system-wide; this individual status is preserved.`:`Master OFF is temporarily pausing Pro system-wide. Individual status remains ${st}.`;
+    box.innerHTML=`<div><strong>${st==='active'?'PricePulse Pro active · paused by Master':'PricePulse Pro paused by Master'}</strong><small>${esc(detail)}</small></div><span class="pro-state-pill master-paused">PAUSED BY MASTER</span>`;
     return;
   }
   if(masterMode==='active'){
-    const masterDetail=master.expires_at?`Master Plus is active until ${ppAdminPlusFmt(master.expires_at)}. Individual status (${st}) is preserved underneath.`:`Master Plus is active system-wide. Individual status (${st}) is preserved underneath.`;
-    box.innerHTML=`<div><strong>PricePulse Plus active via Master</strong><small>${esc(masterDetail)}</small></div><span class="plus-state-pill master-active">ACTIVE VIA MASTER</span>`;
+    const masterDetail=master.expires_at?`Master Pro is active until ${ppAdminProFmt(master.expires_at)}. Individual status (${st}) is preserved underneath.`:`Master Pro is active system-wide. Individual status (${st}) is preserved underneath.`;
+    box.innerHTML=`<div><strong>PricePulse Pro active via Master</strong><small>${esc(masterDetail)}</small></div><span class="pro-state-pill master-active">ACTIVE VIA MASTER</span>`;
     return;
   }
-  const detail=st==='active'?(r.expires_at?`Active until ${ppAdminPlusFmt(r.expires_at)}`:'Active membership'):
-    st==='pending'?(r.claimed_at?`Claimed ${ppAdminPlusFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
-    st==='expired'?'Membership period completed':'Plus not claimed yet';
-  box.innerHTML=`<div><strong>${st==='active'?'PricePulse Plus active':st==='pending'?'Activation pending':st==='expired'?'Plus expired':'Plus available'}</strong><small>${esc(detail)}</small></div><span class="plus-state-pill ${esc(st)}">${esc(st)}</span>`;
+  const detail=st==='active'?(r.expires_at?`Active until ${ppAdminProFmt(r.expires_at)}`:'Active membership'):
+    st==='pending'?(r.claimed_at?`Claimed ${ppAdminProFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
+    st==='expired'?'Membership period completed':'Pro not claimed yet';
+  box.innerHTML=`<div><strong>${st==='active'?'PricePulse Pro active':st==='pending'?'Activation pending':st==='expired'?'Pro expired':'Pro available'}</strong><small>${esc(detail)}</small></div><span class="pro-state-pill ${esc(st)}">${esc(st)}</span>`;
 }
-function ppAdminPlusMissing(error){return Boolean(error&&(error.code==='PGRST202'||error.code==='PGRST205'||error.code==='42P01'||/function .* does not exist|schema cache|could not find the (function|table)|relation .* does not exist/i.test(String(error.message||''))))}
-function ppAdminPlusExpiryFrom(start){const d=new Date(start||Date.now());d.setFullYear(d.getFullYear()+1);return d.toISOString()}
-function ppAdminPlusFmt(v){if(!v)return'';const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''}
-function ppAdminPlusRenderIdentity({uid='',name='',email=''}={}){
-  const n=byId('plusSelectedName'),e=byId('plusSelectedEmail'),u=byId('plusSelectedUid');
+function ppAdminProMissing(error){return Boolean(error&&(error.code==='PGRST202'||error.code==='PGRST205'||error.code==='42P01'||/function .* does not exist|schema cache|could not find the (function|table)|relation .* does not exist/i.test(String(error.message||''))))}
+function ppAdminProMonthFrom(start){const d=new Date(start||Date.now());d.setMonth(d.getMonth()+1);return d.toISOString()}   /* 12 Dec 2026: Master = 1 month */
+function ppAdminProFmt(v){if(!v)return'';const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''}
+function ppAdminProRenderIdentity({uid='',name='',email=''}={}){
+  const n=byId('proSelectedName'),e=byId('proSelectedEmail'),u=byId('proSelectedUid');
   if(n)n.textContent=name||'Selected user';
   if(e)e.textContent=email||'Email unavailable for this target';
   if(u)u.textContent=uid||'—';
 }
-async function ppAdminPlusLoadIdentity(uid){
+async function ppAdminProLoadIdentity(uid){
   uid=String(uid||'').trim();
-  if(!uid){ppAdminPlusRenderIdentity({});return null}
+  if(!uid){ppAdminProRenderIdentity({});return null}
   let identity={uid,name:'Selected user',email:''};
   if(user?.id===uid){identity.email=user.email||'';identity.name=(user.user_metadata?.full_name||user.user_metadata?.name||'My admin account').trim()||'My admin account'}
   if(api&&permitted){
     try{
-      const rpc=await api.rpc('pp_admin_get_plus_user_identity',{target_user:uid});
-      if(!rpc.error&&rpc.data){const row=Array.isArray(rpc.data)?rpc.data[0]:rpc.data;if(row){identity.name=row.full_name||identity.name;identity.email=row.email||identity.email;ppAdminPlusRenderIdentity(identity);return identity}}
+      const rpc=await api.rpc('pp_admin_get_pro_user_identity',{target_user:uid});
+      if(!rpc.error&&rpc.data){const row=Array.isArray(rpc.data)?rpc.data[0]:rpc.data;if(row){identity.name=row.full_name||identity.name;identity.email=row.email||identity.email;ppAdminProRenderIdentity(identity);return identity}}
     }catch(_){ }
     try{
       const q=await api.from('profiles').select('full_name,email').eq('id',uid).maybeSingle();
       if(!q.error&&q.data){identity.name=q.data.full_name||identity.name;identity.email=q.data.email||identity.email}
     }catch(_){ }
   }
-  ppAdminPlusRenderIdentity(identity);return identity;
+  ppAdminProRenderIdentity(identity);return identity;
 }
 function ppAdminMasterRender(record=null,mode='local'){
-  const r=record||{mode:'individual'};ppAdminMasterCurrentRecord=r;const state=ppAdminMasterNormalize(r.mode);const pill=byId('plusMasterPill');
-  if(pill){pill.textContent=state==='active'?'ACTIVE ALL':state==='inactive'?'OFF ALL':'INDIVIDUAL';pill.className=`plus-master-pill ${state}`}
-  ppAdminPlusRenderEffectiveState();
-  const detail=state==='active'?(r.expires_at?`Master Plus is ON for all signed-in users until ${ppAdminPlusFmt(r.expires_at)}.`:'Master Plus is ON for all signed-in users.'):
-    state==='inactive'?'Master Plus is OFF system-wide. Individual active records are temporarily overridden.':'No master override is set; individual purchase/admin membership rules apply.';
-  msg('plusMasterMsg',`${detail} ${mode==='database'?'Database mode.':'Local test mode.'}`);
+  const r=record||{mode:'individual'};ppAdminMasterCurrentRecord=r;const state=ppAdminMasterNormalize(r.mode);const pill=byId('proMasterPill');
+  if(pill){pill.textContent=state==='active'?'ACTIVE ALL':state==='inactive'?'OFF ALL':'INDIVIDUAL';pill.className=`pro-master-pill ${state}`}
+  ppAdminProRenderEffectiveState();
+  const detail=state==='active'?(r.expires_at?`Master Pro is ON for all signed-in users until ${ppAdminProFmt(r.expires_at)}.`:'Master Pro is ON for all signed-in users.'):
+    state==='inactive'?'Master Pro is OFF system-wide. Individual active records are temporarily overridden.':'No master override is set; individual purchase/admin membership rules apply.';
+  msg('proMasterMsg',`${detail} ${mode==='database'?'Database mode.':'Local test mode.'}`);
 }
 async function ppAdminMasterLoad(){
   if(api&&permitted){
     try{
-      const q=await api.rpc('pp_admin_get_plus_master_control');
+      const q=await api.rpc('pp_admin_get_pro_master_control');
       if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminMasterRender(row||{mode:'individual'},'database');return}
-      if(!ppAdminPlusMissing(q.error))console.warn('Plus master status load failed',q.error);
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Plus master status load failed',err)}
+      if(!ppAdminProMissing(q.error))console.warn('Pro master status load failed',q.error);
+    }catch(err){if(!ppAdminProMissing(err))console.warn('Pro master status load failed',err)}
   }
   let local=ppAdminMasterReadLocal()||{mode:'individual'};
   if(ppAdminMasterNormalize(local.mode)==='active'&&local.expires_at&&new Date(local.expires_at).getTime()<=Date.now()){local={mode:'individual',activated_at:null,expires_at:null,updated_at:new Date().toISOString()};ppAdminMasterWriteLocal(local)}
@@ -502,67 +487,43 @@ async function ppAdminMasterLoad(){
 }
 async function ppAdminMasterSetMode(targetMode){
   const mode=ppAdminMasterNormalize(targetMode);
-  const btn=mode==='active'?byId('plusMasterActivate'):mode==='inactive'?byId('plusMasterDeactivate'):byId('plusMasterIndividual');const old=btn?.textContent;
+  const btn=mode==='active'?byId('proMasterActivate'):mode==='inactive'?byId('proMasterDeactivate'):byId('proMasterIndividual');const old=btn?.textContent;
   if(btn){btn.disabled=true;btn.textContent=mode==='active'?'Activating all…':mode==='inactive'?'Deactivating all…':'Restoring individual…'}
   if(api&&permitted){
     try{
-      let q=await api.rpc('pp_admin_set_plus_master_mode',{target_mode:mode});
-      if(q.error&&ppAdminPlusMissing(q.error)&&mode!=='individual')q=await api.rpc('pp_admin_set_plus_master_control',{make_active:mode==='active'});
-      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminMasterRender(row||{mode},'database');msg('plusMasterMsg',mode==='active'?'Master Plus activated for all users for 1 year.':mode==='inactive'?'Master Plus paused system-wide. Individual memberships are preserved.':'Individual Mode restored. Each user now follows their own Plus membership state.');if(btn){btn.textContent=old;btn.disabled=false}return}
-      if(!ppAdminPlusMissing(q.error)){msg('plusMasterMsg',q.error.message||'Could not update Master Plus.',true);if(btn){btn.textContent=old;btn.disabled=false}return}
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Plus master update failed',err)}
+      let q=await api.rpc('pp_admin_set_pro_master_mode',{target_mode:mode});
+      if(q.error&&ppAdminProMissing(q.error)&&mode!=='individual')q=await api.rpc('pp_admin_set_pro_master_control',{make_active:mode==='active'});
+      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminMasterRender(row||{mode},'database');msg('proMasterMsg',mode==='active'?'Master Pro activated for all users for 1 month.':mode==='inactive'?'Master Pro paused system-wide. Individual memberships are preserved.':'Individual Mode restored. Each user now follows their own Pro membership state.');if(btn){btn.textContent=old;btn.disabled=false}return}
+      if(!ppAdminProMissing(q.error)){msg('proMasterMsg',q.error.message||'Could not update Master Pro.',true);if(btn){btn.textContent=old;btn.disabled=false}return}
+    }catch(err){if(!ppAdminProMissing(err))console.warn('Pro master update failed',err)}
   }
   const now=new Date().toISOString();
-  const next=mode==='active'?{mode:'active',activated_at:now,expires_at:ppAdminPlusExpiryFrom(now),updated_at:now}:mode==='inactive'?{mode:'inactive',activated_at:null,expires_at:null,updated_at:now}:{mode:'individual',activated_at:null,expires_at:null,updated_at:now};
+  const next=mode==='active'?{mode:'active',activated_at:now,expires_at:ppAdminProMonthFrom(now),updated_at:now}:mode==='inactive'?{mode:'inactive',activated_at:null,expires_at:null,updated_at:now}:{mode:'individual',activated_at:null,expires_at:null,updated_at:now};
   ppAdminMasterWriteLocal(next);const bridged=ppAdminMasterPushLocalTestToSite(next);ppAdminMasterRender(next,'local');
-  const text=mode==='active'?'Master Plus ON for all users for exactly 1 year.':mode==='inactive'?'Master Plus OFF system-wide; individual membership records are preserved.':'Individual Mode restored; every user follows their own membership state.';
-  msg('plusMasterMsg',`Local test: ${text}${bridged?' Synced to the PricePulse test tab.':''}`);
+  const text=mode==='active'?'Master Pro ON for all users for exactly 1 month.':mode==='inactive'?'Master Pro OFF system-wide; individual membership records are preserved.':'Individual Mode restored; every user follows their own membership state.';
+  msg('proMasterMsg',`Local test: ${text}${bridged?' Synced to the PricePulse test tab.':''}`);
   if(btn){btn.textContent=old;btn.disabled=false}
 }
-function ppAdminPlusRender(record=null,mode='local'){
-  const box=byId('plusAdminState'),modeEl=byId('plusAdminMode');if(!box)return;
-  const r=record||{status:'available'};ppAdminPlusCurrentRecord=r;ppAdminPlusRenderEffectiveState();
-  if(modeEl){modeEl.textContent=mode==='database'?'Database mode · protected admin control.':'Local test mode · final Plus SQL not installed yet.';modeEl.className=`plus-admin-mode ${mode==='database'?'database':'local'}`;}
-  byId('plusActivate').disabled=false;byId('plusDeactivate').disabled=false;
+function ppAdminProRender(record=null,mode='local'){
+  const box=byId('proAdminState'),modeEl=byId('proAdminMode');if(!box)return;
+  const r=record||{status:'available'};ppAdminProCurrentRecord=r;ppAdminProRenderEffectiveState();
+  if(modeEl){modeEl.textContent=mode==='database'?'Database mode · protected admin control.':'Local test mode · final membership SQL not installed yet.';modeEl.className=`pro-admin-mode ${mode==='database'?'database':'local'}`;}
 }
-async function ppAdminPlusLoad(){
-  const uid=String(byId('plusUserId')?.value||'').trim();
-  if(!uid){ppAdminPlusRenderIdentity({});msg('plusAdminMsg','Enter a user UUID or click “Use my admin account”.',true);return}
-  await ppAdminPlusLoadIdentity(uid);
-  msg('plusAdminMsg','Checking Plus status…');
+async function ppAdminProLoad(){
+  const uid=String(byId('proUserId')?.value||'').trim();
+  if(!uid){ppAdminProRenderIdentity({});msg('proAdminMsg','Enter a user UUID or click “Use my admin account”.',true);return}
+  await ppAdminProLoadIdentity(uid);
+  msg('proAdminMsg','Checking Pro status…');
   if(api&&permitted){
     try{
-      const q=await api.rpc('pp_admin_get_plus_membership',{target_user:uid});
-      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminPlusRender(row||{status:'available'},'database');msg('plusAdminMsg','Plus status loaded.');return}
-      if(!ppAdminPlusMissing(q.error)){msg('plusAdminMsg',q.error.message||'Could not load Plus status.',true);return}
-    }catch(err){if(!ppAdminPlusMissing(err)){console.warn('Plus admin status load failed',err)}}
+      const q=await api.rpc('pp_admin_get_pro_membership',{target_user:uid});
+      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminProRender(row||{status:'available'},'database');msg('proAdminMsg','Pro status loaded.');return}
+      if(!ppAdminProMissing(q.error)){msg('proAdminMsg',q.error.message||'Could not load Pro status.',true);return}
+    }catch(err){if(!ppAdminProMissing(err)){console.warn('Pro admin status load failed',err)}}
   }
-  ppAdminPlusRender(ppAdminPlusReadLocal(uid)||{status:'available'},'local');
-  msg('plusAdminMsg','Local test status loaded. Open PricePulse in another tab with the same user to verify the account UI live.');
+  ppAdminProRender(ppAdminProReadLocal(uid)||{status:'available'},'local');
+  msg('proAdminMsg','Local test status loaded. Open PricePulse in another tab with the same user to verify the account UI live.');
 }
-async function ppAdminPlusSet(makeActive){
-  const uid=String(byId('plusUserId')?.value||'').trim();if(!uid){msg('plusAdminMsg','Select a user first.',true);return}
-  const btn=makeActive?byId('plusActivate'):byId('plusDeactivate');const old=btn?.textContent;if(btn){btn.disabled=true;btn.textContent=makeActive?'Activating…':'Deactivating…'}
-  if(api&&permitted){
-    try{
-      const q=await api.rpc('pp_admin_set_plus_membership',{target_user:uid,make_active:makeActive});
-      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminPlusRender(row||{},'database');msg('plusAdminMsg',makeActive?'Plus activated for 1 year.':'Plus deactivated and returned to pending.');if(btn){btn.textContent=old;btn.disabled=false}return}
-      if(!ppAdminPlusMissing(q.error)){msg('plusAdminMsg',q.error.message||'Could not update Plus membership.',true);if(btn){btn.textContent=old;btn.disabled=false}return}
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Plus admin update failed',err)}
-  }
-  const prev=ppAdminPlusReadLocal(uid)||{};const now=new Date().toISOString();
-  const next=makeActive
-    ?{status:'active',claimed_at:prev.claimed_at||now,activated_at:now,expires_at:ppAdminPlusExpiryFrom(now),activation_source:'admin_local_test'}
-    :{status:'pending',claimed_at:prev.claimed_at||now,activated_at:null,expires_at:null,activation_source:'admin_local_test'};
-  ppAdminPlusWriteLocal(uid,next);
-  const bridged=ppAdminPlusPushLocalTestToSite(uid,next);
-  ppAdminPlusRender(next,'local');
-  msg('plusAdminMsg',makeActive
-    ?(bridged?'Local test: Plus activated for exactly 1 year and synced to the PricePulse test tab.':'Local test: Plus activated for exactly 1 year. Open index.html to verify.')
-    :(bridged?'Local test: Plus deactivated to pending and synced to the PricePulse test tab.':'Local test: Plus deactivated and returned to pending. Open index.html to verify.'));
-  if(btn){btn.textContent=old;btn.disabled=false}
-}
-
 // PricePulse V78.8.136 — Wallet + referral reward engine test console.
 // Final production writes use protected RPCs. Until that SQL is installed, this mirrors the same
 // state in localStorage so the complete ₹100 + ₹100 progression can be verified safely.
@@ -673,7 +634,7 @@ function ppWalletRenderTestState(state=null,mode='local'){
   const set=(id,on,warn=false)=>{const el=byId(id);if(el)el.className=`wallet-test-pill${on?' done':warn?' warn':''}`};
   set('walletJoinedPill',Boolean(r));set('walletPurchasePill',Boolean(ev?.purchase_confirmed));set('walletReturnPill',Boolean(ev?.return_window_clear));set('walletCommissionPill',Boolean(ev?.commission_confirmed));
   byId('walletReferrerUnlocked').textContent=ppWalletMoney(unlockedRef);byId('walletFriendUnlocked').textContent=ppWalletMoney(unlockedFriend);byId('walletRewardPool').textContent=ppWalletMoney(pool);
-  if(pill){pill.textContent=mode==='database'?'DATABASE':'LOCAL TEST';pill.className=`plus-state-pill ${mode==='database'?'active':'available'}`}
+  if(pill){pill.textContent=mode==='database'?'DATABASE':'LOCAL TEST';pill.className=`pro-state-pill ${mode==='database'?'active':'available'}`}
 }
 async function ppWalletAdminLoadState(){
   const x=ppWalletValidatePair();if(!x){ppWalletRenderTestState();return}
@@ -681,8 +642,8 @@ async function ppWalletAdminLoadState(){
     try{
       const q=await api.rpc('pp_admin_wallet_get_test_state',{referrer_user:x.referrer,referred_user:x.friend});
       if(!q.error){const out=Array.isArray(q.data)?q.data[0]:q.data;ppWalletRenderTestState(out||null,'database');msg('walletAdminMsg','Wallet/referral state loaded from database.');return}
-      if(!ppAdminPlusMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not load Wallet test state.',true);return}
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Wallet test state load failed',err)}
+      if(!ppAdminProMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not load Wallet test state.',true);return}
+    }catch(err){if(!ppAdminProMissing(err))console.warn('Wallet test state load failed',err)}
   }
   const r=ppWalletLocalReferral(x.referrer,x.friend),state=r?ppWalletLocalRecalculate(r.id):null;ppWalletRenderTestState(state,'local');msg('walletAdminMsg','Local Wallet test state loaded. Final SQL is not installed yet.');
 }
@@ -692,8 +653,8 @@ async function ppWalletAdminCreate(){
     try{
       const q=await api.rpc('pp_admin_wallet_create_test_referral',{referrer_user:x.referrer,referred_user:x.friend});
       if(!q.error){await ppWalletAdminLoadState();msg('walletAdminMsg','₹100 + ₹100 test referral created.');return}
-      if(!ppAdminPlusMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not create test referral.',true);return}
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Wallet referral create failed',err)}
+      if(!ppAdminProMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not create test referral.',true);return}
+    }catch(err){if(!ppAdminProMissing(err))console.warn('Wallet referral create failed',err)}
   }
   try{const r=ppWalletLocalEnsureReferral(x.referrer,x.friend);ppWalletRenderTestState(ppWalletLocalRecalculate(r.id),'local');msg('walletAdminMsg','Local test: ₹100 referrer + ₹100 friend reward created as Pending.')}catch(err){msg('walletAdminMsg',err.message||String(err),true)}
 }
@@ -703,8 +664,8 @@ async function ppWalletAdminStage(stage){
     try{
       const q=await api.rpc('pp_admin_wallet_update_test_purchase',{referrer_user:x.referrer,referred_user:x.friend,order_reference:x.orderRef,stage_name:stage,commission_value:x.commission});
       if(!q.error){await ppWalletAdminLoadState();const labels={purchase:'Purchase confirmed.',return_clear:'Return/cancellation window cleared.',commission:'Commission confirmed and reward recalculated.',reverse:'Order reversed/cancelled; related reward progress recalculated.'};msg('walletAdminMsg',labels[stage]||'Wallet test updated.');return}
-      if(!ppAdminPlusMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not update Wallet test.',true);return}
-    }catch(err){if(!ppAdminPlusMissing(err))console.warn('Wallet test stage failed',err)}
+      if(!ppAdminProMissing(q.error)){msg('walletAdminMsg',q.error.message||'Could not update Wallet test.',true);return}
+    }catch(err){if(!ppAdminProMissing(err))console.warn('Wallet test stage failed',err)}
   }
   try{const state=ppWalletLocalSetStage(stage);ppWalletRenderTestState(state,'local');const labels={purchase:'Local test: purchase confirmed.',return_clear:'Local test: return/cancellation window cleared.',commission:'Local test: commission confirmed and rewards recalculated.',reverse:'Local test: order returned/cancelled and related reward progress reversed.'};msg('walletAdminMsg',labels[stage]||'Local Wallet test updated.')}catch(err){msg('walletAdminMsg',err.message||String(err),true)}
 }
@@ -722,11 +683,11 @@ function ppWalletOpenTestWallet(which){
 
 // V78.8.138 — Manual voucher issuance test console.
 function ppVoucherInputs(){return {userId:String(byId('voucherUserId')?.value||'').trim(),retailer:String(byId('voucherRetailer')?.value||'').trim()||'Croma',amount:Math.max(0,Number(byId('voucherAmount')?.value||0)),code:String(byId('voucherCode')?.value||'').trim(),expiry:String(byId('voucherExpiry')?.value||'').trim(),redemptionId:String(byId('voucherRedemptionId')?.value||'').trim()}}
-function ppVoucherRender(row=null,mode='local'){const box=byId('voucherAdminState'),pill=byId('voucherAdminModePill');if(!box)return;const strong=box.querySelector('strong'),small=box.querySelector('small');if(!row){strong.textContent='No voucher issued yet';small.textContent='Enter the target user and voucher details. Production issuance should reference the user\'s locked redemption.'}else{const used=Boolean(row.voucher_used_at),exp=row.voucher_expires_at?new Date(row.voucher_expires_at):null,expired=exp&&Number.isFinite(exp.getTime())&&exp.getTime()<Date.now();strong.textContent=`${row.retailer||'Retailer'} · ₹${Number(row.amount||0).toLocaleString('en-IN')} · ${used?'USED':expired?'EXPIRED':'ACTIVE'}`;small.textContent=`Code ${row.voucher_ref||'—'} · User ${String(row.user_id||'').slice(0,8)}…${exp?' · expires '+exp.toLocaleDateString('en-IN'):''}`}if(pill){pill.textContent=mode==='database'?'DATABASE':'LOCAL TEST';pill.className=`plus-state-pill ${mode==='database'?'active':'available'}`}}
+function ppVoucherRender(row=null,mode='local'){const box=byId('voucherAdminState'),pill=byId('voucherAdminModePill');if(!box)return;const strong=box.querySelector('strong'),small=box.querySelector('small');if(!row){strong.textContent='No voucher issued yet';small.textContent='Enter the target user and voucher details. Production issuance should reference the user\'s locked redemption.'}else{const used=Boolean(row.voucher_used_at),exp=row.voucher_expires_at?new Date(row.voucher_expires_at):null,expired=exp&&Number.isFinite(exp.getTime())&&exp.getTime()<Date.now();strong.textContent=`${row.retailer||'Retailer'} · ₹${Number(row.amount||0).toLocaleString('en-IN')} · ${used?'USED':expired?'EXPIRED':'ACTIVE'}`;small.textContent=`Code ${row.voucher_ref||'—'} · User ${String(row.user_id||'').slice(0,8)}…${exp?' · expires '+exp.toLocaleDateString('en-IN'):''}`}if(pill){pill.textContent=mode==='database'?'DATABASE':'LOCAL TEST';pill.className=`pro-state-pill ${mode==='database'?'active':'available'}`}}
 function ppVoucherLocalIssue(x){if(!x.userId)throw new Error('Enter User UUID.');if(!x.code)throw new Error('Enter the voucher code.');if(!(x.amount>0))throw new Error('Enter a valid voucher amount.');const rows=ppWalletReadJson(PP_WALLET_REDEMPTIONS,[]),now=new Date().toISOString();let r=x.redemptionId?rows.find(v=>String(v.id)===String(x.redemptionId)):null;if(!r&&!x.redemptionId){const candidates=rows.filter(v=>String(v.user_id)===String(x.userId)&&String(v.retailer||'').toLowerCase()===String(x.retailer||'').toLowerCase()&&Math.abs(Number(v.amount||0)-Number(x.amount||0))<.001&&['locked','requested','issued'].includes(String(v.status||''))).sort((a,b)=>String(b.updated_at||b.created_at||'').localeCompare(String(a.updated_at||a.created_at||'')));r=candidates[0]||null;if(r&&byId('voucherRedemptionId'))byId('voucherRedemptionId').value=r.id}if(!r)throw new Error('No matching locked redemption found. Start Redeem & Shop first, or paste its Redemption ID. Manual voucher issuance must fulfill an existing wallet redemption and never debit the Wallet twice.');if(String(r.user_id)!==String(x.userId))throw new Error('Redemption belongs to a different user.');if(!['locked','requested','issued'].includes(String(r.status||'')))throw new Error('Redemption is not eligible for voucher issuance.');r.retailer=x.retailer||r.retailer;r.amount=Number(r.amount||x.amount);r.status='issued';r.updated_at=now;r.voucher_ref=x.code;r.voucher_source='manual';r.voucher_issued_at=now;r.voucher_expires_at=x.expiry?new Date(x.expiry+'T23:59:59').toISOString():null;r.voucher_used_at=null;ppWalletWriteJson(PP_WALLET_REDEMPTIONS,rows);const tx=ppWalletReadJson(PP_WALLET_TX,[]);const t=tx.find(v=>String(v.source_ref)===`redeem:${r.id}`);if(t){t.status='used';t.note=`${x.retailer} voucher fulfilled • ${x.code}`;t.updated_at=now;ppWalletWriteJson(PP_WALLET_TX,tx)}return r}
-async function ppVoucherIssue(){const x=ppVoucherInputs(),btn=byId('voucherIssueBtn'),old=btn?.textContent;try{if(!x.userId)throw new Error('Enter User UUID.');if(!x.code)throw new Error('Enter the voucher code.');if(!(x.amount>0))throw new Error('Enter a valid voucher amount.');if(btn){btn.disabled=true;btn.textContent='Issuing…'}if(api&&permitted){try{let q=await api.rpc('pp_admin_wallet_issue_voucher_v141',{target_user:x.userId,target_retailer:x.retailer,target_amount:x.amount,voucher_reference:x.code,voucher_expiry:x.expiry?new Date(x.expiry+'T23:59:59').toISOString():null,voucher_source_value:'manual',redemption_id:x.redemptionId||null});if(q.error&&ppAdminPlusMissing(q.error)&&x.redemptionId)q=await api.rpc('pp_admin_wallet_issue_voucher_v138',{redemption_id:x.redemptionId,voucher_reference:x.code,voucher_expiry:x.expiry?new Date(x.expiry+'T23:59:59').toISOString():null,voucher_source_value:'manual'});if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(byId('voucherRedemptionId')&&row?.id)byId('voucherRedemptionId').value=row.id;ppVoucherRender(row,'database');msg('voucherAdminMsg','Voucher fulfilled against the existing Wallet redemption. No second debit was created.');return}if(q.error&&!ppAdminPlusMissing(q.error))throw q.error}catch(err){if(!ppAdminPlusMissing(err))throw err}}const row=ppVoucherLocalIssue(x);ppVoucherRender(row,'local');msg('voucherAdminMsg','Local test: voucher attached to the existing redemption. No second Wallet debit was created. Open the user Wallet to verify My Vouchers.')}catch(err){msg('voucherAdminMsg',err.message||String(err),true)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
+async function ppVoucherIssue(){const x=ppVoucherInputs(),btn=byId('voucherIssueBtn'),old=btn?.textContent;try{if(!x.userId)throw new Error('Enter User UUID.');if(!x.code)throw new Error('Enter the voucher code.');if(!(x.amount>0))throw new Error('Enter a valid voucher amount.');if(btn){btn.disabled=true;btn.textContent='Issuing…'}if(api&&permitted){try{let q=await api.rpc('pp_admin_wallet_issue_voucher_v141',{target_user:x.userId,target_retailer:x.retailer,target_amount:x.amount,voucher_reference:x.code,voucher_expiry:x.expiry?new Date(x.expiry+'T23:59:59').toISOString():null,voucher_source_value:'manual',redemption_id:x.redemptionId||null});if(q.error&&ppAdminProMissing(q.error)&&x.redemptionId)q=await api.rpc('pp_admin_wallet_issue_voucher_v138',{redemption_id:x.redemptionId,voucher_reference:x.code,voucher_expiry:x.expiry?new Date(x.expiry+'T23:59:59').toISOString():null,voucher_source_value:'manual'});if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(byId('voucherRedemptionId')&&row?.id)byId('voucherRedemptionId').value=row.id;ppVoucherRender(row,'database');msg('voucherAdminMsg','Voucher fulfilled against the existing Wallet redemption. No second debit was created.');return}if(q.error&&!ppAdminProMissing(q.error))throw q.error}catch(err){if(!ppAdminProMissing(err))throw err}}const row=ppVoucherLocalIssue(x);ppVoucherRender(row,'local');msg('voucherAdminMsg','Local test: voucher attached to the existing redemption. No second Wallet debit was created. Open the user Wallet to verify My Vouchers.')}catch(err){msg('voucherAdminMsg',err.message||String(err),true)}finally{if(btn){btn.disabled=false;btn.textContent=old}}}
 function ppVoucherLastForUser(uid){return ppWalletReadJson(PP_WALLET_REDEMPTIONS,[]).filter(r=>String(r.user_id)===String(uid)&&String(r.status)==='issued'&&r.voucher_ref).sort((a,b)=>String(b.voucher_issued_at||b.updated_at||'').localeCompare(String(a.voucher_issued_at||a.updated_at||'')))[0]||null}
-async function ppVoucherMarkUsed(){const x=ppVoucherInputs();if(!x.userId){msg('voucherAdminMsg','Enter User UUID.',true);return}if(api&&permitted){try{let q=await api.rpc('pp_admin_wallet_mark_voucher_used_v141',{target_user:x.userId,redemption_id:x.redemptionId||null});if(q.error&&ppAdminPlusMissing(q.error)&&x.redemptionId)q=await api.rpc('pp_admin_wallet_mark_voucher_used_v138',{redemption_id:x.redemptionId});if(!q.error&&q.data){const r=Array.isArray(q.data)?q.data[0]:q.data;if(byId('voucherRedemptionId')&&r?.id)byId('voucherRedemptionId').value=r.id;ppVoucherRender(r,'database');msg('voucherAdminMsg','Voucher marked used in database.');return}if(q.error&&!ppAdminPlusMissing(q.error)){msg('voucherAdminMsg',q.error.message||'Could not mark voucher used.',true);return}}catch(err){if(!ppAdminPlusMissing(err)){msg('voucherAdminMsg',err.message||String(err),true);return}}}let r=ppVoucherLastForUser(x.userId);if(!r){msg('voucherAdminMsg','No issued voucher found for this user.',true);return}const rows=ppWalletReadJson(PP_WALLET_REDEMPTIONS,[]),row=rows.find(v=>String(v.id)===String(r.id));row.voucher_used_at=new Date().toISOString();row.updated_at=row.voucher_used_at;ppWalletWriteJson(PP_WALLET_REDEMPTIONS,rows);ppVoucherRender(row,'local');msg('voucherAdminMsg','Local test: voucher marked USED.')}
+async function ppVoucherMarkUsed(){const x=ppVoucherInputs();if(!x.userId){msg('voucherAdminMsg','Enter User UUID.',true);return}if(api&&permitted){try{let q=await api.rpc('pp_admin_wallet_mark_voucher_used_v141',{target_user:x.userId,redemption_id:x.redemptionId||null});if(q.error&&ppAdminProMissing(q.error)&&x.redemptionId)q=await api.rpc('pp_admin_wallet_mark_voucher_used_v138',{redemption_id:x.redemptionId});if(!q.error&&q.data){const r=Array.isArray(q.data)?q.data[0]:q.data;if(byId('voucherRedemptionId')&&r?.id)byId('voucherRedemptionId').value=r.id;ppVoucherRender(r,'database');msg('voucherAdminMsg','Voucher marked used in database.');return}if(q.error&&!ppAdminProMissing(q.error)){msg('voucherAdminMsg',q.error.message||'Could not mark voucher used.',true);return}}catch(err){if(!ppAdminProMissing(err)){msg('voucherAdminMsg',err.message||String(err),true);return}}}let r=ppVoucherLastForUser(x.userId);if(!r){msg('voucherAdminMsg','No issued voucher found for this user.',true);return}const rows=ppWalletReadJson(PP_WALLET_REDEMPTIONS,[]),row=rows.find(v=>String(v.id)===String(r.id));row.voucher_used_at=new Date().toISOString();row.updated_at=row.voucher_used_at;ppWalletWriteJson(PP_WALLET_REDEMPTIONS,rows);ppVoucherRender(row,'local');msg('voucherAdminMsg','Local test: voucher marked USED.')}
 function ppVoucherOpenWallet(){const x=ppVoucherInputs();if(!x.userId){msg('voucherAdminMsg','Enter User UUID.',true);return}try{const payload=ppWalletPayloadForUser(x.userId);const encoded=btoa(unescape(encodeURIComponent(JSON.stringify(payload))));const url=new URL('wallet.html',location.href);url.searchParams.set('pp_wallet_test','1');url.searchParams.set('pp_wallet_uid',x.userId);url.searchParams.set('pp_wallet_payload',encoded);url.hash='vouchers';const w=window.open(url.href,'pricepulse-wallet');try{w?.focus()}catch(_){}msg('voucherAdminMsg','Opened Wallet with the latest local voucher state.')}catch(err){msg('voucherAdminMsg','Could not open Wallet: '+(err.message||err),true)}}
 
 function ppVoucherResetTestUser(){const x=ppVoucherInputs();if(!x.userId){msg('voucherAdminMsg','Enter User UUID.',true);return}if(!confirm('Reset local test Wallet data for this UUID? This only clears local test data, not Supabase.'))return;try{ppWalletResetLocalUser(x.userId);ppVoucherRender(null,'local');msg('voucherAdminMsg','Local test Wallet reset for this user. Open User Wallet to verify a clean ₹0 state.');const wid=byId('walletFriendId');if(wid&&String(wid.value||'').trim()===String(x.userId))ppWalletRenderTestState(null,'local')}catch(err){msg('voucherAdminMsg',err.message||String(err),true)}}
@@ -808,7 +769,7 @@ function updateVerifyState(form){
   const price=Number(form.querySelector('.price')?.value);const title=String(form.querySelector('.capturedTitle')?.value||'').trim();const availability=String(form.querySelector('.availability')?.value||'');const exact=form.querySelector('.verified')?.checked;const reviewed=!missing.length||form.querySelector('.detailsReviewed')?.checked;const mismatchOK=match.status!=='mismatch'||(form.querySelector('.overrideCheck')?.checked&&String(form.querySelector('.overrideReason')?.value||'').trim().length>=8);
   const btn=form.querySelector('.saveStore');if(btn)btn.disabled=!(Number.isFinite(price)&&price>0&&title&&availability&&exact&&reviewed&&mismatchOK);
 }
-function capturePreviewHTML(capture){if(!capture?.image&&!capture?.title)return'';return `<div class="capture-preview"><img src="${esc(capture.image||'logo-icon.png')}" alt="Captured product image" onerror="this.src='logo-icon.png'"><div><b>${esc(capture.title||'Captured product')}</b><span class="fine">${esc([capture.brand,capture.model,capture.variant,capture.sku].filter(Boolean).join(' · '))}</span><span class="fine">Captured from ${esc(capture.domain||'retailer page')} · ${esc(capture.capturedAt?fmtDate(capture.capturedAt):'just now')}</span></div></div>`;}
+function capturePreviewHTML(capture){if(!capture?.image&&!capture?.title)return'';return `<div class="capture-preview"><img src="${esc(capture.image||'logo-icon.png?v=22')}" alt="Captured product image" onerror="this.src='logo-icon.png?v=22'"><div><b>${esc(capture.title||'Captured product')}</b><span class="fine">${esc([capture.brand,capture.model,capture.variant,capture.sku].filter(Boolean).join(' · '))}</span><span class="fine">Captured from ${esc(capture.domain||'retailer page')} · ${esc(capture.capturedAt?fmtDate(capture.capturedAt):'just now')}</span></div></div>`;}
 function storeCard(product,o){
   const row=rowFor(product.id,o.name),fresh=isFresh(row),state=row?(fresh?'fresh':'expired'):'never';const capture=captureFor(product.id,o.slug)||{};const listingStatus=o.listingStatus||'active';
   if(['not_listed','track_only'].includes(listingStatus))return `<section class="box" data-store="${esc(o.name)}" data-store-slug="${esc(o.slug)}" data-product="${esc(product.id)}"><div class="box-head"><div><h3>${esc(o.name)}</h3><span class="mini never">${listingStatus==='not_listed'?'Not listed yet':'Track only'}</span></div></div><small>This retailer is stored for tracking but is not counted as a live offer or Best Price.</small>${o.url?`<a href="${esc(o.url)}" target="_blank" rel="sponsored noopener noreferrer">Open ${esc(o.name)} page ↗</a>`:''}<label>Listing status</label><select class="listingStatus"><option value="active">Active listing</option><option value="out_of_stock">Out of stock</option><option value="not_listed"${listingStatus==='not_listed'?' selected':''}>Not listed yet</option><option value="track_only"${listingStatus==='track_only'?' selected':''}>Track only</option></select><button class="saveListingState subtle" type="button">Save listing status</button><p class="fine status"></p></section>`;
@@ -881,7 +842,9 @@ async function loadCatalog(){
 }
 async function loadRows(){if(!api||!permitted)return;msg('saveMsg','Loading latest records…');const {data,error}=await api.from('pp_retailer_prices').select('*').order('updated_at',{ascending:false});if(error){msg('saveMsg','Could not load records: '+error.message,true);return;}rows=data||[];summary();renderProducts();renderSelected();msg('saveMsg','');}
 async function refreshAll(){await loadCatalog();if(!selectedId||!productById(selectedId))selectedId=products[0]?.id||'';await loadRows();populateDialogs();}
-async function checkAccess(){if(!api)return;const result=await api.auth.getUser();user=result.data.user;byId('authCard').hidden=Boolean(user);byId('dashboard').hidden=!user;if(!user)return;byId('uid').textContent=user.id;if(byId('plusUserId')&&!byId('plusUserId').value)byId('plusUserId').value=user.id;const {data,error}=await api.from('pp_price_admins').select('user_id').eq('user_id',user.id).maybeSingle();permitted=Boolean(!error&&data?.user_id===user.id);byId('editZone').hidden=!permitted;msg('adminStatus',error?'Database setup could not be read.':permitted?'Admin access confirmed. Catalog management + guarded verification are ready.':'This account is not on the PricePulse price-admin allowlist.',Boolean(error));if(permitted){await refreshAll();await ppAdminPlusLoadIdentity(byId('plusUserId')?.value||user.id);await ppAdminMasterLoad();}}
+/* 12 Dec 2026: a signed-in account that is NOT an admin sees nothing of the Admin (no menu, no tool names): only "Not available" + Sign out */
+function adminGate(state){byId('authCard').hidden=state!=='signin';byId('adminDeny').hidden=state!=='deny';byId('dashboard').hidden=state!=='admin';byId('adminNotice').hidden=state!=='admin';byId('adminVersion').hidden=state!=='admin';}
+async function checkAccess(){if(!api)return;const result=await api.auth.getUser();user=result.data.user;adminGate(user?'wait':'signin');if(!user)return;byId('uid').textContent=user.id;if(byId('proUserId')&&!byId('proUserId').value)byId('proUserId').value=user.id;const {data,error}=await api.from('pp_price_admins').select('user_id').eq('user_id',user.id).maybeSingle();permitted=Boolean(!error&&data?.user_id===user.id);adminGate(permitted?'admin':'deny');if(!permitted){rows=[];return;}byId('editZone').hidden=!permitted;msg('adminStatus',error?'Database setup could not be read.':permitted?'Admin access confirmed. Catalog management + guarded verification are ready.':'This account is not on the PricePulse price-admin allowlist.',Boolean(error));if(permitted){await refreshAll();await ppAdminProLoadIdentity(byId('proUserId')?.value||user.id);await ppAdminMasterLoad();}}
 
 async function saveListingState(event){
   const form=event.target.closest('.box'),p=productById(form.dataset.product),storeSlug=form.dataset.storeSlug,listing=p?.stores?.find(s=>s.slug===storeSlug);if(!catalogReady||!listing){form.querySelector('.status').textContent='Run the V77 catalog SQL first to manage listing states.';return;}
@@ -1286,15 +1249,14 @@ function copyHelper(){const ok=copyBookmarkletNow(BOOKMARKLET);if(ok){msg('saveM
 
 byId('loginForm').addEventListener('submit',async e=>{e.preventDefault();if(!api){msg('authMsg','Supabase client did not load. Use an internet-connected browser.',true);return;}const email=byId('email').value.trim();const {error}=await api.auth.signInWithOtp({email,options:{shouldCreateUser:false}});if(error){msg('authMsg',error.message,true);return;}byId('otpForm').hidden=false;msg('authMsg','Check your email for the one-time code.');});
 byId('otpForm').addEventListener('submit',async e=>{e.preventDefault();const email=byId('email').value.trim(),token=byId('otp').value.trim();const {error}=await api.auth.verifyOtp({email,token,type:'email'});if(error){msg('authMsg',error.message,true);return;}await checkAccess();});
+byId('adminDenyOut')?.addEventListener('click',async()=>{await api?.auth.signOut();user=null;permitted=false;rows=[];await checkAccess();});
 byId('logout').addEventListener('click',async()=>{await api?.auth.signOut();user=null;permitted=false;rows=[];await checkAccess();});
-byId('plusUseMe')?.addEventListener('click',()=>{if(!user?.id){msg('plusAdminMsg','Sign in as an admin first.',true);return}byId('plusUserId').value=user.id;ppAdminPlusRenderIdentity({uid:user.id,name:user.user_metadata?.full_name||user.user_metadata?.name||'My admin account',email:user.email||''});ppAdminPlusLoad();});
-byId('plusUserId')?.addEventListener('input',()=>{const uid=String(byId('plusUserId')?.value||'').trim();ppAdminPlusRenderIdentity(uid?{uid,name:'Selected user',email:'Click Check status to verify this account.'}:{});});
-byId('plusLoad')?.addEventListener('click',ppAdminPlusLoad);
-byId('plusActivate')?.addEventListener('click',()=>ppAdminPlusSet(true));
-byId('plusDeactivate')?.addEventListener('click',()=>ppAdminPlusSet(false));
-byId('plusMasterActivate')?.addEventListener('click',()=>ppAdminMasterSetMode('active'));
-byId('plusMasterDeactivate')?.addEventListener('click',()=>ppAdminMasterSetMode('inactive'));
-byId('plusMasterIndividual')?.addEventListener('click',()=>ppAdminMasterSetMode('individual'));
+byId('proUseMe')?.addEventListener('click',()=>{if(!user?.id){msg('proAdminMsg','Sign in as an admin first.',true);return}byId('proUserId').value=user.id;ppAdminProRenderIdentity({uid:user.id,name:user.user_metadata?.full_name||user.user_metadata?.name||'My admin account',email:user.email||''});ppAdminProLoad();});
+byId('proUserId')?.addEventListener('input',()=>{const uid=String(byId('proUserId')?.value||'').trim();ppAdminProRenderIdentity(uid?{uid,name:'Selected user',email:'Click Check status to verify this account.'}:{});});
+byId('proLoad')?.addEventListener('click',ppAdminProLoad);
+byId('proMasterActivate')?.addEventListener('click',()=>ppAdminMasterSetMode('active'));
+byId('proMasterDeactivate')?.addEventListener('click',()=>ppAdminMasterSetMode('inactive'));
+byId('proMasterIndividual')?.addEventListener('click',()=>ppAdminMasterSetMode('individual'));
 
 byId('walletUseMeReferrer')?.addEventListener('click',()=>{if(!user?.id){msg('walletAdminMsg','Sign in as an admin first.',true);return}byId('walletReferrerId').value=user.id;ppWalletAdminLoadState();});
 byId('walletUseMeFriend')?.addEventListener('click',()=>{if(!user?.id){msg('walletAdminMsg','Sign in as an admin first.',true);return}byId('walletFriendId').value=user.id;ppWalletAdminLoadState();});
@@ -1328,8 +1290,8 @@ if(!api){msg('authMsg','Supabase library did not load. Try an internet-connected
   const MAXW=1600,PREVIEW=720;
   const css=document.createElement('style');
   css.textContent=`
-.v241-bgnote{margin:6px 0;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.45}.v241-bgnote.warn{background:#fdecec;color:#8f1d22;border:1px solid #f3c1c3}.v241-bgnote.info{background:#eef5fb;color:#27506e;border:1px solid #cfe1ef}.v241-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px}.v241-acts button{border:1px solid currentColor;background:#fff;color:inherit;font:800 12px/1 inherit;padding:7px 10px;border-radius:8px;cursor:pointer}.v241-acts label{font-weight:700;display:flex;align-items:center;gap:5px}
-.bgr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px}.bgr-row button{border:1px solid #bcd9cd;background:#f1faf6;color:#08734d;font:800 12px/1 inherit;padding:8px 12px;border-radius:9px;cursor:pointer}.bgr-row button:disabled{opacity:.5;cursor:default}.bgr-row small{color:#587080;font-size:11.5px}.bgr-panel{margin:6px 0 8px;padding:10px;border:1px solid #d9e8e2;border-radius:12px;background:#fbfdfc}.bgr-panel[hidden]{display:none}.bgr-view{display:grid;place-items:center;min-height:150px;border-radius:10px;background:repeating-conic-gradient(#eef3f1 0 25%,#fff 0 50%) 50%/16px 16px;overflow:hidden}.bgr-view canvas{max-width:100%;max-height:230px}.bgr-ctl{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:12px;font-weight:700;color:#35505f}.bgr-ctl input{flex:1}.bgr-act{display:flex;gap:8px;margin-top:8px}.bgr-act button{border:0;border-radius:9px;padding:9px 14px;font:800 12.5px/1 inherit;cursor:pointer}.bgr-act .use{background:#0a9d67;color:#fff}.bgr-act .cancel{background:#eef3f1;color:#35505f}.bgr-msg{margin-top:6px;font-size:12px;font-weight:700;color:#35505f}.bgr-msg.bad{color:#b3262c}`;
+.v241-bgnote{margin:6px 0;padding:9px 11px;border-radius:10px;font-size:12px;line-height:1.45}.v241-bgnote.warn{background:#FCEDED;color:#E5484D;border:1px solid #F6BFC1}.v241-bgnote.info{background:#EDFCF7;color:#148362;border:1px solid #CAF5E8}.v241-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px}.v241-acts button{border:1px solid currentColor;background:#fff;color:inherit;font:800 12px/1 inherit;padding:7px 10px;border-radius:8px;cursor:pointer}.v241-acts label{font-weight:700;display:flex;align-items:center;gap:5px}
+.bgr-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px}.bgr-row button{border:1px solid #bcd9cd;background:#EAFBF6;color:#148362;font:800 12px/1 inherit;padding:8px 12px;border-radius:9px;cursor:pointer}.bgr-row button:disabled{opacity:.5;cursor:default}.bgr-row small{color:#67726E;font-size:11.5px}.bgr-panel{margin:6px 0 8px;padding:10px;border:1px solid #E1E6E3;border-radius:12px;background:#FFFFFF}.bgr-panel[hidden]{display:none}.bgr-view{display:grid;place-items:center;min-height:150px;border-radius:10px;background:repeating-conic-gradient(#F6F8F7 0 25%,#fff 0 50%) 50%/16px 16px;overflow:hidden}.bgr-view canvas{max-width:100%;max-height:230px}.bgr-ctl{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:12px;font-weight:700;color:#44524D}.bgr-ctl input{flex:1}.bgr-act{display:flex;gap:8px;margin-top:8px}.bgr-act button{border:0;border-radius:9px;padding:9px 14px;font:800 12.5px/1 inherit;cursor:pointer}.bgr-act .use{background:#148362;color:#fff}.bgr-act .cancel{background:#F6F8F7;color:#44524D}.bgr-msg{margin-top:6px;font-size:12px;font-weight:700;color:#44524D}.bgr-msg.bad{color:#E5484D}`;
   document.head.appendChild(css);
 
   function loadSource(slot,f){
@@ -1611,7 +1573,7 @@ if(!api){msg('authMsg','Supabase library did not load. Try an internet-connected
     const f=byId(formId);if(!f||!f.elements.logo_url||f.querySelector('.ppc-row'))return;
     const box=f.elements.logo_url.closest('div')||f.elements.logo_url.parentElement;
     const row=document.createElement('div');row.className='ppc-row';
-    row.innerHTML='<label>Tile colour <small>(Home Shop by Brand / Store)</small></label><div class="ppc-line"><input type="color" name="logo_color" value="#b8862b"><button type="button" class="ppc-auto">Auto from logo</button><small class="ppc-note">Picked automatically from the logo when you upload it. You can change it.</small></div>';
+    row.innerHTML='<label>Tile colour <small>(Home Shop by Brand / Store)</small></label><div class="ppc-line"><input type="color" name="logo_color" value="#8A6514"><button type="button" class="ppc-auto">Auto from logo</button><small class="ppc-note">Picked automatically from the logo when you upload it. You can change it.</small></div>';
     box.insertAdjacentElement('afterend',row);
     const col=f.elements.logo_color,note=row.querySelector('.ppc-note');
     const mark=()=>{state[kind].touched=true;};
@@ -1644,7 +1606,7 @@ if(!api){msg('authMsg','Supabase library did not load. Try an internet-connected
     const f=byId(kind==='stores'?'storeForm':'brandForm');const c=f&&f.elements.logo_color&&state[kind==='stores'?'stores':'brands'].touched?f.elements.logo_color.value.replace('#',''):'';
     return c&&url?strip(url)+'#ppc='+c:url;
   };
-  const st=document.createElement('style');st.textContent='.ppc-row{grid-column:1/-1;margin:2px 0}.ppc-row label{display:block;font-weight:800;margin-bottom:5px}.ppc-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ppc-line input[type=color]{width:46px;height:34px;padding:2px;border:1px solid #cfe0d8;border-radius:8px;background:#fff}.ppc-auto{border:1px solid #bcd9cd;background:#f1faf6;color:#08734d;font:800 12px/1 inherit;padding:9px 12px;border-radius:9px;cursor:pointer}.ppc-note{color:#587080}';
+  const st=document.createElement('style');st.textContent='.ppc-row{grid-column:1/-1;margin:2px 0}.ppc-row label{display:block;font-weight:800;margin-bottom:5px}.ppc-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.ppc-line input[type=color]{width:46px;height:34px;padding:2px;border:1px solid #E1E6E3;border-radius:8px;background:#fff}.ppc-auto{border:1px solid #bcd9cd;background:#EAFBF6;color:#148362;font:800 12px/1 inherit;padding:9px 12px;border-radius:9px;cursor:pointer}.ppc-note{color:#67726E}';
   document.head.appendChild(st);
 })();
 
@@ -1652,7 +1614,7 @@ if(!api){msg('authMsg','Supabase library did not load. Try an internet-connected
 (function(){
   const HEXRE=/#ppc=([0-9a-fA-F]{6})/;
   function tileColor(brand){
-    const m=HEXRE.exec(String(brand&&brand.logoUrl||''));return m?'#'+m[1]:'#B8862B';
+    const m=HEXRE.exec(String(brand&&brand.logoUrl||''));return m?'#'+m[1]:'#8A6514';
   }
   function update(primary){
     const tile=byId('tilePrev'),img=byId('tilePrevImg');if(!tile||!img)return;

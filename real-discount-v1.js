@@ -6,7 +6,7 @@
   if(window.__ppRealV1)return;window.__ppRealV1=true;
   const K=()=>window.ppLinkKit;
   function css(){if(document.getElementById('ppRealCss'))return;const st=document.createElement('style');st.id='ppRealCss';
-    st.textContent='.ppr-tag{display:inline-block;margin:4px 0 0;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.02em}.ppr-tag.is-good{background:rgba(61,220,151,.16);color:#16774d}.ppr-tag.is-warn{background:rgba(240,180,41,.18);color:#8a5a00}';document.head.appendChild(st);}
+    st.textContent='.ppr-tag{display:inline-block;margin:4px 0 0;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.02em}.ppr-tag.is-good{background:rgba(24,212,157,.16);color:#148362}.ppr-tag.is-warn{background:rgba(232,185,84,.18);color:#8A6514}';document.head.appendChild(st);}
   function paint(){
     const k=K();if(!k||typeof k.dealAnalysis!=='function')return;
     let did=false;

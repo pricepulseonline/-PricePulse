@@ -8,7 +8,7 @@
   const DEF={amazon_tag:'pricepulsein-21',cuelinks_enabled:false,cuelinks_cid:'',cuelinks_stores:['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales'],cuelinks_format:'https://linksredirect.com/?cid={cid}&source=linkkit&url={url}'};
   let days=7,demand=[];
   const CUE_STORES=['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales','Croma','Myntra','AJIO','Meesho','Flipkart','JioMart','Reliance Digital','Purplle','Shopsy','Snapdeal','Adidas','Samsung','BigBasket','Dell','Nike','Lenovo','HP','IKEA'];
-  const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e'}};
+  const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F'}};
 
   function install(){
     const host=$('ppGrowthAdmin');if(!host||$('ppLinksAdmin'))return false;
@@ -58,7 +58,7 @@
       const box=e.currentTarget.closest('section')||document;
       const rows=[...box.querySelectorAll('[data-aff-row]')];let aff=0;
       rows.forEach(r=>{const sel=r.querySelector('[data-aff-mode]'),eff=r.querySelector('[data-aff-eff]'),ok=r.dataset.ok==='1';if(sel)sel.value='auto';affModes[r.dataset.affRow]='auto';if(ok)aff++;
-        if(eff){eff.textContent=ok?'Affiliate link (approved)':'Plain link (not approved)';eff.style.color=ok?'#137A52':'#8a6d1f';}});
+        if(eff){eff.textContent=ok?'Affiliate link (approved)':'Plain link (not approved)';eff.style.color=ok?'#148362':'#8A6514';}});
       affDirty=true;msg('ppAffMsg','All '+rows.length+' stores set to Auto: '+aff+' will use affiliate links (Cuelinks approved), '+(rows.length-aff)+' stay plain. Set any store to OFF if you want it plain, then press Save.');
     });
     $('ppAffStores').addEventListener('change',e=>{const sel=e.target.closest('[data-aff-mode]');if(!sel)return;affModes[sel.dataset.affMode]=sel.value;affDirty=true;const row=sel.closest('[data-aff-row]'),eff=row&&row.querySelector('[data-aff-eff]');if(eff){const [t,c]=effText(sel.value,sel.dataset.affMode);eff.textContent=t;eff.style.color=c;}});
@@ -74,14 +74,14 @@
   let affAuto=[];
   const nm=x=>String(x||'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
   const autoOf=n=>affAuto.find(x=>nm(x.store)===nm(n));
-  const effText=(mode,n)=>{const e=autoOf(n);if(mode==='on')return['Affiliate link','#137A52'];if(mode==='off')return['Plain link','#8a6d1f'];return e&&e.link_allowed?['Affiliate link (approved)','#137A52']:['Plain link (not approved)','#8a6d1f'];};
-  const cueChip=n=>{const e=autoOf(n);if(!e||!e.synced_at)return['not synced yet','#6B7D75'];return[String(e.status||'no_campaign').replace(/_/g,' '),e.link_allowed?'#137A52':'#a33'];};
+  const effText=(mode,n)=>{const e=autoOf(n);if(mode==='on')return['Affiliate link','#148362'];if(mode==='off')return['Plain link','#8A6514'];return e&&e.link_allowed?['Affiliate link (approved)','#148362']:['Plain link (not approved)','#8A6514'];};
+  const cueChip=n=>{const e=autoOf(n);if(!e||!e.synced_at)return['not synced yet','#5B655F'];return[String(e.status||'no_campaign').replace(/_/g,' '),e.link_allowed?'#148362':'#E5484D'];};
   let affModes={}; /* V2.1: the choices live here (not only in the select boxes), so nothing can reset them by accident */
   function drawStores(modes){
     affModes={...modes};
     const names=affAuto.length?affAuto.map(x=>x.store):CUE_STORES;
     const html=names.map(n=>{const m=modes[n]||'auto',[c,cc]=cueChip(n),[t,tc]=effText(m,n);
-      return `<div data-aff-row="${h(n)}" data-ok="${autoOf(n)?.link_allowed?1:0}" style="display:grid;grid-template-columns:minmax(120px,1.2fr) 1fr 90px 1.3fr;gap:8px;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px solid #EAF0EC"><b>${h(n)}</b><span style="color:${cc}">Cuelinks: ${h(c)}</span><select data-aff-mode="${h(n)}"><option value="auto"${m==='auto'?' selected':''}>Auto</option><option value="on"${m==='on'?' selected':''}>ON</option><option value="off"${m==='off'?' selected':''}>OFF</option></select><span data-aff-eff style="color:${tc};font-weight:700">${h(t)}</span></div>`;}).join('');
+      return `<div data-aff-row="${h(n)}" data-ok="${autoOf(n)?.link_allowed?1:0}" style="display:grid;grid-template-columns:minmax(120px,1.2fr) 1fr 90px 1.3fr;gap:8px;align-items:center;font-size:13px;padding:4px 0;border-bottom:1px solid #E1E6E3"><b>${h(n)}</b><span style="color:${cc}">Cuelinks: ${h(c)}</span><select data-aff-mode="${h(n)}"><option value="auto"${m==='auto'?' selected':''}>Auto</option><option value="on"${m==='on'?' selected':''}>ON</option><option value="off"${m==='off'?' selected':''}>OFF</option></select><span data-aff-eff style="color:${tc};font-weight:700">${h(t)}</span></div>`;}).join('');
     document.querySelectorAll('[id="ppAffStores"]').forEach(el=>{el.innerHTML=html;});
     const last=affAuto.map(x=>x.synced_at).filter(Boolean).sort().pop();
     if($('ppAffSyncMsg')&&last)$('ppAffSyncMsg').textContent='Last sync: '+new Date(last).toLocaleString('en-IN');

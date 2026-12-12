@@ -2,8 +2,8 @@
 
 /* ===== Store icons: one round icon per store (logos/store-icons), name next to it where needed ===== */
 img.pp79-sic{border-radius:50%!important;object-fit:cover!important;aspect-ratio:1/1;width:auto!important;max-width:none!important;flex:none;
-  background:#fff;box-shadow:0 0 0 1px rgba(16,35,28,.10);filter:none!important;mix-blend-mode:normal!important;padding:0!important}
-.pp79-sname{font:800 14px/1.15 Manrope,system-ui,sans-serif;color:#10231C;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  background:#fff;box-shadow:0 0 0 1px rgba(16,33,27,.10);filter:none!important;mix-blend-mode:normal!important;padding:0!important}
+.pp79-sname{font:800 14px/1.15 Manrope,system-ui,sans-serif;color:var(--ppc-dark);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .pp79-named{display:inline-flex!important;align-items:center;gap:8px;min-width:0;max-width:100%}
 /* product page + hero card store rows */
 .pp79-sname[hidden]{display:none!important}
@@ -26,7 +26,7 @@ img.pp79-sic{border-radius:50%!important;object-fit:cover!important;aspect-ratio
 .ppf-rot .ppf-rot-it.is-on{position:relative;top:.125em;opacity:1;transform:none;animation:ppRotIn .5s cubic-bezier(.45,0,.2,1)}
 .ppf-rot .ppf-rot-it.is-out{opacity:0;transform:translateY(-170%);animation:ppRotOut .5s cubic-bezier(.45,0,.2,1)}
 .ppf-rot .ppf-rot-it img.pp79-sic{position:static!important;height:1.15em!important;width:1.15em!important;opacity:1!important;transform:none!important;animation:none!important;display:block}
-.ppf-rot .ppf-rot-it b{font-weight:800;color:#10231C}
+.ppf-rot .ppf-rot-it b{font-weight:800;color:var(--ppc-dark)}
 .ppf-ph .ppf-rot{height:1.5em}
 .ppf-ph.is-short .ppf-rot .ppf-rot-it b{font-size:.92em;max-width:6.4em;overflow:hidden;text-overflow:ellipsis}
 .ppf-ph.is-short .ppf-rot .ppf-rot-it{gap:.25em}
@@ -41,22 +41,22 @@ img.pp79-sic-inline{height:18px!important;width:18px!important}
 /* ===== L2 + L14: menu row - one look for every item (old buttons + V276 links) ===== */
 body .category-nav a.pp-mnav,body .category-nav .pp-home-nav,body .category-nav #allCategoriesBtn{position:relative;transition:color .18s ease,background .18s ease,transform .18s ease!important}
 body .category-nav a.pp-mnav::after,body .category-nav .pp-home-nav::after,body .category-nav #allCategoriesBtn::after{content:"";position:absolute;left:12px;right:12px;bottom:3px;height:2.5px;border-radius:2px;
-  background:linear-gradient(90deg,#1F9D74,#5EF0C0);transform:scaleX(0);transform-origin:center;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
-body .category-nav a.pp-mnav:hover,body .category-nav .pp-home-nav:hover,body .category-nav #allCategoriesBtn:hover{color:#13805A!important;background:rgba(31,157,116,.07)!important;transform:translateY(-1px)}
+  background:linear-gradient(90deg,var(--ppc-green-ink),var(--ppc-green));transform:scaleX(0);transform-origin:center;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+body .category-nav a.pp-mnav:hover,body .category-nav .pp-home-nav:hover,body .category-nav #allCategoriesBtn:hover{color:var(--ppc-green-ink)!important;background:rgba(24,212,157,.07)!important;transform:translateY(-1px)}
 body .category-nav a.pp-mnav:hover::after,body .category-nav .pp-home-nav:hover::after,body .category-nav #allCategoriesBtn:hover::after{transform:scaleX(.6)}
-body .category-nav a.pp-mnav:hover .pp-mnav-ic{color:#1F9D74}
-body .category-nav a.pp-mnav.is-on,body .category-nav .pp-home-nav.is-on,body .category-nav #allCategoriesBtn[aria-expanded="true"]{color:#13805A!important;background:#E6F4EE!important;border-radius:12px}
+body .category-nav a.pp-mnav:hover .pp-mnav-ic{color:var(--ppc-green-ink)}
+body .category-nav a.pp-mnav.is-on,body .category-nav .pp-home-nav.is-on,body .category-nav #allCategoriesBtn[aria-expanded="true"]{color:var(--ppc-green-ink)!important;background:var(--ppc-green-tint)!important;border-radius:12px}
 body .category-nav a.pp-mnav.is-on::after,body .category-nav .pp-home-nav.is-on::after,body .category-nav #allCategoriesBtn[aria-expanded="true"]::after{transform:scaleX(1)}
 body .category-nav .deals-nav::after{display:none!important}
 
 /* ===== L2: buttons - one hover / press feel everywhere (lift 1px, soft shadow), cards keep their own lift ===== */
-.ppx-btn,.pp-ob-btn,.pp-hb-btn,.ppx-plus-chip,.header-link,.ppx-pc-buy,.ppx-pc-cmp,.ppx-pc-ib,.ppf-tk-code,.ppf-tk-go,.ppf-os-all,.ppf-lchip,.pp78-btn,.ppx-store-cta,
+.ppx-btn,.pp-ob-btn,.pp-hb-btn,.ppx-pro-chip,.header-link,.ppx-pc-buy,.ppx-pc-cmp,.ppx-pc-ib,.ppf-tk-code,.ppf-tk-go,.ppf-os-all,.ppf-lchip,.pp78-btn,.ppx-store-cta,
 .ppx-dl-chip,.deal-tab,.pp-pill-link,.ppx-dx-spot .ppx-dx-cta,.ppx-mini-go,.ppx-mini-cmp,.ppx-back,.pp-wish-browse,.ppf-go,.ppx-link,.pp-sale-chip,.ppf-cp-chip,
-.ppx-row-head a,.ppx-row-more a,.ppx-hero-plus,.footer-app-button,.ppf-btn{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,filter .18s ease}
-.ppx-btn:hover,.pp-ob-btn:hover,.pp-hb-btn:hover,.ppx-plus-chip:hover,.ppx-pc-buy:hover,.ppx-pc-cmp:hover,.ppx-pc-ib:hover,.ppf-tk-code:hover,.ppf-tk-go:hover,.ppf-os-all:hover,
-.ppf-lchip:hover,.pp78-btn:hover,.ppx-store-cta:hover,.ppx-dl-chip:hover,.deal-tab:hover,.pp-pill-link:hover,.ppx-back:hover,.pp-wish-browse:hover,.ppx-hero-plus:hover,.pp-sale-chip:hover,.ppf-cp-chip:hover,.ppf-btn:hover{transform:translateY(-1px)}
-.ppx-btn:hover,.pp-ob-btn:hover,.ppx-pc-buy:hover,.ppf-tk-go:hover,.ppf-os-all:hover,.ppx-store-cta:hover,.pp-wish-browse:hover,.ppf-btn:hover{box-shadow:0 8px 18px -10px rgba(15,31,26,.55)}
-.ppx-btn:active,.pp-ob-btn:active,.pp-hb-btn:active,.ppx-plus-chip:active,.ppx-pc-buy:active,.ppx-pc-cmp:active,.ppx-pc-ib:active,.ppf-tk-code:active,.ppf-tk-go:active,.ppf-os-all:active,
+.ppx-row-head a,.ppx-row-more a,.ppx-hero-pro,.footer-app-button,.ppf-btn{transition:transform .18s ease,box-shadow .18s ease,background-color .18s ease,border-color .18s ease,color .18s ease,filter .18s ease}
+.ppx-btn:hover,.pp-ob-btn:hover,.pp-hb-btn:hover,.ppx-pro-chip:hover,.ppx-pc-buy:hover,.ppx-pc-cmp:hover,.ppx-pc-ib:hover,.ppf-tk-code:hover,.ppf-tk-go:hover,.ppf-os-all:hover,
+.ppf-lchip:hover,.pp78-btn:hover,.ppx-store-cta:hover,.ppx-dl-chip:hover,.deal-tab:hover,.pp-pill-link:hover,.ppx-back:hover,.pp-wish-browse:hover,.ppx-hero-pro:hover,.pp-sale-chip:hover,.ppf-cp-chip:hover,.ppf-btn:hover{transform:translateY(-1px)}
+.ppx-btn:hover,.pp-ob-btn:hover,.ppx-pc-buy:hover,.ppf-tk-go:hover,.ppf-os-all:hover,.ppx-store-cta:hover,.pp-wish-browse:hover,.ppf-btn:hover{box-shadow:0 8px 18px -10px rgba(16,33,27,.55)}
+.ppx-btn:active,.pp-ob-btn:active,.pp-hb-btn:active,.ppx-pro-chip:active,.ppx-pc-buy:active,.ppx-pc-cmp:active,.ppx-pc-ib:active,.ppf-tk-code:active,.ppf-tk-go:active,.ppf-os-all:active,
 .ppf-lchip:active,.pp78-btn:active,.ppx-store-cta:active,.ppx-dl-chip:active,.deal-tab:active,.pp-pill-link:active,.ppx-back:active,.pp-wish-browse:active,.ppf-btn:active,.header-link:active{transform:translateY(0) scale(.98)}
 .header-link:hover{transform:translateY(-1px)}
 .ppx-mini-go{transition:transform .18s ease}.ppx-mini:hover .ppx-mini-go{transform:translateX(2px)}
@@ -82,7 +82,7 @@ body .category-nav .deals-nav::after{display:none!important}
 .ppx-dx-row{height:auto!important;min-height:250px}
 .ppx-dx-spot{position:relative;flex-direction:column!important;gap:10px!important;padding:12px!important;height:auto!important;min-height:0}
 .ppx-dx-spot .ppx-dx-low{z-index:2}
-.ppx-dx-spot .ppx-dx-tag{position:absolute;top:20px;right:20px;z-index:2;margin:0!important;background:#12211C!important;border-color:rgba(232,185,84,.6)!important}
+.ppx-dx-spot .ppx-dx-tag{position:absolute;top:20px;right:20px;z-index:2;margin:0!important;background:var(--ppc-dark)!important;border-color:rgba(232,185,84,.6)!important}
 .ppx-dx-spot-info>.ppx-dx-spot-logo,.ppx-dx-spot-info>.ppx-dx-pn,.ppx-dx-spot-info>.ppx-dx-btn{flex:1 1 100%;min-width:0}
 .ppx-dx-spot .ppx-dx-spot-logo{margin:0!important}
 .ppx-dx-spot-info>.ppx-dx-spot-logo{flex:0 0 auto!important;width:max-content!important;max-width:100%}
@@ -126,8 +126,8 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
 .ppx-pc-chart .pp79-ln,.ppx-pc-chart .pp79-dot,.ppx-pc-chart .pp79-tip{position:absolute;pointer-events:none;opacity:0;transition:opacity .12s ease;text-decoration:none}
 .ppx-pc-chart.pp79-on .pp79-ln,.ppx-pc-chart.pp79-on .pp79-dot,.ppx-pc-chart.pp79-on .pp79-tip{opacity:1}
 .ppx-pc-chart .pp79-ln{width:0;border-left:1px dashed rgba(255,255,255,.45);transform:translateX(-.5px)}
-.ppx-pc-chart .pp79-dot{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(61,220,151,.45)}
-.ppx-pc-chart .pp79-tip{z-index:3;padding:3px 8px;border-radius:8px;background:#fff;color:#10231C;font:800 11.5px/1.3 Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
+.ppx-pc-chart .pp79-dot{width:9px;height:9px;margin:-4.5px 0 0 -4.5px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(24,212,157,.45)}
+.ppx-pc-chart .pp79-tip{z-index:3;padding:3px 8px;border-radius:8px;background:#fff;color:var(--ppc-dark);font:800 11.5px/1.3 Manrope,system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 16px -6px rgba(0,0,0,.5)}
 
 /* ===== L12: card reward tiles - full card name on two lines (no "Myntra Kotak Cre...") ===== */
 .ppf-cr-n b{white-space:normal!important;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.25!important}
@@ -173,7 +173,7 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
   .ppx-pc .ppx-pc-top{gap:4px}
   .ppx-pc .ppx-pc-verdict{padding:4px 7px!important;font-size:8.5px!important;gap:4px;letter-spacing:.02em;max-width:100%}
   .ppx-pc .ppx-pc-icons{position:absolute;top:44px;right:12px;z-index:3;flex-direction:column;gap:5px}
-  .ppx-pc .ppx-pc-ib{width:26px!important;height:26px!important;border-radius:9px;background:rgba(15,31,26,.78)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}
+  .ppx-pc .ppx-pc-ib{width:26px!important;height:26px!important;border-radius:9px;background:rgba(16,33,27,.78)!important;border-color:rgba(255,255,255,.18)!important;color:#fff}
   .ppx-pc .ppx-pc-ib svg{width:13px;height:13px}
   .ppx-pc .ppx-pc-prod{flex-direction:column;align-items:stretch;gap:6px;margin-top:8px}
   .ppx-pc .ppx-pc-prod .ph{width:100%!important;height:96px!important;border-radius:13px;background:#fff!important}
@@ -203,7 +203,7 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
 }
 
 @media (max-width:600px){
-  .ppx-deals-page .ppx-dl-grid>.ppx-dl-pluscard{grid-column:1/-1}
+  .ppx-deals-page .ppx-dl-grid>.ppx-dl-procard{grid-column:1/-1}
   .ppx-store .pp79-sname{display:none!important}
   .ppx-store .pp-v787-logo-wrap img.pp79-sic{height:36px!important}
 }
@@ -225,12 +225,12 @@ body.pp-v276 #ppxWishHost .pp-wishlist-summary,body.pp-v276 #ppxWishHost .pp-wis
 .ppf-row .ppf-logo{width:190px!important}
 .ppf-row .ppf-logo{width:190px!important;overflow:hidden;justify-content:flex-start!important;gap:8px;padding:4px 10px 4px 6px!important}
 .ppf-row .ppf-logo img.pp79-sic,.ppf-row .ppf-logo img.pp79-sic-inline{width:28px!important;height:28px!important;max-width:none!important;max-height:none!important;transform:none!important}
-.ppf-row .ppf-logo .pp79-sname,.ppf-row .ppf-logo .ppf-st-name{font:800 13px/1.2 Manrope,system-ui,sans-serif!important;color:#10231C;text-align:left!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ppf-row .ppf-logo .pp79-sname,.ppf-row .ppf-logo .ppf-st-name{font:800 13px/1.2 Manrope,system-ui,sans-serif!important;color:var(--ppc-dark);text-align:left!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .ppf-row .ppf-logo .ppf-st-name.pp79-texticon{display:flex!important;align-items:center;gap:8px;max-width:100%}
 @media (max-width:760px){
   .ppf-row a,.ppf-row.is-noprice a{grid-template-columns:minmax(0,1fr) auto auto!important}
   .ppf-row .ppf-logo{width:auto!important;max-width:100%;justify-self:start;height:34px}
-  .ppf-row a:has(.ppf-logo) .ppf-meta:not(:has(b,strong,.ppf-seen,em)){display:none}
+  .ppf-row a:has(.ppf-logo) .ppf-meta:not(:has(b,strong,.ppf-seen,em,.pp-risk)){display:none}
   .ppf-row a>.ppf-meta{grid-column:1/-1;grid-row:2}/* V446: badges (LOWEST / YOUR LINK) on their own line under the store name, so they never squeeze the logo */
   .ppf-row .ppf-logo img.pp79-sic,.ppf-row .ppf-logo img.pp79-sic-inline{width:24px!important;height:24px!important}
   .ppf-row .ppf-logo .pp79-sname,.ppf-row .ppf-logo .ppf-st-name{font-size:12px!important}

@@ -8,7 +8,7 @@
   const PER=[['','No limit'],['month','Month'],['quarter','Quarter'],['statement','Statement'],['year','Year'],['order','Order']];
   const opts=(l,sel)=>l.map(([v,t])=>`<option value="${h(v)}"${v===sel?' selected':''}>${h(t)}</option>`).join('');
   let rows=[],editing=null;
-  const msg=(t,bad)=>{const el=$('ppCrMsg');if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e';}};
+  const msg=(t,bad)=>{const el=$('ppCrMsg');if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F';}};
   const num=v=>{v=String(v||'').trim();if(!v)return null;const n=Number(v);return Number.isFinite(n)&&n>0?n:null;};
   function install(){
     const host=$('ppGrowthAdmin');if(!host)return false;if($('ppCardRewards'))return true;

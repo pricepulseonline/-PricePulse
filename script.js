@@ -766,16 +766,6 @@ function openModal(html,wide=false,options={}){
   modalPanel?.classList.toggle("pp-preferences-panel",Boolean(modalBody.querySelector(".pp-preferences-shell")));
   modalPanel?.classList.toggle("pp-support-panel",Boolean(modalBody.querySelector(".pp-support-shell")));
   modalPanel?.classList.toggle("pp-discovery-panel",Boolean(modalBody.querySelector(".pp-discovery-shell")));
-  const isPlus=Boolean(modalBody.querySelector(".pp-plus-shell"));
-  modalPanel?.classList.toggle("pp-subscription-panel",Boolean(modalBody.querySelector(".pp-subscription-shell,.pp-plus-shell")));
-  modal?.classList.toggle("pp-plus-modal-active",isPlus);
-  if(isPlus){
-    const siteHeader=document.querySelector('.site-header');
-    const headerBottom=Math.max(0,Math.round(siteHeader?.getBoundingClientRect?.().bottom||0));
-    modal?.style.setProperty("--pp-plus-content-top",`${headerBottom}px`);
-  }else{
-    modal?.style.removeProperty("--pp-plus-content-top");
-  }
   modal.hidden=false;
   document.body.style.overflow="hidden";
   if(isComparison)ppPrepareComparisonMotion(options.originEl||null);
@@ -784,8 +774,6 @@ function ppFinalizeCloseModal(){
   clearOtpResendTimer();
   modal.hidden=true;
   modalPanel?.classList.remove("modal-wide","pp-comparison-panel","pp-wishlist-panel","pp-deal-alerts-panel","pp-deal-alert-editor-panel","pp-preferences-panel","pp-support-panel","pp-discovery-panel","pp-subscription-panel");
-  modal?.classList.remove("pp-plus-modal-active");
-  modal?.style.removeProperty("--pp-plus-content-top");
   document.body.style.overflow="";
   ppResetComparisonMotion();
 }
@@ -1061,9 +1049,12 @@ const PP_PRODUCT_GALLERIES={
 };
 
 function ppClampSiteImageNumber(value,min,max,fallback=0){const n=Number(value);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback;}
+/* 4 Dec 2026: product photos copied to our own storage (Edge Function image-mirror, table pp_image_mirror): original URL -> our copy */
+window.PP_IMG_MIRROR=window.PP_IMG_MIRROR||{};window.PP_IMG_BAD=window.PP_IMG_BAD||new Set();/* blurry (small) or marketing (banner) store photos: never in the gallery */
+function ppImgMirror(u){const k=String(u||'').trim();return (k&&window.PP_IMG_MIRROR[k])||k;}
 function ppNormalizeSiteImageSlot(slot={}){
   return {
-    url:String(slot?.url||'').trim(),
+    url:ppImgMirror(slot?.url),
     bg:['soft','white','transparent','original'].includes(slot?.bg)?slot.bg:'soft',
     fit:['contain','cover'].includes(slot?.fit)?slot.fit:'contain',
     position:['center','top','bottom','left','right'].includes(slot?.position)?slot.position:'center',
@@ -1122,7 +1113,7 @@ function ppFitGlobalImageInHost(img,item){
     const desired=Math.max(.7,Math.min(2.6,(Number(c.scale)||100)/100));
     const xRate=Math.abs(Number(c.x)||0)/100,yRate=Math.abs(Number(c.y)||0)/100;
     const isHero=host.matches('.pp-v78-product-visual,.pp-v787-product-visual');
-    const isCompact=host.matches('.pp-v78-gallery-thumb,.pp-v52-gallery-thumb,.pp-da-product-image,.pp-wap-product-image,.pp-dae-product>div,.pp-wish-product-media,.product-media-real');
+    const isCompact=host.matches('.pp-v78-gallery-thumb,.pp-v52-gallery-thumb,.pp-wap-product-image,.pp-dae-product>div,.product-media-real');
     const gutter=isCompact?.90:.96;
     const allowManualOverflow=isHero||fitMode==='cover';
     const applied=allowManualOverflow
@@ -1410,7 +1401,7 @@ function ppApplyCatalogImageRows(rows){
     if(!img.dataset.ppFallbackSrc)img.dataset.ppFallbackSrc=img.getAttribute('src')||'';
     const item=ppGlobalPrimaryImageItem(productId,img.dataset.ppFallbackSrc)||ppImageItem(mapped[productId].imageUrl,{bg:'soft',fit:'contain',position:'center',scale:'100'});
     img.onerror=()=>{const fallback=img.dataset.ppFallbackSrc;if(fallback&&img.getAttribute('src')!==fallback){img.onerror=null;img.src=fallback;}};
-    img.src=item?.url||mapped[productId].imageUrl;
+    img.src=item?.url||ppImgMirror(mapped[productId].imageUrl);
     if(item)ppApplyGlobalImageToElement(img,item);
     if(mapped[productId].store)img.dataset.ppImageStore=mapped[productId].store;
   }
@@ -1421,9 +1412,10 @@ async function ppPreloadCatalogImages(force=false){
   if(ppCatalogImagesPromise && !force)return ppCatalogImagesPromise;
   ppCatalogImagesPromise=(async()=>{
     try{
-      const {data,error}=await supabaseClient.from('pp_catalog_products')
+      const [{data,error},mir]=await Promise.all([supabaseClient.from('pp_catalog_products')
         .select('product_id,image_url,live_image_url,live_image_store,live_image_verified_at,live_image_source,metadata')
-        .in('status',['active','tracking']);
+        .in('status',['active','tracking']),supabaseClient.rpc('pp_image_mirror_map')]);
+      if(!mir?.error&&mir?.data){Object.assign(window.PP_IMG_MIRROR,mir.data.m||{});(mir.data.x||[]).forEach(u=>window.PP_IMG_BAD.add(u));}/* no SQL yet = original photos */
       if(error){
         // V78 migration is optional until deployed; preserve existing static product images.
         if(!['42P01','42703','PGRST204'].includes(error.code))console.warn('PricePulse: catalog images unavailable',error.code);
@@ -1512,11 +1504,19 @@ async function ppPreloadHistory(force=false){
   ppHistoryPromise=(async()=>{
     try{
       const since=new Date(Date.now()-30*24*60*60*1000).toISOString();
-      const {data,error}=await supabaseClient.from("pp_retailer_price_history")
-        .select("product_id,retailer,price,availability,checked_at,source,display_permitted")
-        .eq("display_permitted",true).gte("checked_at",since)
-        .order("checked_at",{ascending:false}).limit(2000);
-      if(error){
+      /* 6 Dec 2026: ALL rows of the last 30 days, page by page (the server gives max 1000 per call). Before, only the newest rows
+         of all products came, so a product's older checks were cut and its Deal Score differed from the extension (which gets the full history). */
+      let data=[],error=null;
+      for(let from=0;from<20000;from+=1000){
+        const r=await supabaseClient.from("pp_retailer_price_history")
+          .select("product_id,retailer,price,availability,checked_at,source,display_permitted")
+          .eq("display_permitted",true).gte("checked_at",since)
+          .order("checked_at",{ascending:false}).order("id",{ascending:false}).range(from,from+999);
+        if(r.error){error=r.error;break;}
+        data=data.concat(r.data||[]);
+        if(!r.data||r.data.length<1000)break;
+      }
+      if(error&&!data.length){
         // History is an optional V70 migration. Current prices continue to work even
         // before the one-time SQL is run. Avoid repeated missing-table reads until reload.
         if(error.code==="42P01")ppHistoryReady=true;
@@ -1540,39 +1540,8 @@ async function ppFetchLivePrices(productId){
   if(pending.length)await Promise.all(pending);
 }
 function ppHistorySnapshots(productId){
-  const rows=[...(window.PRICEPULSE_PRICE_HISTORY?.[productId]||[])]
-    .filter(r=>Number.isFinite(Date.parse(r.checkedAt||"")))
-    .sort((a,b)=>Date.parse(a.checkedAt)-Date.parse(b.checkedAt));
-  if(!rows.length)return [];
-  const clusters=[];
-  let cluster=[];
-  let clusterStart=0;
-  let lastTime=0;
-  for(const row of rows){
-    const t=Date.parse(row.checkedAt);
-    if(!cluster.length || (t-lastTime<=45*60*1000 && t-clusterStart<=60*60*1000)){
-      if(!cluster.length)clusterStart=t;
-      cluster.push(row);
-    }else{
-      clusters.push(cluster);
-      cluster=[row];clusterStart=t;
-    }
-    lastTime=t;
-  }
-  if(cluster.length)clusters.push(cluster);
-  return clusters.map(group=>{
-    const latest={};
-    for(const row of group)latest[row.retailer]=row;
-    const comparable=Object.values(latest).filter(r=>r.availability==="in_stock"&&Number.isFinite(r.price)&&r.price>0);
-    if(comparable.length<2)return null;
-    const lowest=Math.min(...comparable.map(r=>r.price));
-    const winners=comparable.filter(r=>r.price===lowest).map(r=>r.retailer);
-    const prices={};
-    const checkedAt={};
-    for(const row of comparable){prices[row.retailer]=row.price;checkedAt[row.retailer]=row.checkedAt;}
-    const fullyAutomated=comparable.every(r=>PP_AUTOMATED_SOURCES.has(r.source));
-    return {time:Math.max(...comparable.map(r=>Date.parse(r.checkedAt))),winners,prices,checkedAt,fullyAutomated};
-  }).filter(Boolean).sort((a,b)=>b.time-a.time);
+  /* shared with Admin (brand-logo-normalizer.js ppKit.snapshots) */
+  return window.ppKit.snapshots(window.PRICEPULSE_PRICE_HISTORY?.[productId]||[],PP_AUTOMATED_SOURCES);
 }
 function ppTieAnalysis(productId,bestOffers){
   if(bestOffers.length<2)return null;
@@ -1742,9 +1711,9 @@ function comparisonModalHTML(product,data={}){
   const bestSaving=selectedOffer?ppOfferSavings(selectedOffer):null;
   const bestSavingHTML=bestSaving?`<div class="pp-v787-best-saving"><span>MRP <s>${money(bestSaving.mrp)}</s></span><strong>Save ${money(bestSaving.saving)} (${bestSaving.percent}% OFF)</strong></div>`:'';
   const bestRatingHTML=selectedOffer&&(selectedOffer.rating||selectedOffer.reviewCount)?`<div class="pp-v787-best-rating">${selectedOffer.rating?`<span class="is-rating"><svg class="pp-rating-star" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2.8l2.72 5.51 6.08.88-4.4 4.29 1.04 6.06L12 16.68l-5.44 2.86 1.04-6.06-4.4-4.29 6.08-.88L12 2.8z"/></svg> ${escapeHTML(String(selectedOffer.rating))}</span>`:''}${selectedOffer.reviewCount?`<span>${escapeHTML(ppFormatCount(selectedOffer.reviewCount))} reviews</span>`:''}</div>`:'';
-  const pricesSummary=hasComparison?`<div class="pp-v52-summary pp-v78-summary pp-v787-summary has-prices ${bestOffers.length>1?'has-tie pp-v71-has-history':''}"><img class="pp-v54-summary-logo" src="pricepulse-best-logo.png" alt="PricePulse"><div class="pp-v54-summary-copy"><strong>Best Price Found by PricePulse</strong><div class="pp-v56-best-price-line"><b>${money(lowest)}</b>${selectedStoreLogo}</div>${bestSavingHTML}${bestRatingHTML}<span>${bestCheckedText}</span></div>${summaryCta}${historyBlock}</div>`:
-    available.length===1?'<div class="pp-v52-summary pp-v78-summary pp-v70-status-summary"><img class="pp-v54-summary-logo" src="pricepulse-best-logo.png" alt="PricePulse"><div><strong>One verified price available</strong><span>At least two checked in-stock retailer prices are needed to identify the lowest among them.</span></div></div>':
-    `<div class="pp-v52-summary pp-v78-summary pp-v70-status-summary${priceDataPending?' is-price-pending':''}"><img class="pp-v54-summary-logo" src="pricepulse-best-logo.png" alt="PricePulse"><div><strong>Compare retailer listings</strong><span>Verified prices are not connected yet. View Deal opens each retailer’s current listing.</span></div></div>`;
+  const pricesSummary=hasComparison?`<div class="pp-v52-summary pp-v78-summary pp-v787-summary has-prices ${bestOffers.length>1?'has-tie pp-v71-has-history':''}"><img class="pp-v54-summary-logo" src="logo-icon.png?v=22" alt="PricePulse"><div class="pp-v54-summary-copy"><strong>Best Price Found by PricePulse</strong><div class="pp-v56-best-price-line"><b>${money(lowest)}</b>${selectedStoreLogo}</div>${bestSavingHTML}${bestRatingHTML}<span>${bestCheckedText}</span></div>${summaryCta}${historyBlock}</div>`:
+    available.length===1?'<div class="pp-v52-summary pp-v78-summary pp-v70-status-summary"><img class="pp-v54-summary-logo" src="logo-icon.png?v=22" alt="PricePulse"><div><strong>One verified price available</strong><span>At least two checked in-stock retailer prices are needed to identify the lowest among them.</span></div></div>':
+    `<div class="pp-v52-summary pp-v78-summary pp-v70-status-summary${priceDataPending?' is-price-pending':''}"><img class="pp-v54-summary-logo" src="logo-icon.png?v=22" alt="PricePulse"><div><strong>Compare retailer listings</strong><span>Verified prices are not connected yet. View Deal opens each retailer’s current listing.</span></div></div>`;
 
   const galleryThumbs=gallery.length>1?`<div class="pp-v52-gallery-rail pp-v78-gallery-rail" aria-label="Product pictures">${gallery.map((item,i)=>`<button type="button" class="pp-v52-gallery-thumb pp-v78-gallery-thumb ${ppGlobalImageBgClass(item)} ${i===0?'is-active':''}" data-pp-gallery-src="${escapeHTML(item.url)}" data-pp-gallery-bg="${escapeHTML(item.bg)}" data-pp-gallery-fit="${escapeHTML(item.fit)}" data-pp-gallery-position="${escapeHTML(item.position)}" data-pp-gallery-scale="${escapeHTML(item.scale)}" data-pp-gallery-rotate="${escapeHTML(item.rotate)}" data-pp-gallery-x="${escapeHTML(item.x)}" data-pp-gallery-y="${escapeHTML(item.y)}" aria-label="View product photo ${i+1}" aria-pressed="${i===0?'true':'false'}"><img class="pp-global-product-image" src="${escapeHTML(item.url)}" alt="" loading="lazy" ${ppGlobalImageDataAttrs(item)} style="${escapeHTML(ppGlobalImageStyle(item))}"></button>`).join("")}</div>`:"";
   const brandName=String(brand?.name||card?.dataset.brandName||card?.dataset.brand||catalog?.brand_slug||'').trim();
@@ -2278,46 +2247,52 @@ function ppWishlistDealAlertInfo(productId){
   const currentPrice=Number.isFinite(current.price)?current.price:(Number.isFinite(Number(alert.last_seen_price))?Number(alert.last_seen_price):null);
   return {alert,state,current,currentPrice};
 }
-function ppWishlistAlertStateHTML(productId){
-  const info=ppWishlistDealAlertInfo(productId);
-  if(!info){
-    return `<div class="pp-wish-alert-box is-empty"><div class="pp-wish-alert-head"><span class="pp-wish-alert-icon">♧</span><div><strong>Set Deal Alert</strong><small>Set your target price</small></div></div><button class="pp-wish-alert" data-wishlist-action="set-alert" data-id="${escapeHTML(productId)}">＋ Set Deal Alert</button></div>`;
-  }
-  const {alert,state,currentPrice}=info;
-  const target=money(Number(alert.target_price));
-  const current=Number.isFinite(currentPrice)?money(currentPrice):'Checking latest price';
-  if(state.tone==='triggered'){
-    return `<div class="pp-wish-alert-box is-reached"><div class="pp-wish-alert-head"><span class="pp-wish-alert-icon">✓</span><div><strong>Target Reached</strong><small>Deal available now</small></div></div><div class="pp-wish-alert-meta"><span>Target <b>${target}</b></span><span>Current <b>${current}</b></span></div><div class="pp-wish-alert-buttons"><button class="pp-wish-view-deal" data-wishlist-action="view-deal" data-id="${escapeHTML(productId)}">View Deal</button><button class="pp-wish-edit-alert" data-wishlist-action="set-alert" data-id="${escapeHTML(productId)}">Edit Alert</button></div></div>`;
-  }
-  return `<div class="pp-wish-alert-box is-active"><div class="pp-wish-alert-head"><span class="pp-wish-alert-icon">♧</span><div><strong>Deal Alert Active</strong><small><i></i> Watching</small></div></div><div class="pp-wish-alert-meta"><span>Target <b>${target} or below</b></span></div>${ppTargetProgressHTML(ppTargetProgress(alert.target_price,Number.isFinite(info.current?.price)?info.current.price:(alert.ext_url&&Number(alert.last_seen_price)>0?Number(alert.last_seen_price):NaN)))}<button class="pp-wish-edit-alert" data-wishlist-action="set-alert" data-id="${escapeHTML(productId)}">Edit Alert</button></div>`;
+/* 6 Dec 2026: Wishlist cards = compact tiles, same design as the Deal alert tiles (.pp-at in premium-v200.css).
+   Heart = remove from Wishlist, Alert button = set / edit the deal alert (same popover as before), main button = Find best price / View deal. */
+function ppWishTileAlert(pid,extPrice){
+  const info=ppWishlistDealAlertInfo(pid);
+  const BELL='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+  if(!info)return {hit:false,html:`<div class="pp-at-tg is-none"><span>No price alert yet</span></div><div class="pp-at-bar is-off"><i style="width:0%"></i></div>`,btn:`<button type="button" class="pp-at-al" data-wishlist-action="set-alert" data-id="${escapeHTML(pid)}" title="Set a price alert">${BELL}<span>Alert</span></button>`};
+  const {alert,state}=info;
+  const cur=Number.isFinite(info.current?.price)?info.current.price:(Number(extPrice)>0?Number(extPrice):(Number(alert.last_seen_price)>0?Number(alert.last_seen_price):NaN));
+  const t=Number(alert.target_price),prog=ppTargetProgress(t,cur);
+  const hit=state.tone==='triggered'||prog.hit,paused=state.tone==='paused',near=!hit&&!paused&&prog.near;
+  const gap=!prog.has?'Waiting for price':hit?(cur<t?'Below target':'At target'):`${money(cur-t)} to go`;
+  return {hit,near,triggered:state.tone==='triggered',html:`<div class="pp-at-tg"><span>Target ${money(t)}</span><em>${gap}</em></div><div class="pp-at-bar${!prog.has?' is-off':paused?' is-muted':(hit||near)?' is-gold':''}"><i style="width:${prog.has?prog.pct:0}%"></i></div>`,btn:`<button type="button" class="pp-at-al is-on" data-wishlist-action="set-alert" data-id="${escapeHTML(pid)}" title="Edit price alert">${ppDealActionIcon('edit')}<span>Alert</span></button>`};
+}
+/* 6 Dec 2026: one quiet placeholder when a tile has no photo (Deal alerts + Wishlist), brand grey, no emoji */
+const PP_AT_NOIMG='<span class="pp-at-noimg" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="10" r="1.8" fill="currentColor"/><path d="M4 18l5.5-5 4 3.5 3-2.5L20 17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>';
+function ppWishTileHTML(o){
+  const ic=o.store&&typeof window.ppStoreIcon==='function'?window.ppStoreIcon(o.store):'';
+  const logo=o.store?(ic?`<img class="pp-at-store" data-pp79="1" src="${escapeHTML(ic)}" alt="" title="${escapeHTML(o.store)}">`:`<span class="pp-at-store" title="${escapeHTML(o.store)}">${escapeHTML(String(o.store).charAt(0).toUpperCase())}</span>`):'';
+  const tag=o.al.hit?`<span class="pp-at-tag">✓ Target hit</span>`:o.tag?`<span class="pp-at-tag ${o.tagCls||''}">${escapeHTML(o.tag)}</span>`:'';
+  return `<article class="pp-at${o.al.hit?' is-hit':o.al.near?' is-near':''}" ${o.attr}>
+    <div class="pp-at-ph"><a class="pp-at-img pp-global-product-surface ${o.bg||''}" href="${o.href}"${o.ext?' target="_blank" rel="noopener"':''} aria-label="Open ${escapeHTML(o.name)}">${o.img||PP_AT_NOIMG}</a>${tag}${o.heart}${logo}</div>
+    <span class="pp-at-sub">${o.sub?escapeHTML(o.sub):'&nbsp;'}</span>
+    <a class="pp-at-nm" href="${o.href}"${o.ext?' target="_blank" rel="noopener"':''}${o.full?` title="${escapeHTML(o.full)}"`:''}>${escapeHTML(o.name)}</a>
+    <div class="pp-at-pr">${o.price}</div>
+    ${o.al.html}
+    <div class="pp-at-ft">${o.go}<span class="pp-at-ic">${o.al.btn}</span></div>
+  </article>`;
 }
 function ppWishlistCardHTML(product,status,view='all'){
-  const {state}=status;
-  let displayStatusTone=status.statusTone;
-  let displayStatusLabel=status.statusLabel;
-  let displayStatusSub=status.statusSub;
-  if(view==='drops'&&status.dropAmount){
-    displayStatusTone='drop';
-    displayStatusLabel=`↓ ${money(status.dropAmount)}`;
-    displayStatusSub=Number.isFinite(Number(status.meta?.savedPrice))?`Saved at ${money(Number(status.meta.savedPrice))}`:'';
-  }
-  const bestPrice=Number.isFinite(state.bestPrice)?money(state.bestPrice):'Check latest price';
-  const priceTag=Number.isFinite(state.bestPrice)?`<span class="pp-wish-price-tag">${state.inStockCount>=2?'Lowest Price':'Verified'}</span>`:'';
-  const facts=product.facts?.length?`<div class="pp-wish-facts">${product.facts.slice(0,3).map(f=>`<span>${escapeHTML(f)}</span>`).join('')}</div>`:'';
-  const brand=product.brandLogo?`<img class="pp-wish-brand-logo pp-global-brand-logo" src="${escapeHTML(product.brandLogo)}" alt="${escapeHTML(product.brandAlt||'Brand logo')}" data-fallback="${escapeHTML(product.brandFallback||'')}" onerror="if(this.dataset.fallback&&this.src!==this.dataset.fallback){this.src=this.dataset.fallback;this.dataset.fallback='';}else{this.hidden=true;}">`:'';
-  const statusSub=displayStatusSub?`<small>${escapeHTML(displayStatusSub)}</small>`:'';
-  const imageState=product.imageState||ppImageItem(product.image,{bg:'soft',fit:'contain',position:'center',scale:'100'});
-  return `<article class="pp-wish-track-card" data-wishlist-id="${escapeHTML(product.id)}">
-    <div class="pp-wish-status is-${escapeHTML(displayStatusTone)}"><strong>${escapeHTML(displayStatusLabel)}</strong>${statusSub}</div>
-    <button class="pp-wish-remove" data-wishlist-action="remove" data-id="${escapeHTML(product.id)}" aria-label="Remove ${escapeHTML(product.name)} from wishlist" title="Remove from Wishlist">♥</button>
-    <a class="pp-wish-product-media pp-global-product-surface ${ppGlobalImageBgClass(imageState||{})}" href="#/product/${encodeURIComponent(String(product.id))}" aria-label="Open ${escapeHTML(product.name)}"><img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" ${ppGlobalImageDataAttrs(imageState||{})} style="${escapeHTML(ppGlobalImageStyle(imageState||{}))}"></a>
-    <div class="pp-wish-product-main">
-      ${brand}<h3><a href="#/product/${encodeURIComponent(String(product.id))}">${escapeHTML(product.name)}</a></h3>${facts}
-    </div>
-    <div class="pp-wish-stores"><small class="pp-da-meta-label">Tracking on</small>${retailerStrip(product.data,product.id)}${Number.isFinite(state.bestPrice)?ppTrendHTML(String(product.id)):''}</div>
-    <div class="pp-wish-best-price"><span>Best verified price</span><div><strong${Number.isFinite(state.bestPrice)?'':' class="is-pending"'}>${bestPrice}</strong>${priceTag}</div><small>${state.inStockCount?`Across ${state.inStockCount} in-stock ${state.inStockCount===1?'retailer':'retailers'}`:'Verified price availability pending'}</small></div>
-    <div class="pp-wish-card-actions">${ppWishlistAlertStateHTML(product.id)}<button class="pp-wish-compare" data-wishlist-action="compare" data-id="${escapeHTML(product.id)}">Find Best Price →</button></div>
-  </article>`;
+  const {state}=status;const pid=String(product.id);
+  const imageState=product.imageState||ppImageItem(product.image,{bg:'white',fit:'contain',position:'center',scale:'100'});
+  const st=typeof ppRetailerStripState==='function'?ppRetailerStripState(product.data,pid):{};
+  const has=Number.isFinite(state.bestPrice),n=state.inStockCount||0;
+  const low=has?(st.uniqueLowest?.name||st.bestOffers?.[0]?.name||st.inStock?.[0]?.name||''):'';
+  const al=ppWishTileAlert(pid);
+  let tag='',tagCls='';
+  if(status.statusTone==='drop'&&status.dropAmount){tag=`↓ ${money(status.dropAmount)} price drop`;tagCls='is-drop';}
+  else if(status.statusTone==='increase'&&status.increaseAmount){tag=`↑ ${money(status.increaseAmount)} higher`;tagCls='is-up';}
+  else if(status.statusTone==='warning'){tag='Out of stock';tagCls='is-warn';}
+  else if(status.statusTone==='update'){tag='New verified price';tagCls='is-new';}
+  return ppWishTileHTML({attr:`data-wishlist-id="${escapeHTML(pid)}"`,href:`#/product/${encodeURIComponent(pid)}`,name:product.name||'Product',sub:ppDealAlertCategoryLabel(pid)||'',
+    img:product.image?`<img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="" loading="lazy" ${ppGlobalImageDataAttrs(imageState||{})} style="${escapeHTML(ppGlobalImageStyle(imageState||{}))}">`:'',bg:ppGlobalImageBgClass(imageState||{}),
+    heart:`<button type="button" class="pp-at-heart is-on" data-wishlist-action="remove" data-id="${escapeHTML(pid)}" aria-label="Remove ${escapeHTML(product.name)} from wishlist" title="Remove from Wishlist">${ppHeartSVG(true)}</button>`,
+    store:low,tag,tagCls,al,
+    price:has?`<b>${money(state.bestPrice)}</b><small>${n>=2?`best of ${n} stores`:low?`at ${escapeHTML(low)}`:'verified'}</small><i class="pp-at-v" title="${n>=2?'Lowest verified price':'Verified price'}">✓</i>`:'<small>Checking price…</small>',
+    go:`<a class="pp-at-go" href="#/product/${encodeURIComponent(pid)}">Find best price ›</a>`});
 }
 function ppWishlistUpdatesReadKey(){return `pp_wishlist_updates_read_v1_${currentUser?.id||'guest'}`}
 function ppWishlistUpdatesLastRead(){
@@ -2570,7 +2545,7 @@ function wishlistPanelHTMLBase(){
       <div class="pp-wish-last"><b aria-hidden="true"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></svg></b><span>Last Checked<strong>${escapeHTML(ppRelativeTime(newest))}</strong></span></div>
       <button class="pp-wish-refresh" data-wishlist-action="refresh" aria-label="Check for updates"><i class="pp-wish-ref-ic" aria-hidden="true">↻</i><span class="pp-wish-ref-long">Check for Updates</span><span class="pp-wish-ref-short">Refresh</span></button>
     </div>
-    <div class="pp-wishlist-track-list">${mainContent}</div>
+    <div class="pp-at-grid">${mainContent}</div>
     <div class="pp-wishlist-foot"><button data-wishlist-action="clear">♲&nbsp; Clear All</button><span>Verified prices refresh from PricePulse checks.</span></div>`;
 }
 let wishlistOverlay=null;
@@ -2600,17 +2575,6 @@ function ppPositionWishlistPanel(){
     wishlistOverlay.style.removeProperty('--pp-wishlist-right');
   }
 }
-function ppFitWishlistThreeCards(){
-  if(window.innerWidth<=760)return;
-  const list=wishlistOverlay?.querySelector('.pp-wishlist-track-list');
-  if(!list||list.classList.contains('is-updates'))return;
-  const cards=[...list.children].filter(el=>el.classList.contains('pp-wish-track-card')).slice(0,3);
-  if(!cards.length)return;
-  const styles=getComputedStyle(list);
-  const gap=parseFloat(styles.rowGap||styles.gap||'0')||0;
-  const height=Math.ceil(cards.reduce((sum,card)=>sum+card.getBoundingClientRect().height,0)+gap*Math.max(0,cards.length-1)+4);
-  list.style.setProperty('--pp-wishlist-three-height',`${height}px`);
-}
 /* 2.1: products saved with the PricePulse extension that are not on PricePulse (table pp_ext_wishlist) */
 let ppExtWish=[];
 let ppExtWishLoaded=false;
@@ -2637,34 +2601,14 @@ function ppShortTitle(t){
   return {name,sub,full};
 }
 function ppExtWishCardHTML(w){
-  const url=escapeHTML(w.url),store=escapeHTML(w.store_name||w.store||'Store');
-  const img=/^https:\/\//.test(w.image||'')?`<img class="pp-global-product-image" src="${escapeHTML(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="object-fit:contain">`:'';
-  const price=Number(w.price)>0?money(Number(w.price)):'Not saved';
-  const st=ppShortTitle(w.title);
-  return `<article class="pp-wish-track-card" data-ext-wish-card="${escapeHTML(w.store)}|${escapeHTML(w.item_key)}">
-    <div class="pp-wish-status is-update"><strong>Saved</strong><small>${store}</small></div>
-    <button class="pp-wish-remove" data-ext-wish-remove="${escapeHTML(w.store)}|${escapeHTML(w.item_key)}" aria-label="Remove ${escapeHTML(w.title||'Product')} from wishlist" title="Remove from Wishlist">♥</button>
-    <a class="pp-wish-product-media pp-global-product-surface" href="${url}" target="_blank" rel="noopener" aria-label="Open ${escapeHTML(w.title||'Product')}">${img}</a>
-    <div class="pp-wish-product-main"><h3><a href="${url}" target="_blank" rel="noopener" title="${escapeHTML(st.full)}">${escapeHTML(st.name)}</a></h3>${st.sub?`<small class="pp-da-category">${escapeHTML(st.sub)}</small>`:''}</div>
-    <div class="pp-wish-stores"><small class="pp-da-meta-label">Saved from</small><span>${store}</span></div>
-    <div class="pp-wish-best-price"><span>Price when saved</span><div><strong>${price}</strong></div><small>Saved with the PricePulse extension</small></div>
-    <div class="pp-wish-card-actions">${ppWishlistAlertStateHTML(ppExtPid(w))}<a class="pp-wish-compare" href="${url}" target="_blank" rel="noopener">Open on ${store} →</a></div>
-  </article>`;
-}
-function ppExtWishHTML(){
-  const rows=ppExtWish.filter(w=>/^https:\/\//.test(w.url||'')).map(w=>{
-    const img=/^https:\/\//.test(w.image||'')
-      ?`<img src="${escapeHTML(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:52px;height:52px;object-fit:contain;background:#fff;border:1px solid #E1E9E4;border-radius:10px;padding:4px;box-sizing:border-box;flex:none">`
-      :'<span style="width:52px;height:52px;flex:none;border-radius:10px;background:#EEF3F0"></span>';
-    const price=Number(w.price)>0?` &middot; saved at ${money(Number(w.price))}`:'';
-    return `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid #E7EEE9">${img}
-      <div style="min-width:0;flex:1"><a href="${escapeHTML(w.url)}" target="_blank" rel="noopener" style="display:block;font-weight:700;color:inherit;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(w.title||'Product')}</a>
-      <small style="color:#5B6F66">${escapeHTML(w.store_name||w.store||'')}${price}</small></div>
-      <a href="${escapeHTML(w.url)}" target="_blank" rel="noopener" style="font-weight:700;font-size:12.5px;color:#0E6B47;text-decoration:none">Open</a>
-      <button type="button" data-ext-wish-remove="${escapeHTML(w.store)}|${escapeHTML(w.item_key)}" style="all:unset;cursor:pointer;font-size:12.5px;font-weight:700;color:#8A2A1E">Remove</button></div>`;
-  }).join('');
-  if(!rows)return '';
-  return `<section class="pp-ext-wish" style="margin:16px 0 6px"><h3 style="margin:0 0 2px;font-size:15px">Saved from other stores</h3><p style="margin:0 0 6px;font-size:12.5px;color:#5B6F66">Saved with the PricePulse extension. These products are not tracked on PricePulse yet.</p>${rows}</section>`;
+  const store=w.store_name||w.store||'Store',st=ppShortTitle(w.title),key=`${escapeHTML(w.store)}|${escapeHTML(w.item_key)}`;
+  const al=ppWishTileAlert(ppExtPid(w),w.price);
+  const find=`#/find/${encodeURIComponent(w.url)}`;
+  return ppWishTileHTML({attr:`data-ext-wish-card="${key}"`,href:find,name:st.name,full:st.full,sub:st.sub,
+    img:/^https:\/\//.test(w.image||'')?`<img class="pp-global-product-image" src="${escapeHTML(w.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="object-fit:contain">`:'',bg:'pp-img-bg-white',
+    heart:`<button type="button" class="pp-at-heart is-on" data-ext-wish-remove="${key}" aria-label="Remove ${escapeHTML(w.title||'Product')} from wishlist" title="Remove from Wishlist">${ppHeartSVG(true)}</button>`,
+    store,al,price:Number(w.price)>0?`<b>${money(Number(w.price))}</b><small>when saved</small>`:'<small>Price not saved</small>',
+    go:`<a class="pp-at-go" href="${find}">Find best price ›</a>`});
 }
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-ext-wish-remove]');
@@ -2685,7 +2629,6 @@ function ppRenderWishlistPanel(){
   const overlay=ensureWishlistOverlay();
   const body=$('#wishlistPanelBody',overlay);
   if(body)body.innerHTML=wishlistPanelHTML();
-  requestAnimationFrame(()=>requestAnimationFrame(ppFitWishlistThreeCards));
 }
 function ppAcknowledgeWishlistUpdates(){
   for(const id of saved){
@@ -2709,7 +2652,7 @@ function openWishlistPanel(){
   if(ppExtWishLoaded||!currentUser||!supabaseClient){ppRenderWishlistPanel();void ppLoadExtWishlist().then(()=>{if(ppWishlistIsOpen())ppRenderWishlistPanel();});}
   else{
     const body0=$('#wishlistPanelBody',overlay);
-    if(body0)body0.innerHTML='<p style="padding:40px 0;text-align:center;color:#5B6F66">Loading your wishlist…</p>';
+    if(body0)body0.innerHTML='<p style="padding:40px 0;text-align:center;color:#5B655F">Loading your wishlist…</p>';
     let painted=false;const paint=()=>{if(painted)return;painted=true;if(ppWishlistIsOpen())ppRenderWishlistPanel()};
     void ppLoadExtWishlist().then(paint);setTimeout(paint,2500);
   }
@@ -2744,7 +2687,7 @@ $('#wishlistTop')?.addEventListener('click',e=>{
   }
   toggleWishlistPanel();
 });
-window.addEventListener('resize',()=>{ppPositionWishlistPanel();requestAnimationFrame(ppFitWishlistThreeCards);});
+window.addEventListener('resize',ppPositionWishlistPanel);
 window.addEventListener('scroll',ppPositionWishlistPanel,{passive:true});
 document.querySelector('.site-header')?.addEventListener('click',e=>{
   if(!ppWishlistIsOpen()||e.target.closest('#wishlistTop'))return;
@@ -2792,33 +2735,15 @@ document.addEventListener('click',async e=>{
   if(action==='set-alert'){
     const id=String(b.dataset.id||'');
     if(!id)return;
+    /* 6 Dec 2026: NEW alert = the big Set Deal Alert popup (same as the rest of the site); EDIT keeps the small popup */
+    if(!ppFindDealAlertForProduct(id)){await renderDealAlertEditor(id,/^#\/wishlist/.test(location.hash)?'wishlist-page':'wishlist');return}
     await ppOpenWishlistDealAlertPopover(id,b);
     return;
-  }
-  if(action==='view-deal'){
-    const id=String(b.dataset.id||'');
-    const product=getWishlistProduct(id);
-    if(!product){const ea=ppFindDealAlertForProduct(id);if(ea&&/^https:\/\//.test(ea.ext_url||''))window.open(ea.ext_url,'_blank','noopener');return}
-    ppCloseWishlistDealAlertPopover();
-    closeWishlistPanel();
-    openModal(comparisonModalHTML(product.name,product.data));
-    if(window.PP_PRICE_PILOT_ENABLED===true)void ppFetchLivePrices(id);
-    return;
-  }
-  if(action==='compare'){
-    const id=String(b.dataset.id||'');
-    const product=getWishlistProduct(id);
-    if(!product)return;
-    closeWishlistPanel();
-    const live=window.PP_PRICE_PILOT_ENABLED===true&&Boolean(id);
-    if(live)window.PRICEPULSE_APPROVED_PRICES=window.PRICEPULSE_APPROVED_PRICES||{};
-    openModal(comparisonModalHTML(product.name,product.data));
-    if(live)void ppFetchLivePrices(id);
   }
 });
 
 /* ---------- Authentication ---------- */
-/* V284: profile is asked only when a feature needs it (alerts, rewards, Plus, more than 3 Wishlist items) */
+/* V284: profile is asked only when a feature needs it (alerts, rewards, Pro, more than 3 Wishlist items) */
 function ppPendingNeedsProfile(){
   let a=null,after='';
   try{a=JSON.parse(sessionStorage.getItem(AUTH_PENDING_ACTION_KEY)||'null');}catch(_){}
@@ -2858,6 +2783,7 @@ async function continuePendingAuthAction(){
   if(!currentUser) return;
   const action=takePendingAuthAction();
   if(!action?.type) return;
+  if(action.type==="stock-alert"&&action.productId){ if(window.ppStock) await window.ppStock.set(action.productId,action.name||"",true,action.link||null); return; } /* 4 Dec 2026 (Q10): "Tell me when it's back" pressed while signed out - turn it on (never off) */
   const wishAction=action.type==="wishlist-toggle"||action.type==="wishlist-open";
   if(!profileComplete(currentProfile) && !wishAction){ setPendingAuthAction(action); return; }
   if(action.type==="wishlist-toggle" && action.id){
@@ -2874,107 +2800,112 @@ async function continuePendingAuthAction(){
     await renderDealAlertsDashboard();
     return;
   }
-  if(action.type==="plus-open"){
-    renderPlusPanel();
+  if(action.type==="pro-open"){
+    renderProPanel();
   }
+  /* signed in from a plan's checkout: back to that same checkout */
+  if(action.type==="pro-checkout"){ppOpenCheckout(action.plan||ppPlanKit.best().code);return;}
 }
 
-/* PricePulse Plus membership UI state. The protected Supabase table is optional in this build;
+/* PricePulse Pro membership UI state (table pp_pro_memberships: supabase-pro-membership-v134.sql). The protected Supabase table is optional in this build;
    when it is not installed, a local pending claim is retained only for visual continuity. */
-let ppPlusMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
-let ppPlusMaster={mode:'individual',activated_at:null,expires_at:null};
-const PP_PLUS_MASTER_KEY='pp-plus-master-v1';
+let ppProMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
+let ppProMaster={mode:'individual',activated_at:null,expires_at:null};
+const PP_PRO_MASTER_KEY='pp-pro-master-v1';
 try{window.name='pricepulse-main'}catch(_){}
-function ppPlusLocalKey(){return currentUser?.id?`pp-plus-membership-v2:${currentUser.id}`:''}
-function ppNormalizePlusStatus(value){const v=String(value||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
-function ppNormalizePlusMaster(value){const v=String(value||'individual').toLowerCase();return ['active','inactive','individual'].includes(v)?v:'individual'}
-function ppIndividualPlusExpired(){
-  if(ppNormalizePlusStatus(ppPlusMembership.status)!=='active')return false;
-  const exp=ppPlusMembership.expires_at?new Date(ppPlusMembership.expires_at).getTime():0;
+function ppProLocalKey(){return currentUser?.id?`pp-pro-membership-v2:${currentUser.id}`:''}
+function ppNormalizeProStatus(value){const v=String(value||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
+function ppNormalizeProMaster(value){const v=String(value||'individual').toLowerCase();return ['active','inactive','individual'].includes(v)?v:'individual'}
+function ppIndividualProExpired(){
+  if(ppNormalizeProStatus(ppProMembership.status)!=='active')return false;
+  const exp=ppProMembership.expires_at?new Date(ppProMembership.expires_at).getTime():0;
   return Boolean(exp&&exp<=Date.now());
 }
 function ppMasterIsActive(){
-  if(ppNormalizePlusMaster(ppPlusMaster.mode)!=='active')return false;
-  const exp=ppPlusMaster.expires_at?new Date(ppPlusMaster.expires_at).getTime():0;
+  if(ppNormalizeProMaster(ppProMaster.mode)!=='active')return false;
+  const exp=ppProMaster.expires_at?new Date(ppProMaster.expires_at).getTime():0;
   return !exp||exp>Date.now();
 }
-function ppPlusIsActive(){
-  const master=ppNormalizePlusMaster(ppPlusMaster.mode);
+function ppProIsActive(){
+  const master=ppNormalizeProMaster(ppProMaster.mode);
   if(master==='inactive')return false;
   if(master==='active')return ppMasterIsActive();
-  if(ppNormalizePlusStatus(ppPlusMembership.status)!=='active')return false;
-  const exp=ppPlusMembership.expires_at?new Date(ppPlusMembership.expires_at).getTime():0;
+  if(ppNormalizeProStatus(ppProMembership.status)!=='active')return false;
+  const exp=ppProMembership.expires_at?new Date(ppProMembership.expires_at).getTime():0;
   return !exp||exp>Date.now();
 }
-function ppReadLocalPlus(){
-  const key=ppPlusLocalKey();if(!key)return null;
+function ppReadLocalPro(){
+  const key=ppProLocalKey();if(!key)return null;
   try{const raw=localStorage.getItem(key);return raw?JSON.parse(raw):null}catch(_){return null}
 }
-function ppWriteLocalPlus(value){
-  const key=ppPlusLocalKey();if(!key)return;
+function ppWriteLocalPro(value){
+  const key=ppProLocalKey();if(!key)return;
   try{localStorage.setItem(key,JSON.stringify(value))}catch(_){}
 }
-function ppReadLocalPlusMaster(){try{const raw=localStorage.getItem(PP_PLUS_MASTER_KEY);return raw?JSON.parse(raw):null}catch(_){return null}}
-function ppWriteLocalPlusMaster(value){try{localStorage.setItem(PP_PLUS_MASTER_KEY,JSON.stringify(value))}catch(_){}}
-function ppReadPlusMasterAdminTestTransfer(){
+function ppReadLocalProMaster(){try{const raw=localStorage.getItem(PP_PRO_MASTER_KEY);return raw?JSON.parse(raw):null}catch(_){return null}}
+function ppWriteLocalProMaster(value){try{localStorage.setItem(PP_PRO_MASTER_KEY,JSON.stringify(value))}catch(_){}}
+function ppReadProMasterAdminTestTransfer(){
   try{
-    const p=new URLSearchParams(location.search);const mode=ppNormalizePlusMaster(p.get('pp_plus_master'));
-    if(!p.has('pp_plus_master')||!['active','inactive','individual'].includes(mode))return null;
-    const record={mode,activated_at:p.get('pp_plus_master_activated')||null,expires_at:p.get('pp_plus_master_expires')||null};
-    ['pp_plus_master','pp_plus_master_activated','pp_plus_master_expires'].forEach(k=>p.delete(k));
+    const p=new URLSearchParams(location.search);const mode=ppNormalizeProMaster(p.get('pp_pro_master'));
+    if(!p.has('pp_pro_master')||!['active','inactive','individual'].includes(mode))return null;
+    const record={mode,activated_at:p.get('pp_pro_master_activated')||null,expires_at:p.get('pp_pro_master_expires')||null};
+    ['pp_pro_master','pp_pro_master_activated','pp_pro_master_expires'].forEach(k=>p.delete(k));
     const clean=`${location.pathname}${p.toString()?`?${p.toString()}`:''}${location.hash||''}`;try{history.replaceState(history.state,'',clean)}catch(_){}
     return record;
   }catch(_){return null}
 }
-async function ppLoadPlusMasterControl(){
+async function ppLoadProMasterControl(){
   /* V465: built aside, set once at the end (no flash of the default state while it loads) */
   let m={mode:'individual',activated_at:null,expires_at:null};let loaded=false;
   if(supabaseClient&&currentUser){
     try{
-      const q=await supabaseClient.rpc('pp_get_plus_master_control');
-      if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(row){m={...m,...row,mode:ppNormalizePlusMaster(row.mode)};loaded=true}}
-      else if(q.error&&!ppBackendTableMissing(q.error,'pp_plus_master_control'))console.warn('PricePulse Plus master load failed',q.error);
-    }catch(err){console.warn('PricePulse Plus master load failed',err)}
+      const q=await supabaseClient.rpc('pp_get_pro_master_control');
+      if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(row){m={...m,...row,mode:ppNormalizeProMaster(row.mode)};loaded=true}}
+      else if(q.error&&!ppBackendTableMissing(q.error,'pp_pro_master_control'))console.warn('PricePulse Pro master load failed',q.error);
+    }catch(err){console.warn('PricePulse Pro master load failed',err)}
   }
-  if(!loaded){const transferred=ppReadPlusMasterAdminTestTransfer();if(transferred){m={...m,...transferred,mode:ppNormalizePlusMaster(transferred.mode)};ppWriteLocalPlusMaster(m);loaded=true}}
-  if(!loaded){const local=ppReadLocalPlusMaster();if(local)m={...m,...local,mode:ppNormalizePlusMaster(local.mode)}}
-  ppPlusMaster=m;
+  if(!loaded){const transferred=ppReadProMasterAdminTestTransfer();if(transferred){m={...m,...transferred,mode:ppNormalizeProMaster(transferred.mode)};ppWriteLocalProMaster(m);loaded=true}}
+  if(!loaded){const local=ppReadLocalProMaster();if(local)m={...m,...local,mode:ppNormalizeProMaster(local.mode)}}
+  ppProMaster=m;
   // A finished Master-Activate window returns control to each user's individual membership.
   // It must never become a permanent global OFF state automatically.
-  if(ppPlusMaster.mode==='active'&&!ppMasterIsActive()){ppPlusMaster={...ppPlusMaster,mode:'individual',activated_at:null,expires_at:null};ppWriteLocalPlusMaster(ppPlusMaster)}
-  return ppPlusMaster;
+  if(ppProMaster.mode==='active'&&!ppMasterIsActive()){ppProMaster={...ppProMaster,mode:'individual',activated_at:null,expires_at:null};ppWriteLocalProMaster(ppProMaster)}
+  return ppProMaster;
 }
-// V78.8.132: receive manual Admin Plus test state when running directly from file://.
+// V78.8.132: receive manual Admin Pro test state when running directly from file://.
 // Browsers may isolate localStorage per local HTML file, so the Admin page hands the state
 // to index.html once via URL parameters; index.html stores it in its own local state and cleans the URL.
-function ppReadPlusAdminTestTransfer(){
+function ppReadProAdminTestTransfer(){
   try{
     const p=new URLSearchParams(location.search);
-    const state=ppNormalizePlusStatus(p.get('pp_plus_test'));
-    const uid=String(p.get('pp_plus_uid')||'').trim();
+    const state=ppNormalizeProStatus(p.get('pp_pro_test'));
+    const uid=String(p.get('pp_pro_uid')||'').trim();
     if(!uid||uid!==String(currentUser?.id||'')||!['active','pending','expired'].includes(state))return null;
     const record={
       status:state,
-      claimed_at:p.get('pp_plus_claimed')||new Date().toISOString(),
-      activated_at:p.get('pp_plus_activated')||null,
-      expires_at:p.get('pp_plus_expires')||null
+      claimed_at:p.get('pp_pro_claimed')||new Date().toISOString(),
+      activated_at:p.get('pp_pro_activated')||null,
+      expires_at:p.get('pp_pro_expires')||null
     };
-    ['pp_plus_test','pp_plus_uid','pp_plus_claimed','pp_plus_activated','pp_plus_expires'].forEach(k=>p.delete(k));
+    ['pp_pro_test','pp_pro_uid','pp_pro_claimed','pp_pro_activated','pp_pro_expires'].forEach(k=>p.delete(k));
     const clean=`${location.pathname}${p.toString()?`?${p.toString()}`:''}${location.hash||''}`;
     try{history.replaceState(history.state,'',clean)}catch(_){}
     return record;
   }catch(_){return null}
 }
-async function ppLoadPlusMembership(){
-  /* V465: the state on screen stays until the new one is read (Plus member no longer shows as Free for a moment on every auth refresh) */
+async function ppLoadProMembership(){
+  /* V465: the state on screen stays until the new one is read (Pro member no longer shows as Free for a moment on every auth refresh) */
   let m={status:'available',claimed_at:null,activated_at:null,expires_at:null};
-  if(!currentUser){ppPlusMembership=m;ppPlusMaster={mode:'individual',activated_at:null,expires_at:null};return ppPlusMembership;}
-  if(ppPlusMembership._uid!==currentUser.id)ppPlusMembership={...m};/* another account: never show the last one's Plus */
+  if(!currentUser){ppProMembership=m;ppProMaster={mode:'individual',activated_at:null,expires_at:null};return ppProMembership;}
+  if(ppProMembership._uid!==currentUser.id)ppProMembership={...m};/* another account: never show the last one's Pro */
 
   // V78.8.142 — always reconcile against the authenticated Supabase user before
   // reading membership. This prevents an old local/test state from winning after
   // the production backend has been installed.
   let authUser=currentUser;
+  /* 4 Dec 2026: master switch, own membership and plan are read at the same time as the user check (they ran one after another) */
+  /* 12 Dec 2026: .then() sends the membership read NOW (a Supabase query only goes out when it is awaited: it waited for getUser first) */
+  const masterP=ppLoadProMasterControl(),ownP=supabaseClient?supabaseClient.rpc('pp_get_my_pro_membership').then(r=>r):null,planP=ppLoadMyPlan();
   if(supabaseClient){
     try{
       const fresh=await supabaseClient.auth.getUser();
@@ -2982,125 +2913,103 @@ async function ppLoadPlusMembership(){
         authUser=fresh.data.user;
         currentUser=fresh.data.user;
       }
-    }catch(err){console.warn('PricePulse Plus auth refresh failed',err)}
+    }catch(err){console.warn('PricePulse Pro auth refresh failed',err)}
   }
 
-  await ppLoadPlusMasterControl();
+  await masterP;
   let loaded=false;
   let backendAvailable=false;
   if(supabaseClient&&authUser?.id){
     try{
       // V78.8.143 — production reads use an auth.uid()-scoped SECURITY DEFINER RPC.
       // This avoids browser-side table permission/RLS edge cases while still making
-      // it impossible for a customer to request another user's Plus membership.
-      const own=await supabaseClient.rpc('pp_get_my_plus_membership');
+      // it impossible for a customer to request another user's Pro membership.
+      const own=await ownP;
       if(!own.error){
         backendAvailable=true;
         loaded=true;
         const row=Array.isArray(own.data)?own.data[0]:own.data;
-        if(row)m={...m,...row,status:ppNormalizePlusStatus(row.status)};
-        try{const key=ppPlusLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
+        if(row)m={...m,...row,status:ppNormalizeProStatus(row.status)};
+        try{const key=ppProLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
       }else{
         // Backward-compatible fallback for installations that have not yet run the
         // tiny V143 RPC patch. A successful direct read remains authoritative.
-        const q=await supabaseClient.from('pp_plus_memberships')
+        const q=await supabaseClient.from('pp_pro_memberships')
           .select('status,claimed_at,activated_at,expires_at')
           .eq('user_id',authUser.id)
           .maybeSingle();
         if(!q.error){
           backendAvailable=true;
           loaded=true;
-          if(q.data)m={...m,...q.data,status:ppNormalizePlusStatus(q.data.status)};
-          try{const key=ppPlusLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
-        }else if(!ppBackendTableMissing(q.error,'pp_plus_memberships')){
+          if(q.data)m={...m,...q.data,status:ppNormalizeProStatus(q.data.status)};
+          try{const key=ppProLocalKey();if(key)localStorage.removeItem(key)}catch(_){}
+        }else if(!ppBackendTableMissing(q.error,'pp_pro_memberships')){
           backendAvailable=true;
-          console.warn('PricePulse Plus load failed',q.error);
+          console.warn('PricePulse Pro load failed',q.error);
         }
       }
-    }catch(err){console.warn('PricePulse Plus load failed',err)}
+    }catch(err){console.warn('PricePulse Pro load failed',err)}
   }
 
   // URL/local test transfer is now strictly a fallback for builds where the
-  // production Plus table is not available. It can never override DB state.
+  // production Pro table is not available. It can never override DB state.
   if(!backendAvailable&&!loaded){
-    const transferred=ppReadPlusAdminTestTransfer();
+    const transferred=ppReadProAdminTestTransfer();
     if(transferred){
-      m={...m,...transferred,status:ppNormalizePlusStatus(transferred.status)};
-      ppWriteLocalPlus(m);
+      m={...m,...transferred,status:ppNormalizeProStatus(transferred.status)};
+      ppWriteLocalPro(m);
       loaded=true;
     }
   }
   if(!backendAvailable&&!loaded){
-    const local=ppReadLocalPlus();
-    if(local)m={...m,...local,status:ppNormalizePlusStatus(local.status)};
+    const local=ppReadLocalPro();
+    if(local)m={...m,...local,status:ppNormalizeProStatus(local.status)};
   }
 
-  m._uid=authUser?.id||currentUser?.id||'';ppPlusMembership=m;
+  m._uid=authUser?.id||currentUser?.id||'';ppProMembership=m;
 
   // Expired is based ONLY on the selected user's own expires_at. Master OFF is only
   // a temporary global override and must not mutate an individual active record.
-  if(ppIndividualPlusExpired()){
-    ppPlusMembership.status='expired';
-    if(!backendAvailable&&!loaded)ppWriteLocalPlus(ppPlusMembership);
+  if(ppIndividualProExpired()){
+    ppProMembership.status='expired';
+    if(!backendAvailable&&!loaded)ppWriteLocalPro(ppProMembership);
   }
-  await ppLoadMyPlan(); // V283: Pro state + which offer to show
-  return ppPlusMembership;
+  await planP; // V283: Pro state + which offer to show
+  return ppProMembership;
 }
 
-let ppPlusBackendRefreshBusy=false;
-async function ppRefreshPlusFromBackend(){
-  if(ppPlusBackendRefreshBusy||!currentUser||!supabaseClient)return;
-  ppPlusBackendRefreshBusy=true;
+let ppProBackendRefreshBusy=false;
+async function ppRefreshProFromBackend(){
+  if(ppProBackendRefreshBusy||!currentUser||!supabaseClient)return;
+  ppProBackendRefreshBusy=true;
   try{
-    await ppLoadPlusMembership();
-    ppSyncPlusUI();
-  }finally{ppPlusBackendRefreshBusy=false}
+    await ppLoadProMembership();
+    ppSyncProUI();
+  }finally{ppProBackendRefreshBusy=false}
 }
-window.addEventListener('focus',()=>{ppRefreshPlusFromBackend()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ppRefreshPlusFromBackend()});
-async function ppClaimPlusMembership(){
-  if(!currentUser||!profileComplete(currentProfile)){
-    setPendingAuthAction({type:'plus-open'});
-    if(currentUser)renderProfileForm(currentUser.email||'',currentProfile);else renderAuthStart();
-    return false;
-  }
-  if(ppNormalizePlusStatus(ppPlusMembership.status)!=='available')return true;
-  const claimed={status:'pending',claimed_at:new Date().toISOString(),activated_at:null,expires_at:null};
-  let saved=false;
-  if(supabaseClient){
-    try{
-      const q=await supabaseClient.from('pp_plus_memberships').upsert({user_id:currentUser.id,...claimed},{onConflict:'user_id'}).select('status,claimed_at,activated_at,expires_at').maybeSingle();
-      if(!q.error){ppPlusMembership={...ppPlusMembership,...(q.data||claimed)};saved=true}
-      else if(!ppBackendTableMissing(q.error,'pp_plus_memberships')){showToast(q.error.message||'Could not activate PricePulse Plus');return false}
-    }catch(err){console.warn('PricePulse Plus claim failed',err)}
-  }
-  if(!saved){ppPlusMembership={...ppPlusMembership,...claimed};ppWriteLocalPlus(ppPlusMembership)}
-  updateAccountHeader();
-  if(accountPopover&&!accountPopover.hidden)accountPopover.innerHTML=accountPopoverHTML();
-  return true;
-}
-function ppFormatPlusDate(value){
+window.addEventListener('focus',()=>{ppRefreshProFromBackend()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ppRefreshProFromBackend()});
+function ppFormatProDate(value){
   if(!value)return '';
   try{return new Date(value).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}catch(_){return ''}
 }
-function ppSyncPlusUI(){
+function ppSyncProUI(){
   updateAccountHeader();
   /* plan can load after the Deal Alerts page is drawn: redraw so footer + header show the same plan */
   if(typeof ppDealAlertsIsOpen==='function'&&ppDealAlertsIsOpen()&&typeof ppRenderDealAlertsPanel==='function'){
     ppRenderDealAlertsPanel();
   }
   if(accountPopover&&!accountPopover.hidden)accountPopover.innerHTML=accountPopoverHTML();
-  if(modal&&!modal.hidden&&modal.classList.contains('pp-plus-modal-active'))renderPlusPanel();
 }
 window.addEventListener('storage',e=>{
-  if(e.key===PP_PLUS_MASTER_KEY){const master=ppReadLocalPlusMaster();if(master){ppPlusMaster={...ppPlusMaster,...master,mode:ppNormalizePlusMaster(master.mode)};ppSyncPlusUI()}return}
-  const key=ppPlusLocalKey();
+  if(e.key===PP_PRO_MASTER_KEY){const master=ppReadLocalProMaster();if(master){ppProMaster={...ppProMaster,...master,mode:ppNormalizeProMaster(master.mode)};ppSyncProUI()}return}
+  const key=ppProLocalKey();
   if(!currentUser||!key||e.key!==key)return;
-  const local=ppReadLocalPlus();
+  const local=ppReadLocalPro();
   if(!local)return;
-  ppPlusMembership={...ppPlusMembership,...local,status:ppNormalizePlusStatus(local.status)};
-  if(ppIndividualPlusExpired())ppPlusMembership.status='expired';
-  ppSyncPlusUI();
+  ppProMembership={...ppProMembership,...local,status:ppNormalizeProStatus(local.status)};
+  if(ppIndividualProExpired())ppProMembership.status='expired';
+  ppSyncProUI();
 });
 
 /* Future account-only features can reuse the same pending-action auth flow. */
@@ -3117,11 +3026,11 @@ function updateAccountHeader(){
   accountButton?.classList.toggle("is-authenticated",authenticated);
   if(authenticated){
     const firstName=String(currentProfile.full_name||"").trim().split(/\s+/)[0]||"Account";
-    label.textContent=`Hi, ${firstName}${ppPlusIsActive()?' ⭐':''}`;
-    accountButton?.classList.toggle('is-plus-active',ppPlusIsActive());
+    label.textContent=`Hi, ${firstName}${ppProIsActive()?' ⭐':''}`;
+    accountButton?.classList.toggle('is-pro-active',ppProIsActive());
   }else{
     label.textContent="Sign In";
-    accountButton?.classList.remove('is-plus-active');
+    accountButton?.classList.remove('is-pro-active');
   }
 }
 
@@ -3143,7 +3052,7 @@ function authFrame(inner){
   return `
     <div class="auth-shell">
       <div class="auth-heading">
-        <img class="auth-brand-logo" src="logo-icon.png" alt="PricePulse logo">
+        <img class="auth-brand-logo" src="logo-icon.png?v=22" alt="PricePulse logo">
         <div><h2>Welcome to PricePulse</h2><p>Compare verified prices, track drops and never overpay.</p></div>
       </div>
       ${inner}
@@ -3350,6 +3259,30 @@ function localMobile(value=""){
   return digits.length>=10?digits.slice(-10):digits;
 }
 
+/* 12 Dec 2026 (owner): one rule for names on the whole site. Extra spaces go, every word starts with a capital
+   ("  rahul   kumar" -> "Rahul Kumar"); English letters only (owner); up to 24 letters because the name goes on the Pro member pass. */
+const PP_NAME_MAX=24;
+function ppCleanWords(v){
+  return String(v||'').normalize('NFC').replace(/\s+/g,' ').trim().toLocaleLowerCase('en-IN')
+    .replace(/(^|[\s'.-])(\p{L})/gu,(m,a,c)=>a+c.toLocaleUpperCase('en-IN'));
+}
+/* '' = fine, 'empty' = no name, 'long' = too long for the member pass */
+function ppNameIssue(name){const n=String(name||'').trim();return !n?'empty':n.length>PP_NAME_MAX?'long':'';}
+window.ppNameIssue=ppNameIssue;
+/* "Your name goes on your member pass": asks to fix the name in the profile, then goes on (next = what happens after saving) */
+function ppNameFixPrompt(next){
+  if(!currentUser)return;
+  const n=String(currentProfile?.full_name||'').trim(),long=ppNameIssue(n)==='long';
+  openModal(authFrame(`
+    <div class="auth-step-copy"><h3>Your name goes on your member pass</h3>
+      <p>${long?`"${escapeHTML(n)}" is too long for the pass. Please keep it to ${PP_NAME_MAX} letters, for example your first and last name.`:'Add your name so your PricePulse Pro pass shows it.'}</p></div>
+    <button class="auth-primary" id="ppNameFixBtn" type="button">Edit my name</button>
+    <button class="auth-secondary" id="ppNameLaterBtn" type="button">Later</button>`),true);
+  $("#ppNameFixBtn")?.addEventListener("click",()=>{try{sessionStorage.setItem('ppNameAsked','1');}catch(_){}setPendingAuthAction(next||{type:'pro-open'});renderProfileForm(currentUser.email||"",currentProfile);setTimeout(()=>{const i=$("#profileFullName");if(i){i.focus();i.select();}},60);});
+  $("#ppNameLaterBtn")?.addEventListener("click",()=>{try{sessionStorage.setItem('ppNameAsked','1');}catch(_){}closeModal();});
+}
+window.ppNameFixPrompt=ppNameFixPrompt;
+
 function renderProfileForm(email,existing=null){
   const gm=(currentUser&&currentUser.user_metadata)||{};
   const p=Object.assign({},existing||{});
@@ -3361,7 +3294,7 @@ function renderProfileForm(email,existing=null){
     <div class="auth-step-copy"><h3>Complete your profile</h3><p>One-time setup so your wishlist and Deal Alerts work on every device.</p></div>
     <form class="profile-form" id="profileForm" autocomplete="on">
       <div class="profile-grid">
-        <label class="auth-field profile-wide" for="profileFullName"><span>Full Name</span><input id="profileFullName" name="fullName" type="text" autocomplete="section-profile name" autocapitalize="words" spellcheck="false" value="${escapeHTML(p.full_name||"")}" placeholder="Your full name" required></label>
+        <label class="auth-field profile-wide" for="profileFullName"><span>Full Name</span><input id="profileFullName" name="fullName" type="text" autocomplete="section-profile name" autocapitalize="words" spellcheck="false" value="${escapeHTML(p.full_name||"")}" placeholder="Your name (up to 24 letters)" maxlength="40" required></label>
         <label class="auth-field profile-wide"><span>Email</span><input id="profileEmail" name="email" type="email" autocomplete="section-profile email" value="${escapeHTML(email)}" readonly></label>
         <label class="auth-field"><span>Mobile Number</span><div class="phone-field"><span class="phone-prefix">+91</span><input id="profileMobile" name="mobileLocal" type="tel" inputmode="numeric" autocomplete="section-profile tel-national" maxlength="10" pattern="[6-9][0-9]{9}" placeholder="Enter mobile number" value="${escapeHTML(localMobile(p.mobile||""))}" required></div></label>
         <label class="auth-field"><span>PIN Code</span><input id="profileZip" name="zip" inputmode="numeric" autocomplete="section-profile postal-code" maxlength="6" pattern="[1-9][0-9]{5}" placeholder="Enter PIN code" value="${escapeHTML(p.pin_code||"")}" required></label>
@@ -3411,12 +3344,15 @@ function renderProfileForm(email,existing=null){
       setAuthStatus("Enter a valid 6-digit PIN code.",true);
       return;
     }
+    const name=ppCleanWords(fd.get("fullName"));
+    if(name.length<2||!/^[A-Za-z .'-]+$/.test(name)){setAuthStatus("Please write your name in English letters (A to Z).",true);return;}
+    if(name.length>PP_NAME_MAX){setAuthStatus(`Keep your name to ${PP_NAME_MAX} letters. It goes on your member pass.`,true);return;}
     const profile={
       id:currentUser?.id,
-      full_name:String(fd.get("fullName")||"").trim(),
+      full_name:name,
       email:currentUser?.email||email,
       mobile:`+91${mobileLocal}`,
-      city:String(fd.get("city")||"").trim(),
+      city:ppCleanWords(fd.get("city")),
       state:String(fd.get("state")||"").trim(),
       country:String(fd.get("country")||"").trim(),
       pin_code:pin,
@@ -3449,7 +3385,7 @@ function renderAccountPanel(){
   const p=currentProfile;
   openModal(`
     <div class="account-panel">
-      <img class="account-logo" src="logo-icon.png" alt="PricePulse logo">
+      <img class="account-logo" src="logo-icon.png?v=22" alt="PricePulse logo">
       <h2>${escapeHTML(p.full_name)}</h2>
       <p>${escapeHTML(p.email||currentUser.email||"")}</p>
       <div class="account-details">
@@ -3468,7 +3404,7 @@ function renderAccountPanel(){
     if(error){setBusy(btn,false);showToast(error.message||"Could not sign out");return;}
     currentUser=null;
     currentProfile=null;
-    ppPlusMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
+    ppProMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
     updateAccountHeader();
     activateGuestWishlist();
     closeModal();
@@ -3520,13 +3456,13 @@ function accountPopoverHTML(){
       <div class="pp-account-identity">
         <strong>${escapeHTML(p.full_name||'My Account')}</strong>
         <span>${escapeHTML(email)}</span>
-        ${ppPlusIsActive()?`<small class="pp-plus-account-status"><i class="pp-plus-status-star">★</i>PricePulse Plus</small>`:`<small><i></i>Account active</small>`}
+        ${ppProIsActive()?`<small class="pp-pro-account-status"><i class="pp-pro-status-star">★</i>PricePulse Pro</small>`:`<small><i></i>Account active</small>`}
       </div>
     </div>
     <div class="pp-account-menu" role="menu">
       <button type="button" class="pp-account-row is-highlighted" data-account-action="profile" role="menuitem">
         <span class="pp-account-row-icon">${accountMenuIcon('profile')}</span>
-        <span class="pp-account-row-copy"><strong>My Profile</strong><small>View &amp; update your details</small></span><b>›</b>
+        <span class="pp-account-row-copy"><strong>My Account</strong><small>Your details, activity &amp; membership</small></span><b>›</b>
       </button>
       <button type="button" class="pp-account-row" data-account-action="wishlist" role="menuitem">
         <span class="pp-account-row-icon is-heart">${accountMenuIcon('wishlist')}</span>
@@ -3541,9 +3477,9 @@ function accountPopoverHTML(){
         <span class="pp-account-row-copy"><strong>Deal Alerts</strong><small>${escapeHTML(alertSummary)}</small></span>
         <span class="pp-account-notify-badge" ${unreadAlerts?'':'hidden'}>${unreadAlerts}</span><b>›</b>
       </button>
-      <button type="button" class="pp-account-row pp-account-subscription-row" data-account-action="plus" role="menuitem">
+      <button type="button" class="pp-account-row pp-account-subscription-row" data-account-action="pro" role="menuitem">
         <span class="pp-account-row-icon is-subscription">${accountMenuIcon('subscription')}</span>
-        <span class="pp-account-row-copy"><strong class="pp-plus-brand"><span>PricePulse</span> <em>Plus</em></strong><small>${ppPlusIsActive()?'Premium membership active':ppNormalizePlusMaster(ppPlusMaster.mode)==='inactive'?'Temporarily paused by system':ppNormalizePlusStatus(ppPlusMembership.status)==='pending'?'₹99/year • membership setup pending':ppNormalizePlusStatus(ppPlusMembership.status)==='expired'?'Membership period completed':'₹99/year • savings membership'}</small></span><b>›</b>
+        <span class="pp-account-row-copy"><strong class="pp-pro-brand"><span>PricePulse</span> <em>Pro</em></strong><small>${ppProIsActive()?(ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro membership active'):ppNormalizeProMaster(ppProMaster.mode)==='inactive'?'Temporarily paused by system':ppNormalizeProStatus(ppProMembership.status)==='pending'?'Membership setup pending':ppNormalizeProStatus(ppProMembership.status)==='expired'?'Membership period completed':`Pro · ${ppPlanKit.hook()}`}</small></span><b>›</b>
       </button>
       <button type="button" class="pp-account-row" data-account-action="preferences" role="menuitem">
         <span class="pp-account-row-icon">${accountMenuIcon('preferences')}</span>
@@ -3612,123 +3548,158 @@ async function signOutFromAccountPopover(button){
    fallback so the final Wishlist UX can be tested before the SQL is run.
    ===================================================================== */
 const DEAL_ALERTS_TABLE='pp_deal_alerts';
-const DEAL_ALERT_FREE_LIMIT=3;
-const DEAL_ALERT_PLUS_LIMIT=12;
-/* V283 plans: Free 3 active alerts, Plus 12, Pro unlimited (Pro needs Plus). Pro state + offer come from pp_get_my_plan()
-   (supabase-plans-v283.sql); the database also enforces the limits. */
-let ppPlan={plan:'free',pro_active:false,pro_expires_at:null,offer:'new',renewal_window:false};
-function ppProIsActive(){return Boolean(ppPlusIsActive()&&ppPlan&&ppPlan.pro_active)}
-function ppDealAlertLimit(){return ppProIsActive()?Infinity:(ppPlusIsActive()?DEAL_ALERT_PLUS_LIMIT:DEAL_ALERT_FREE_LIMIT)}
+/* PLAN DATA (12 Dec 2026): ONE place = the public database setting "membership" (pp_site_settings; supabase-plans-v3.sql;
+   Free + Pro only. Pro = the membership row (ppProIsActive), first month free, offers pro_3m / pro_12m;
+   Admin changes it). Prices, alert limits, cashback share, offer months and features all come from it, on the site,
+   the membership page, checkout, popups and the extension. premium-v200.js loads it (ppSetPlanCfg) with the other settings;
+   the last copy is kept in localStorage so a page never draws with old numbers. PP_PLAN_FALLBACK is ONLY for the very first
+   visit before the setting loads (or before the SQL is run). It is the SQL seed, word for word: tools/pp-guard.py fails if not. */
+const PP_PLAN_FALLBACK=/*PLAN-FALLBACK*/{"plans":{"free":{"name":"Free","price":0,"per":null,"alerts":12,"cashback":0.3,"telegram_month":12},"pro":{"name":"Pro","price":199,"per":"year","alerts":null,"cashback":0.5,"telegram_month":null}},"offers":{"pro_3m":{"price":99,"months":3},"pro_12m":{"price":199,"months":12}},"trial_days":30,"renew_days":30,"founding_limit":1000,"features":{"history":"pro","emi":"pro","report":"pro","pro_tools":"pro","pro_deals":"pro","family":"pro"}}/*END-PLAN-FALLBACK*/;
+let ppPlanCfg=(()=>{try{const c=JSON.parse(localStorage.getItem('ppPlanCfg')||'null');if(c&&c.plans&&c.plans.pro&&c.offers&&Object.values(c.offers).some(o=>o&&Number(o.months)>0))return c;}catch(_){}return PP_PLAN_FALLBACK;})();
+function ppSetPlanCfg(c){
+  if(!c||typeof c!=='object'||!c.plans||!c.offers)return;
+  if(!c.plans.pro||!Object.values(c.offers).some(o=>o&&Number(o.months)>0))return;   /* an old plan data shape: keep the Free + Pro fallback */
+  const same=JSON.stringify(c)===JSON.stringify(ppPlanCfg);
+  ppPlanCfg=c;try{localStorage.setItem('ppPlanCfg',JSON.stringify(c));}catch(_){}
+  if(!same)try{window.dispatchEvent(new Event('pp-plans'));}catch(_){}
+}
+const ppPlanKit=(()=>{
+  const rs=n=>'₹'+Number(n||0).toLocaleString('en-IN');
+  const P=k=>(ppPlanCfg.plans&&ppPlanCfg.plans[k])||PP_PLAN_FALLBACK.plans[k]||PP_PLAN_FALLBACK.plans.free;
+  const O=k=>(ppPlanCfg.offers&&ppPlanCfg.offers[k])||PP_PLAN_FALLBACK.offers[k]||{price:0,months:0};
+  const codes=()=>Object.keys(ppPlanCfg.offers||PP_PLAN_FALLBACK.offers).sort((a,b)=>(Number(O(a).months)||0)-(Number(O(b).months)||0));
+  const dur=n=>`${n} month${n===1?'':'s'}`;
+  const K={
+    rs,
+    plan:P,
+    offer:k=>{const o=O(k);const m=Number(o.months)||0,pr=Number(o.price)||0;return {...o,code:k,months:m,rs:rs(pr),dur:dur(m),perMonth:m?rs(Math.round(pr/m)):rs(pr)};},
+    offers:()=>codes().map(K.offer),                           /* short first: [pro_3m, pro_12m] */
+    best:()=>{const l=K.offers();return l[l.length-1]||K.offer('pro_12m');},   /* the longest offer = best value */
+    /* marketing (12 Dec 2026, owner): outside = the short offer as the hook ("Rs 99 for 3 months"),
+       inside the plans page = the month price of the best offer ("Rs 17 / month") */
+    entry:()=>{const l=K.offers();return l[0]||K.best();},
+    hook:()=>{const e=K.entry();return `${e.rs} for ${e.dur}`;},                          /* "Rs 99 for 3 months" */
+    low:()=>K.best().perMonth,                                                          /* "Rs 17" (a month, best offer) */
+    save:()=>{const e=K.entry(),b=K.best();const pe=(Number(e.price)||0)/(e.months||1),pb=(Number(b.price)||0)/(b.months||1);return pe>0&&b.code!==e.code?Math.round((1-pb/pe)*100):0;},   /* 50 */
+    dur,
+    trialDays:()=>{if(ppPlanCfg.trial_on===false)return 0;const d=Number(ppPlanCfg.trial_days!=null?ppPlanCfg.trial_days:PP_PLAN_FALLBACK.trial_days);return Number.isFinite(d)?d:0;},   /* 0 = the free month is off (Admin) */
+    /* show the free month to THIS visitor? Admin "who gets it": everyone, or only invited / listed accounts (then only when the plan data says this account can) */
+    trialShown:()=>{if(K.trialDays()<=0||(typeof ppProIsActive==='function'&&ppProIsActive()))return false;const signed=typeof currentUser!=='undefined'&&!!currentUser;
+      if(signed&&typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.offer)return !!ppPlan.trial_available;return (ppPlanCfg.trial_for||'all')==='all';},
+    alerts:k=>{const a=P(k).alerts;return a==null?null:Number(a);},  /* null = unlimited */
+    alertsTxt:k=>{const a=K.alerts(k);return a==null?'Unlimited':String(a);},
+    cashback:k=>Number(P(k).cashback)||0,
+    telegram:k=>{const t=P(k).telegram_month;return t==null?null:Number(t);},
+    current:()=>ppProIsActive()?'pro':'free'
+  };
+  return K;
+})();
+window.ppPlanKit=ppPlanKit;window.ppSetPlanCfg=ppSetPlanCfg;
+/* Who is on which plan: pp_get_my_plan() (supabase-plans-v3.sql). Pro = the membership (ppProIsActive). Limits come from the plan data above; the database enforces the same. */
+let ppPlan={plan:'free',offer:'new',renewal_window:false,trial:false,trial_available:false,alerts_paused:0};
+function ppDealAlertLimit(){const a=ppPlanKit.alerts(ppPlanKit.current());return a==null?Infinity:a}
 function ppDealAlertLimitShow(){const l=ppDealAlertLimit();return Number.isFinite(l)?String(l):'Unlimited'}
+function ppDealAlertUseText(){const n=ppActiveDealAlertCount(),l=ppDealAlertLimit();return Number.isFinite(l)?`${n} of ${l} alerts in use`:`${n} active · Unlimited alerts`}
 function ppDealAlertAtLimit(){return ppActiveDealAlertCount()>=ppDealAlertLimit()}
-function ppDealAlertLimitLabel(){return ppProIsActive()?'Unlimited active Deal Alerts':`${ppDealAlertLimit()} active Deal Alerts`}
-function ppDealAlertLimitMsg(){
-  if(ppPlusIsActive())return `You've reached your ${DEAL_ALERT_PLUS_LIMIT} active Deal Alerts limit. Pro gives unlimited alerts.`;
-  return `Free includes ${DEAL_ALERT_FREE_LIMIT} active Deal Alerts. PricePulse Plus gives ${DEAL_ALERT_PLUS_LIMIT}.`;
+function ppDealAlertLimitMsg(){return `Free includes ${ppPlanKit.alertsTxt('free')} active Deal Alerts. PricePulse Pro gives unlimited alerts.`}
+/* What this person sees (same as pp_get_my_plan().offer): new = no Pro | trial = free month | renew = last days of Pro | active */
+function ppPlanOfferInfo(){return {offer:(ppPlan&&ppPlan.offer)||(ppProIsActive()?'active':'new')}}
+/* Upgrade popup (11 Dec 2026): ONE popup for every "this needs a better plan" moment, in the membership page look (.ppm-up*, pro-reference-redesign-v156.css).
+   kind 'alerts' = a Free account used all its Deal Alerts (Pro has no alert limit)
+   kind 'pro'    = a Pro feature. The buttons open the Pro checkout. */
+function ppOpenCheckout(plan){
+  window.ppCheckoutPlan=plan;
+  if(typeof window.ppGoPage==='function')window.ppGoPage('pro','checkout');
+  else renderProPanel();
 }
-/* Offer this person sees (same as pp_get_my_plan().offer):
-   new = no Plus / Plus expired: Plus Rs 99, or Plus + Pro Rs 199 | upgrade = Plus active: Pro Rs 99 (1 month)
-   renew = last 90 days of Plus: renew Rs 99, or renew + Pro 3 months Rs 199 */
-function ppPlanOfferInfo(){
-  const o=(ppPlan&&ppPlan.offer)||(ppPlusIsActive()?'upgrade':'new');
-  if(o==='new')return {offer:'new',lines:[['Plus','₹99','12 months of Plus'],['Plus + Pro','₹199','12 months of Plus + 3 months of Pro']]};
-  if(o==='renew')return {offer:'renew',lines:[['Renew Plus','₹99','Plus for 12 more months'],['Renew + Pro','₹199','Plus for 12 more months + 3 months of Pro']]};
-  return {offer:'upgrade',lines:[['Pro','₹99','1 month of Pro']]};
-}
-function ppProUpgradePopup(reason){
-  try{
-    const old=document.getElementById('ppProPopup');if(old)old.remove();
-    const info=ppPlanOfferInfo();
-    const why=reason==='alerts'?`You've used all ${DEAL_ALERT_PLUS_LIMIT} Plus alerts.`:'This is a Pro feature.';
-    const rows=info.lines.map(l=>`<div class="pp-pro-row"><div><b>${l[0]}</b><small>${l[2]}</small></div><strong>${l[1]}</strong></div>`).join('');
-    const el=document.createElement('div');
-    el.id='ppProPopup';
-    el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-    el.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(16,33,27,.55);display:flex;align-items:center;justify-content:center;padding:16px';
-    el.innerHTML=`<div style="background:#fff;max-width:380px;width:100%;border-radius:18px;padding:22px 20px;color:#10211B;box-shadow:0 20px 60px rgba(0,0,0,.3)">
-      <div style="font-size:12px;letter-spacing:.14em;font-weight:800;color:#B8860B">PRICEPULSE PRO</div>
-      <h3 style="margin:6px 0 6px;font-size:20px">Upgrade to Pro</h3>
-      <p style="margin:0 0 14px;font-size:14px;line-height:1.45;color:#364C44">${why} Pro gives unlimited Deal Alerts and the advanced features. AI features are coming soon.</p>
-      ${rows}
-      <p style="margin:12px 0 0;font-size:12px;color:#7E8C84">Online payment is being set up. To get a plan now, write to support@price-pulse.in.</p>
-      <button type="button" id="ppProClose" style="margin-top:14px;width:100%;border:0;border-radius:12px;padding:11px;font-weight:800;font-size:14px;background:#10211B;color:#fff;cursor:pointer">Close</button></div>
-      <style>.pp-pro-row{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #D2DAD5;border-radius:12px;padding:10px 12px;margin-bottom:8px}.pp-pro-row small{display:block;font-size:12px;color:#7E8C84;margin-top:2px}.pp-pro-row strong{font-size:18px}</style>`;
-    el.addEventListener('click',e=>{if(e.target===el||e.target.id==='ppProClose')el.remove()});
-    document.body.appendChild(el);
-  }catch(e){showToast(ppDealAlertLimitMsg())}
-}
-/* V285: when the alert limit is hit, first explain WHY (which product, how many slots), then let the person choose.
-   Free -> Plus page (only after the click) | Plus -> Pro offer popup. */
 function ppLimitProductName(id){
   try{if(!id)return '';const p=typeof getWishlistProduct==='function'?getWishlistProduct(String(id)):null;const n=p&&(p.name||p.title||p.product_name);return n?String(n).slice(0,80):''}catch(e){return ''}
 }
-function ppAlertLimitPopup(productId){
+function ppUpgradePopup(kind,productId){
   try{
-    const old=document.getElementById('ppAlertLimitPopup');if(old)old.remove();
-    const plus=ppPlusIsActive();
-    const lim=ppDealAlertLimit();const n=Number.isFinite(lim)?lim:DEAL_ALERT_PLUS_LIMIT;
-    const name=ppLimitProductName(productId);
-    const title=plus?`You've reached your ${n} Plus alerts`:`You've reached your free alert limit`;
-    const sub=plus?`Plus includes ${n} active Deal Alerts`:`Free plan includes ${n} active Deal Alerts`;
-    const slot=plus?`all ${n} Plus slots are in use`:`all ${n} free slots are in use`;
-    const why=name?`your new alert for <b>${escapeHTML(name)}</b> needs one more slot, and ${slot}.`:`your new alert needs one more slot, and ${slot}.`;
-    const next=plus?{l:'Pro',b:'Unlimited alerts',s:'Pro is ₹99 a month',cta:'Get Pro · ₹99 / month'}:{l:'Plus · ₹99/yr',b:`${DEAL_ALERT_PLUS_LIMIT} alerts`,s:'About ₹8 a month',cta:'Get Plus · ₹99 / year'};
+    document.getElementById('ppUpgradePopup')?.remove();
+    const bell='<path d="M6 16V11a6 6 0 1112 0v5l2 2H4z"/><path d="M10 21h4"/>';
+    const star='<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>';
+    const K=ppPlanKit,b=K.best(),s3=K.offers()[0]||b;
+    let v;
+    if(kind==='alerts'){
+      const n=K.alertsTxt('free'),name=ppLimitProductName(productId);
+      v={ic:bell,title:`You've used all ${n} free Deal Alerts`,sub:`The Free plan includes ${n} active Deal Alerts`,
+        why:`${name?`Your new alert for <b>${escapeHTML(name)}</b>`:'Your new alert'} needs one more slot, and all ${n} free slots are in use.`,
+        use:`<div class="ppm-up-use"><span>Alerts in use</span><span>${n} of ${n}</span></div><div class="ppm-up-bar"><i></i></div>`,
+        now:['Free',`${n} alerts`,'Your plan now'],next:[`Pro · ${s3.rs} / ${s3.dur}`,'Unlimited','Alerts on email and Telegram'],
+        go:[s3.code,'green',`Get Pro · ${K.hook()}`],alt:[b.code,`Or ${K.low()} a month with ${b.dur}`],mine:true};
+    }else{
+      v={ic:star,title:'This is a Pro feature',sub:'Pro works to get your money back',
+        why:'Pro gives more cashback, price drop protection after you buy and the best gift card + card + coupon combo.',use:'',
+        now:['Free','Cashback','Your plan now'],next:[`Pro · ${s3.rs} / ${s3.dur}`,'More cashback','And every Pro tool'],
+        go:[s3.code,'green',`Get Pro · ${K.hook()}`],alt:['plans','See all plans'],mine:false};
+    }
     const el=document.createElement('div');
-    el.id='ppAlertLimitPopup';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
-    el.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(10,20,16,.58);display:flex;align-items:center;justify-content:center;padding:16px';
-    el.innerHTML=`<div class="pp-lm">
-      <div class="pp-lm-h"><span class="pp-lm-i"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1112 0v5l2 2H4z"/><path d="M10 21h4"/></svg></span><div><b>${title}</b><small>${sub}</small></div></div>
-      <div class="pp-lm-b">
-        <div class="pp-lm-why"><b>Why you're seeing this:</b> ${why}</div>
-        <div class="pp-lm-u"><span>Alerts in use</span><span>${n} of ${n}</span></div>
-        <div class="pp-lm-bar"><i></i></div>
-        <div class="pp-lm-c"><div><span>${plus?'Plus':'Free'}</span><b>${n} alerts</b><em>Your plan now</em></div><div class="pp-lm-n"><span>${next.l}</span><b>${next.b}</b><em>${next.s}</em></div></div>
-        <div class="pp-lm-btn"><button type="button" id="ppLmGo" class="pp-lm-go">${next.cta}</button><button type="button" id="ppLmMine" class="pp-lm-no">Manage my alerts</button></div>
-        <p class="pp-lm-f">Not now? <button type="button" id="ppLmClose">Close this</button> and remove an alert to free a slot.</p>
-      </div></div>
-      <style>
-      .pp-lm{background:#fff;max-width:470px;width:100%;border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.35);color:#10211B}
-      .pp-lm-h{display:flex;gap:12px;align-items:center;padding:16px 18px;background:linear-gradient(180deg,#14291F,#10211B);border-bottom:2px solid #E8B954;color:#fff}
-      .pp-lm-h b{display:block;font-size:17px;line-height:1.25}.pp-lm-h small{display:block;color:#C9DAD1;font-size:12.5px;margin-top:2px}
-      .pp-lm-i{flex:none;width:40px;height:40px;border-radius:12px;background:rgba(232,185,84,.16);border:1px solid #E8B954;color:#E8B954;display:flex;align-items:center;justify-content:center}
-      .pp-lm-b{padding:16px 18px}
-      .pp-lm-why{background:#F4F7F5;border-radius:12px;padding:11px 13px;font-size:13px;line-height:1.45;color:#33443C}.pp-lm-why b{color:#10211B}
-      .pp-lm-u{display:flex;justify-content:space-between;font-size:12.5px;font-weight:700;color:#33443C;margin:14px 0 6px}
-      .pp-lm-bar{height:8px;border-radius:8px;background:#E4EAE6;overflow:hidden}.pp-lm-bar i{display:block;height:100%;width:100%;background:#C99A2E}
-      .pp-lm-c{display:flex;gap:10px;margin:14px 0}.pp-lm-c>div{flex:1;border:1px solid #DDE4DF;border-radius:12px;padding:10px 12px;font-size:12.5px;color:#4A5A52}
-      .pp-lm-c span{display:block}.pp-lm-c b{display:block;font-size:20px;color:#10211B;margin:2px 0}.pp-lm-c em{font-style:normal}
-      .pp-lm-c .pp-lm-n{border-color:#E8B954;background:#FFF8E6}
-      .pp-lm-btn{display:flex;gap:10px}
-      .pp-lm-go{flex:1.4;border:0;border-radius:12px;padding:11px;background:#1F5A3A;color:#fff;font-weight:800;font-size:14px;cursor:pointer}.pp-lm-go:hover{background:#17482E}
-      .pp-lm-no{flex:1;border:1px solid #CBD5CF;border-radius:12px;padding:11px;background:#fff;color:#33443C;font-weight:700;font-size:13.5px;cursor:pointer}
-      .pp-lm-f{text-align:center;font-size:11.5px;color:#7A887F;margin:10px 0 0}.pp-lm-f button{all:unset;cursor:pointer;text-decoration:underline}
-      @media(max-width:480px){.pp-lm-btn{flex-direction:column}.pp-lm-c{flex-direction:column}}
-      </style>`;
-    const close=()=>el.remove();
-    el.addEventListener('click',e=>{if(e.target===el||e.target.id==='ppLmClose')close()});
+    el.id='ppUpgradePopup';el.className='ppm-up';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-labelledby','ppUpTitle');
+    el.innerHTML=`<div class="ppm-up-box">
+      <div class="ppm-up-head"><span class="ppm-up-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v.ic}</svg></span><div><b id="ppUpTitle">${v.title}</b><small>${v.sub}</small></div><button type="button" class="ppm-up-x" data-up="close" aria-label="Close">×</button></div>
+      <div class="ppm-up-body">
+        <p class="ppm-up-why">${v.why}</p>${v.use}
+        <div class="ppm-up-cmp"><div><span>${v.now[0]}</span><b>${v.now[1]}</b><em>${v.now[2]}</em></div><div class="is-next"><span>${v.next[0]}</span><b>${v.next[1]}</b><em>${v.next[2]}</em></div></div>
+        <button type="button" class="ppm-btn ppm-btn-${v.go[1]} ppm-btn-full" data-up="${v.go[0]}">${v.go[2]}</button>
+        <button type="button" class="ppm-up-alt" data-up="${v.alt[0]}">${v.alt[1]}</button>
+        ${v.mine?'<p class="ppm-up-foot">Not now? <button type="button" data-up="mine">Manage my alerts</button> and remove one to free a slot.</p>':''}
+      </div></div>`;
+    const onKey=e=>{if(e.key==='Escape')close()};
+    const close=()=>{el.remove();document.removeEventListener('keydown',onKey)};
+    el.addEventListener('click',e=>{
+      if(e.target===el){close();return}
+      const b=e.target.closest('[data-up]');if(!b)return;
+      const a=b.dataset.up;close();
+      if(a==='close')return;
+      if(a==='mine'){try{location.hash='#/alerts'}catch(_){}return}
+      try{ppCloseWishlistDealAlertPopover()}catch(_){}
+      try{closeDealAlertsPanel({silent:true})}catch(_){}
+      if(a==='plans'){renderProPanel();return}
+      ppOpenCheckout(a);
+    });
+    document.addEventListener('keydown',onKey);
     document.body.appendChild(el);
-    document.getElementById('ppLmGo').onclick=()=>{
-      close();
-      if(plus){ppProUpgradePopup('alerts');return}
-      try{ppCloseWishlistDealAlertPopover()}catch(e){}
-      try{closeDealAlertsPanel({silent:true})}catch(e){}
-      renderPlusPanel();
-    };
-    document.getElementById('ppLmMine').onclick=()=>{close();try{location.hash='#/alerts'}catch(e){}};
+    el.querySelector('.ppm-btn')?.focus();
   }catch(e){showToast(ppDealAlertLimitMsg())}
 }
-function ppDealAlertLimitUpsell(productId){ppAlertLimitPopup(productId)}
+function ppDealAlertLimitUpsell(productId){ppUpgradePopup('alerts',productId)}
 async function ppLoadMyPlan(){
   /* V465: set once when read (no free-plan flash while it loads) */
-  const base={plan:'free',pro_active:false,pro_expires_at:null,offer:'new',renewal_window:false};
+  const base={plan:'free',offer:'new',renewal_window:false,trial:false,trial_available:false,alerts_paused:0};
   try{
     if(!supabaseClient||!currentUser){ppPlan=base;return ppPlan;}
     const q=await supabaseClient.rpc('pp_get_my_plan');
     const row=Array.isArray(q.data)?q.data[0]:q.data;
     ppPlan=!q.error&&row?{...base,...row}:base;
+    /* Pro ended: alerts over the Free limit are paused at once (the hourly job does the same for everyone) */
+    if(!q.error&&row&&row.plan==='free'&&row.alert_limit!=null&&Number(row.alerts_used)>Number(row.alert_limit)){
+      const f=await supabaseClient.rpc('pp_plan_fit_my_alerts');
+      if(!f.error&&f.data>0){ppPlan.alerts_used=row.alert_limit;ppPlan.alerts_paused=(Number(row.alerts_paused)||0)+Number(f.data);setTimeout(()=>{try{ppLoadDealAlertsForUser(currentUser)}catch(_){}},0);}
+    }
   }catch(e){ppPlan=base;}
   return ppPlan;
 }
+/* FREE MONTH OF PRO (12 Dec 2026): starts on the first real use (first alert saved / first compare), once per account and per device.
+   The database decides (pp_start_trial); this only asks when the plan says a free month is still available. */
+function ppDeviceId(){
+  try{let d=localStorage.getItem('ppDeviceId');if(!d){d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);localStorage.setItem('ppDeviceId',d);}return d;}catch(_){return null}
+}
+let ppTrialAsking=false;
+async function ppMaybeStartTrial(){
+  if(ppTrialAsking||!supabaseClient||!currentUser||!ppPlan||!ppPlan.trial_available||ppProIsActive()||ppPlanKit.trialDays()<=0)return false;
+  ppTrialAsking=true;
+  try{
+    const q=await supabaseClient.rpc('pp_start_trial',{p_device:ppDeviceId()});
+    if(q.error||!q.data||!q.data.ok){ppPlan.trial_available=false;return false;}
+    await ppLoadProMembership();
+    /* the "Welcome to Pro" card (PRO GUEST), a moment after the alert / compare is done; toast if it was shown before */
+    setTimeout(()=>{if(!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('trial')))showToast(`Your free month of PricePulse Pro has started: unlimited alerts and more cashback for ${ppPlanKit.trialDays()} days.`);},700);
+    return true;
+  }catch(_){return false}finally{ppTrialAsking=false}
+}
+window.ppMaybeStartTrial=ppMaybeStartTrial;
 
 let ppDealAlerts=[];
 let ppDealAlertsReady=false;
@@ -3744,9 +3715,6 @@ function ppReadDealReadSignatures(userId=currentUser?.id){
 }
 function ppWriteDealReadSignatures(set,userId=currentUser?.id){
   try{localStorage.setItem(ppDealReadKey(userId),JSON.stringify([...set]))}catch{}
-}
-function ppDealAlertTriggerStamp(alert){
-  return alert?.triggered_at||alert?.last_checked_at||alert?.updated_at||'';
 }
 function ppDealAlertTriggerSignature(alert){
   if(!alert||ppDealAlertStatus(alert).tone!=='triggered')return '';
@@ -3844,7 +3812,7 @@ async function ppSaveDealAlertPayload(payload){
   const createdAt=existing?.created_at||new Date().toISOString();
   if(!supabaseClient||!currentUser)return {error:new Error('Sign in required')};
   const {error}=await supabaseClient.from(DEAL_ALERTS_TABLE).upsert(payload,{onConflict:'user_id,product_id'});
-  if(!error){await ppLoadDealAlertsForUser(currentUser);return {error:null,preview:false}}
+  if(!error){await ppLoadDealAlertsForUser(currentUser);if(!existing)void ppMaybeStartTrial();return {error:null,preview:false}}
   if(String(error.message||'').includes('PP_ALERT_LIMIT')){const e=new Error(ppDealAlertLimitMsg());e.code='PP_DEAL_ALERT_LIMIT';return {error:e}}
   if(!ppIsDealAlertsTableMissing(error))return {error};
   const rows=ppReadLocalDealAlerts(currentUser.id);
@@ -3901,36 +3869,6 @@ function ppDealAlertsVisible(){
   if(ppDealAlertsFilter==='triggered')return ppDealAlerts.filter(a=>ppDealAlertStatus(a).tone==='triggered');
   return ppDealAlerts;
 }
-function ppDealAlertRetailersHTML(alert,product,current){
-  const scopedStore=alert.retailer_scope&&alert.retailer_scope!=='any'?alert.retailer_scope:'';
-  let state=product?.data?ppRetailerStripState(product.data,alert.product_id):{offers:[],ordered:[],bestOffers:[],uniqueLowest:null,isTie:false};
-  let ordered=state.ordered||[];
-  let uniqueLowest=state.uniqueLowest||null;
-  let tieNames=new Set(state.isTie?(state.bestOffers||[]).map(o=>o.name):[]);
-  if(scopedStore){
-    ordered=ordered.filter(o=>o.name===scopedStore);
-    uniqueLowest=null;
-    tieNames=new Set();
-  }
-  if(!ordered.length&&current?.retailer){
-    ordered=[{name:current.retailer}];
-    uniqueLowest=null;
-    tieNames=new Set();
-  }
-  const seen=new Set();
-  const offers=ordered.filter(o=>o?.name&&!seen.has(o.name)&&(seen.add(o.name),true));
-  if(!offers.length){
-    return `<span class="pp-da-store-fallback">${escapeHTML(ppDealAlertStoreLabel(alert.retailer_scope))}</span>`;
-  }
-  const visible=offers.slice(0,3).map(o=>{
-    const isLowest=Boolean(uniqueLowest&&o.name===uniqueLowest.name);
-    const isTied=tieNames.has(o.name);
-    const cls=isLowest?' is-lowest':isTied?' is-tied':'';
-    const status=isLowest?'<em class="pp-retailer-status">Lowest</em>':isTied?'<em class="pp-retailer-status">Tie</em>':'';
-    return `<span class="pp-retailer-chip${cls}" title="${escapeHTML(o.name)}">${retailerLogo(o.name)}${status}</span>`;
-  }).join('');
-  return `<div class="pp-da-retailers" aria-label="Tracked retailers">${visible}${offers.length>3?`<small>+${offers.length-3}</small>`:''}</div>`;
-}
 function ppDealAlertCategoryLabel(productId){
   const heart=$(`.heart[data-id="${CSS.escape(String(productId))}"]`);
   const category=heart?.closest('.deal-card')?.dataset.category||'';
@@ -3946,86 +3884,49 @@ function ppDealActionIcon(type){
 /* V286 helpers: heart icon, target progress, 30-day trend (real history only) */
 function ppHeartSVG(on){return on?'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.3 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 21s-7-4.6-9.3-9A5.2 5.2 0 0 1 12 6.3 5.2 5.2 0 0 1 21.3 12C19 16.4 12 21 12 21z"/></svg>'}
 function ppTargetProgress(targetPrice,currentNum){
-  const t=Number(targetPrice);
-  if(!Number.isFinite(currentNum)||currentNum<=0||!Number.isFinite(t)||t<=0)return {pct:0,text:'Waiting for a verified price',near:false,hit:false,has:false};
-  if(currentNum<=t)return {pct:100,text:currentNum<t?`<b>${money(t-currentNum)}</b> below your target`:'At your target',near:false,hit:true,has:true};
-  const gap=currentNum-t;
-  const near=gap/t<=0.05;
-  return {pct:Math.max(4,Math.min(100,Math.round(t/currentNum*100))),text:`<b>${money(gap)}</b> above your target${near?' · almost there':''}`,near,hit:false,has:true};
+  /* rule = engine.js E.kit.target (same as the extension); only the words are made here */
+  const g=window.__ppEngine.kit.target(targetPrice,currentNum);
+  if(!g.has)return {pct:0,text:'Waiting for a verified price',near:false,hit:false,has:false};
+  if(g.hit)return {pct:100,text:g.gap>0?`<b>${money(g.gap)}</b> below your target`:'At your target',near:false,hit:true,has:true};
+  return {pct:g.pct,text:`<b>${money(g.gap)}</b> above your target${g.near?' · almost there':''}`,near:g.near,hit:false,has:true};
 }
-function ppTargetProgressHTML(pr){return (pr.has?`<div class="pp-da-prog${pr.muted?' is-muted':pr.near||pr.hit?' is-gold':''}" role="presentation"><i style="width:${pr.pct}%"></i></div>`:'')+`<div class="pp-da-gap">${pr.text}</div>`}
-let ppTrendSeq=0;
-function ppTrendHTML(productId,scope){
-  try{
-    const all=window.PRICEPULSE_PRICE_HISTORY&&window.PRICEPULSE_PRICE_HISTORY[productId];
-    const src=all&&scope&&scope!=='any'?all.filter(r=>r&&r.retailer===scope):all;
-    if(!src||src.length<2)return '';
-    const cutoff=Date.now()-30*86400000;
-    const byDay=new Map();
-    for(const r of src){
-      if(!r||r.availability!=='in_stock'||!(Number(r.price)>0))continue;
-      const t=Date.parse(r.checkedAt||'');
-      if(!Number.isFinite(t)||t<cutoff)continue;
-      const k=new Date(t).toISOString().slice(0,10);
-      const v=byDay.get(k);
-      if(v==null||Number(r.price)<v)byDay.set(k,Number(r.price));
-    }
-    const pts=[...byDay.entries()].sort((a,b)=>a[0]<b[0]?-1:1).map(e=>e[1]);
-    if(pts.length<2)return '';
-    const min=Math.min(...pts),max=Math.max(...pts);
-    if(max===min)return `<div class="pp-trend is-steady" aria-label="Price steady for 30 days"><span>Price steady for 30 days</span></div>`;
-    const W=300,H=44,top=5,bot=3,n=pts.length;
-    const xy=pts.map((v,i)=>[i*W/(n-1),top+(1-(v-min)/(max-min))*(H-top-bot)]);
-    const line=xy.map((p,i)=>`${i?'L':'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-    const last=xy[n-1];
-    const gid='ppTrG'+(++ppTrendSeq);
-    return `<div class="pp-trend" aria-label="30-day best price trend"><div class="pp-trend-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16B07A" stop-opacity=".26"/><stop offset="1" stop-color="#16B07A" stop-opacity="0"/></linearGradient></defs><path class="a" d="${line} L${W} ${H} L0 ${H}Z" fill="url(#${gid})"/><path class="l" d="${line}"/></svg><i class="pp-trend-dot" style="top:${(last[1]/H*100).toFixed(1)}%"></i></div><div class="pp-trend-lab"><span>30 days ago</span><span>Today</span></div></div>`;
-  }catch(e){return ''}
-}
-function ppDealAlertCardHTML(alert){
+function ppDealAlertCardHTML(alert){ /* 6 Dec 2026: compact alert tile (same look as the small product cards); edit / remove open the existing popups */
   const product=ppDealAlertProduct(alert.product_id,alert);
   const current=ppDealAlertCurrentState(alert);
   const status=ppDealAlertStatus(alert);
-  const hasLivePrice=Number.isFinite(current.price)||Number.isFinite(alert.last_seen_price);
-  const currentPrice=Number.isFinite(current.price)?money(current.price):(Number.isFinite(alert.last_seen_price)?money(alert.last_seen_price):'Checking verified price…');
-  const verified=Number.isFinite(current.price);
-  const imageState=product?.imageState||ppImageItem(product?.image||'',{bg:'soft',fit:'contain',position:'center',scale:'100'});
-  const image=product?.image?`<img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" ${ppGlobalImageDataAttrs(imageState||{})} style="${escapeHTML(ppGlobalImageStyle(imageState||{}))}">`:'<span class="pp-da-image-fallback">↘</span>';
-  const triggerSig=ppDealAlertTriggerSignature(alert);
-  const triggerStamp=ppDealAlertTriggerStamp(alert);
-  const isNewTrigger=Boolean(triggerSig&&ppDealNewThisOpen.has(triggerSig));
-  const triggeredDetail=status.tone==='triggered'&&triggerStamp?`<small class="pp-da-trigger-meta ${isNewTrigger?'is-new':''}">${isNewTrigger?'<b>NEW</b>':''}<span>Triggered ${escapeHTML(ppRelativeTime(triggerStamp))}</span></small>`:'';
-  const stores=ppDealAlertRetailersHTML(alert,product,current);
-  const category=ppDealAlertCategoryLabel(alert.product_id);
-  const inWish=saved.has(String(alert.product_id));
   const curNum=Number.isFinite(current.price)?current.price:(Number.isFinite(Number(alert.last_seen_price))?Number(alert.last_seen_price):NaN);
-  const prog=ppTargetProgress(alert.target_price,curNum);
-  if(status.tone==='paused'&&prog.has){prog.near=false;prog.hit=false;prog.muted=true;prog.text=prog.text.replace(' · almost there','');}
-  const isHit=status.tone==='triggered'||prog.hit;
-  const isNear=!isHit&&status.tone==='watching'&&prog.near;
-  const stateLabel=isNear?'Close to target':status.label;
-  const stateCls=isNear?'near':status.tone;
+  const store=(Number.isFinite(current.price)&&current.retailer)||alert.last_seen_retailer||(alert.retailer_scope&&alert.retailer_scope!=='any'?alert.retailer_scope:'');
+  const imageState=product?.imageState||ppImageItem(product?.image||'',{bg:'white',fit:'contain',position:'center',scale:'100'});
   const pid=encodeURIComponent(String(alert.product_id));
   const extUrl=/^https:\/\//.test(alert.ext_url||'')?alert.ext_url:'';
-  const pHref=extUrl?escapeHTML(extUrl):`#/product/${pid}`;
-  const pAttr=extUrl?' target="_blank" rel="noopener"':'';
-  const extST=extUrl?ppShortTitle(alert.product_name):null; // V2.0.1 (short name for extension-saved products)
+  const pHref=extUrl?`#/find/${encodeURIComponent(extUrl)}`:`#/product/${pid}`;
+  const pAttr='';
+  const extST=extUrl?ppShortTitle(alert.product_name):null;
   const pname=escapeHTML((extST?extST.name:product?.name)||alert.product_name||'Product');
-  return `<article class="pp-da-card${isHit?' is-hit':isNear?' is-near':''}" data-alert-id="${escapeHTML(alert.id)}">
-    <a class="pp-da-product-image pp-global-product-surface ${ppGlobalImageBgClass(imageState||{})}" href="${pHref}"${pAttr} aria-label="Open ${pname}">${image}</a>
-    <div class="pp-da-product-copy">
-      <strong><a href="${pHref}"${pAttr}${extST?` title="${escapeHTML(extST.full)}"`:''}>${pname}</a></strong>
-      ${extST&&extST.sub?`<small class="pp-da-category">${escapeHTML(extST.sub)}</small>`:category?`<small class="pp-da-category">${escapeHTML(category)}</small>`:''}
-      <div class="pp-da-current-inline ${hasLivePrice?'':'is-pending'}"><small>Current Price</small><div class="pp-da-current-value"><strong>${currentPrice}</strong>${verified?'<b>Verified</b>':''}</div></div>
-    </div>
-    <div class="pp-da-meta">
-      <small class="pp-da-meta-label">Tracking on</small>
-      ${stores}
-      ${hasLivePrice?ppTrendHTML(String(alert.product_id),alert.retailer_scope):''}
-    </div>
-    <div class="pp-da-target-block"><small>Your Target</small><strong>${money(Number(alert.target_price))} or below</strong>${ppTargetProgressHTML(prog)}</div>
-    <div class="pp-da-state"><span class="is-${escapeHTML(stateCls)}"><i></i>${escapeHTML(stateLabel)}</span>${triggeredDetail}</div>
-    <div class="pp-da-actions">${(()=>{const wl=extUrl?ppExtWish.some(x=>ppExtPid(x)===String(alert.product_id)):inWish;const act=extUrl?'ext-wl-toggle':'wl-toggle';return `<button type="button" class="pp-da-heart${wl?' is-on':''}" data-deal-alert-action="${act}" data-id="${escapeHTML(String(alert.product_id))}" aria-pressed="${wl}" aria-label="${wl?'Remove from Wishlist':'Add to Wishlist'}" title="${wl?'Remove from Wishlist':'Add to Wishlist'}">${ppHeartSVG(wl)}</button>`})()}${status.tone==='triggered'?`<button class="is-view" data-deal-alert-action="view" data-id="${escapeHTML(alert.id)}">View Deal</button>`:''}<button data-deal-alert-action="edit" data-id="${escapeHTML(alert.id)}">${ppDealActionIcon('edit')}<span>Edit Alert</span></button><button class="is-remove" data-deal-alert-action="remove" data-id="${escapeHTML(alert.id)}">${ppDealActionIcon('remove')}<span>Remove</span></button></div>
+  const sub=extST&&extST.sub?extST.sub:ppDealAlertCategoryLabel(alert.product_id);
+  const image=product?.image?`<img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="" loading="lazy" ${ppGlobalImageDataAttrs(imageState||{})} style="${escapeHTML(ppGlobalImageStyle(imageState||{}))}">`:PP_AT_NOIMG;
+  const prog=ppTargetProgress(alert.target_price,curNum);
+  const t=Number(alert.target_price);
+  const isHit=status.tone==='triggered'||prog.hit;
+  const isNear=!isHit&&status.tone==='watching'&&prog.near;
+  const sig=ppDealAlertTriggerSignature(alert);
+  const isNew=Boolean(sig&&ppDealNewThisOpen.has(sig));
+  const gap=alert.plan_paused&&alert.status==='paused'?'Paused · Pro switches it back on':!prog.has?'Waiting for price':isHit?(curNum<t?'Below target':'At target'):`${money(curNum-t)} to go`;
+  const wl=extUrl?ppExtWish.some(x=>ppExtPid(x)===String(alert.product_id)):saved.has(String(alert.product_id));
+  const ic=store&&typeof window.ppStoreIcon==='function'?window.ppStoreIcon(store):'';
+  const logo=store?(ic?`<img class="pp-at-store" data-pp79="1" src="${escapeHTML(ic)}" alt="" title="${escapeHTML(store)}">`:`<span class="pp-at-store" title="${escapeHTML(store)}">${escapeHTML(String(store).charAt(0).toUpperCase())}</span>`):'';
+  const stTxt=window.__ppEngine.kit.alertWord(status.tone==='paused'?'paused':'active',{hit:isHit,near:isNear});
+  const stHTML=status.tone==='triggered'?`<button type="button" class="pp-at-buy" data-deal-alert-action="view" data-id="${escapeHTML(alert.id)}"><i></i>Buy now</button>`:`<span class="pp-at-st is-${isHit?'hit':isNear?'near':escapeHTML(status.tone)}"><i></i>${stTxt}</span>`;
+  const paused=status.tone==='paused';
+  const barCls=!prog.has?' is-off':paused?' is-muted':(isHit||isNear)?' is-gold':'';
+  return `<article class="pp-at${isHit?' is-hit':isNear?' is-near':''}" data-alert-id="${escapeHTML(alert.id)}">
+    <div class="pp-at-ph"><a class="pp-at-img pp-global-product-surface ${ppGlobalImageBgClass(imageState||{})}" href="${pHref}"${pAttr} aria-label="Open ${pname}">${image}</a>${isHit?`<span class="pp-at-tag">✓ Target hit${isNew?' · New':''}</span>`:''}<button type="button" class="pp-at-heart${wl?' is-on':''}" data-deal-alert-action="${extUrl?'ext-wl-toggle':'wl-toggle'}" data-id="${escapeHTML(String(alert.product_id))}" aria-pressed="${wl}" aria-label="${wl?'Remove from Wishlist':'Add to Wishlist'}" title="${wl?'Remove from Wishlist':'Add to Wishlist'}">${ppHeartSVG(wl)}</button>${logo}</div>
+    <span class="pp-at-sub">${sub?escapeHTML(sub):'&nbsp;'}</span>
+    <a class="pp-at-nm" href="${pHref}"${pAttr}${extST?` title="${escapeHTML(extST.full)}"`:''}>${pname}</a>
+    <div class="pp-at-pr">${Number.isFinite(curNum)?`<b>${money(curNum)}</b>${store?`<small>at ${escapeHTML(store)}</small>`:''}${Number.isFinite(current.price)?'<i class="pp-at-v" title="Verified price">✓</i>':''}`:'<small>Checking price…</small>'}</div>
+    <div class="pp-at-tg"><span>Target ${money(t)}</span><em>${gap}</em></div>
+    <div class="pp-at-bar${barCls}"><i style="width:${prog.has?prog.pct:0}%"></i></div>
+    <div class="pp-at-ft">${stHTML}<span class="pp-at-ic"><button type="button" data-deal-alert-action="edit" data-id="${escapeHTML(alert.id)}" title="Edit alert" aria-label="Edit alert">${ppDealActionIcon('edit')}</button><button type="button" class="is-remove" data-deal-alert-action="remove" data-id="${escapeHTML(alert.id)}" title="Remove alert" aria-label="Remove alert">${ppDealActionIcon('remove')}</button></span></div>
   </article>`;
 }
 function ppDealRemoveConfirmHTML(){
@@ -4041,7 +3942,7 @@ function ppDealAlertsDashboardHTML(){
   const list=visible.length?visible.map(ppDealAlertCardHTML).join(''):`<div class="pp-da-empty"><span>🔔</span><strong>${ppDealAlerts.length?'No alerts in this view':'No deal alerts yet'}</strong><p>${ppDealAlerts.length?'Choose another filter to see your saved alerts.':'Open your Wishlist and set a target price on any saved product.'}</p><button data-deal-alert-action="wishlist">Open Wishlist</button></div>`;
   const limit=ppDealAlertLimit();
   const atLimit=active>=limit;
-  return `<div class="pp-alerts-shell pp-alert-dashboard" id="dealAlertsDashboard"><div class="pp-da-brand"><img src="favicon-v18.png" alt="PricePulse"><span>PricePulse</span><b>DEAL ALERTS</b><button type="button" class="pp-da-x" data-deal-alert-action="close" aria-label="Close Deal Alerts">×</button></div>
+  return `<div class="pp-alerts-shell pp-alert-dashboard" id="dealAlertsDashboard"><div class="pp-da-brand"><img src="logo-icon.png?v=22" alt="PricePulse"><span>Price<em>Pulse</em></span><b>DEAL ALERTS</b><button type="button" class="pp-da-x" data-deal-alert-action="close" aria-label="Close Deal Alerts">×</button></div>
     <div class="pp-da-head"><div class="pp-da-bell">${accountMenuIcon('alerts')}</div><div><p>SMART SHOPPING</p><h2>Deal Alerts</h2><span>We watch your saved products and notify when prices reach your target.</span></div><b>${active} Active</b></div>
     <div class="pp-da-toolbar">
       <div class="pp-da-tabs">
@@ -4049,10 +3950,10 @@ function ppDealAlertsDashboardHTML(){
         <button class="${ppDealAlertsFilter==='triggered'?'is-active':''}" data-deal-alert-action="filter" data-filter="triggered"><i class="pp-da-tab-t">Triggered</i> <span>${triggered}</span></button>
         <button class="${ppDealAlertsFilter==='all'?'is-active':''}" data-deal-alert-action="filter" data-filter="all"><i class="pp-da-tab-t">All</i> <span>${ppDealAlerts.length}</span></button>
       </div>
-      <div class="pp-da-toolbar-actions"><button data-deal-alert-action="refresh" aria-label="Refresh" title="Refresh"><i class="pp-da-ref-ic" aria-hidden="true">↻</i><span class="pp-da-ref-tx">Refresh</span></button><button class="is-primary ${atLimit?'is-limit':''}" data-deal-alert-action="new-alert" title="${atLimit?(ppPlusIsActive()?`Maximum ${ppDealAlertLimitShow()} active Deal Alerts reached`:`Free plan includes ${DEAL_ALERT_FREE_LIMIT} active Deal Alerts`):'Pick a saved product to set a target price'}">${atLimit?(ppPlusIsActive()?`${active}/${ppDealAlertLimitShow()} Alerts`:'Get Deal Alerts+'):'<i class="pp-da-new-ic" aria-hidden="true">＋</i><span class="pp-da-new-tx">New Deal Alert</span>'}</button></div>
+      <div class="pp-da-toolbar-actions"><button data-deal-alert-action="refresh" aria-label="Refresh" title="Refresh"><i class="pp-da-ref-ic" aria-hidden="true">↻</i><span class="pp-da-ref-tx">Refresh</span></button><button class="is-primary ${atLimit?'is-limit':''}" data-deal-alert-action="new-alert" title="${atLimit?(ppProIsActive()?`Maximum ${ppDealAlertLimitShow()} active Deal Alerts reached`:`Free plan includes ${ppPlanKit.alertsTxt('free')} active Deal Alerts`):'Pick a saved product to set a target price'}">${atLimit?(ppProIsActive()?`${active}/${ppDealAlertLimitShow()} Alerts`:'Get Deal Alerts+'):'<i class="pp-da-new-ic" aria-hidden="true">＋</i><span class="pp-da-new-tx">New Deal Alert</span>'}</button></div>
     </div>
-    <div class="pp-da-list">${list}</div>
-    <div class="pp-da-foot"><span>${ppProIsActive()?'⭐ Pro • unlimited active alerts':(ppPlusIsActive()?`⭐ Deal Alerts+ • up to ${DEAL_ALERT_PLUS_LIMIT} active alerts. Pro gives unlimited.`:`Free plan • up to ${DEAL_ALERT_FREE_LIMIT} active alerts. PricePulse Plus unlocks ${DEAL_ALERT_PLUS_LIMIT}.`)}</span></div>
+    <div class="pp-at-grid">${list}</div>
+    <div class="pp-da-foot"><span>${ppProIsActive()?'⭐ Pro • unlimited active alerts':`Free plan • up to ${ppPlanKit.alertsTxt('free')} active alerts. PricePulse Pro gives unlimited.${ppPlan&&ppPlan.alerts_paused>0?` ${ppPlan.alerts_paused} paused alert${ppPlan.alerts_paused===1?'':'s'} switch back on with Pro.`:''}`}</span></div>
     ${ppDealRemoveConfirmHTML()}
   </div>`;
 }
@@ -4195,7 +4096,7 @@ async function ppHandleDealAlertsDashboardClick(e){
     const alert=ppDealAlerts.find(a=>String(a.id)===String(b.dataset.id||''));
     if(alert){
       const onPage=/^#\/alerts/.test(location.hash);
-      if(onPage&&(getWishlistProduct(alert.product_id)||/^https:\/\//.test(alert.ext_url||''))){await ppOpenWishlistDealAlertPopover(alert.product_id,b);return}
+      if(onPage&&(getWishlistProduct(alert.product_id)||/^https:\/\//.test(alert.ext_url||''))){await ppOpenWishlistDealAlertPopover(alert.product_id,b);return} /* same small popup as the Wishlist */
       if(!onPage)closeDealAlertsPanel({silent:true});
       await renderDealAlertEditor(alert.product_id,onPage?'alerts-page':'dashboard');
     }
@@ -4319,7 +4220,7 @@ async function ppOpenWishlistDealAlertPopover(productId,anchor){
   const pop=ppEnsureWishlistDealAlertPopover();
   ppWishlistDealAlertAnchor=anchor;
   const wapImageState=product.imageState||ppImageItem(product.image,{bg:'soft',fit:'contain',position:'center',scale:'100'});
-  pop.innerHTML=`<div class="pp-wap-head"><div class="pp-wap-brand"><img src="favicon-v18.png" alt="PricePulse"><div><strong>Set Deal Alert</strong><span>PricePulse</span></div></div><button type="button" data-wap-action="close" aria-label="Close">×</button></div><div class="pp-wap-product"><span class="pp-wap-product-image pp-global-product-surface ${ppGlobalImageBgClass(wapImageState||{})}">${product.image?`<img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" ${ppGlobalImageDataAttrs(wapImageState||{})} style="${escapeHTML(ppGlobalImageStyle(wapImageState||{}))}">`:'<i style="font-style:normal;font-size:22px;color:#07845F">&#8600;</i>'}</span><div><strong>${escapeHTML(product.name)}</strong><span>${Number.isFinite(current.price)?`Current best ${money(current.price)}`:'Verified price checking'}</span></div></div><form id="wishlistDealAlertForm" data-product-id="${escapeHTML(id)}"><label><span>Alert me at or below</span><div class="pp-wap-money"><b>₹</b><input name="target" type="number" min="1" step="1" inputmode="numeric" placeholder="Target price" value="${escapeHTML(String(target))}" required></div></label><label><span>Track price on</span><select name="scope">${storeOptions}</select></label><div class="pp-wap-current"><span>Current verified price</span><strong id="wishlistDealAlertCurrent">${Number.isFinite(current.price)?money(current.price):'Checking…'}</strong><small id="wishlistDealAlertStore">${escapeHTML(current.retailer||ppDealAlertStoreLabel(selectedScope))}</small></div><div class="pp-wap-actions"><button type="button" data-wap-action="close">Cancel</button><button class="is-primary" type="submit">${existing?'Update Alert':'Set Alert'}</button></div><p id="wishlistDealAlertStatus" aria-live="polite"></p></form>`;
+  pop.innerHTML=`<div class="pp-wap-head"><div class="pp-wap-brand"><img src="logo-icon.png?v=22" alt="PricePulse"><div><strong>Set Deal Alert</strong><span>Price<em>Pulse</em></span></div></div><button type="button" data-wap-action="close" aria-label="Close">×</button></div><div class="pp-wap-product"><span class="pp-wap-product-image pp-global-product-surface ${ppGlobalImageBgClass(wapImageState||{})}">${product.image?`<img class="pp-global-product-image" src="${escapeHTML(product.image)}" alt="${escapeHTML(product.name)}" ${ppGlobalImageDataAttrs(wapImageState||{})} style="${escapeHTML(ppGlobalImageStyle(wapImageState||{}))}">`:'<i style="font-style:normal;font-size:22px;color:#148362">&#8600;</i>'}</span><div><strong>${escapeHTML(product.name)}</strong><span>${Number.isFinite(current.price)?`Current best ${money(current.price)}`:'Verified price checking'}</span></div></div><form id="wishlistDealAlertForm" data-product-id="${escapeHTML(id)}"><label><span>Alert me at or below</span><div class="pp-wap-money"><b>₹</b><input name="target" type="number" min="1" step="1" inputmode="numeric" placeholder="Target price" value="${escapeHTML(String(target))}" required></div></label><label><span>Track price on</span><select name="scope">${storeOptions}</select></label><div class="pp-wap-current"><span>Current verified price</span><strong id="wishlistDealAlertCurrent">${Number.isFinite(current.price)?money(current.price):'Checking…'}</strong><small id="wishlistDealAlertStore">${escapeHTML(current.retailer||ppDealAlertStoreLabel(selectedScope))}</small></div><div class="pp-wap-actions"><button type="button" data-wap-action="close">Cancel</button><button class="is-primary" type="submit">${existing?'Update Alert':'Set Alert'}</button></div><p id="wishlistDealAlertStatus" aria-live="polite"></p></form>`;
   if(ext){const sc=pop.querySelector('select[name=scope]');if(sc&&sc.closest('label'))sc.closest('label').hidden=true;const lb=pop.querySelector('.pp-wap-current>span');if(lb)lb.textContent='Last seen price';const sub=pop.querySelector('.pp-wap-product>div>span');if(sub)sub.textContent=Number.isFinite(ext.price)?'Last seen '+money(ext.price)+(ext.store?' on '+ext.store:''):'Saved with the extension';const st=pop.querySelector('#wishlistDealAlertStore');if(st)st.textContent=ext.store||'';}
   pop.hidden=false;ppPositionWishlistDealAlertPopover();
   if(!ext&&window.PP_PRICE_PILOT_ENABLED===true){void (async()=>{await ppFetchLivePrices(id);if(!ppWishlistDealAlertPopover||ppWishlistDealAlertPopover.hidden)return;const scopeEl=ppWishlistDealAlertPopover.querySelector('#wishlistDealAlertForm')?.elements?.scope;const now=ppDealAlertEditorCurrentPrice(id,scopeEl?.value||selectedScope);const pe=ppWishlistDealAlertPopover.querySelector('#wishlistDealAlertCurrent');const se=ppWishlistDealAlertPopover.querySelector('#wishlistDealAlertStore');if(pe)pe.textContent=Number.isFinite(now.price)?money(now.price):'Checking…';if(se)se.textContent=now.retailer||ppDealAlertStoreLabel(scopeEl?.value||selectedScope)})()}
@@ -4352,19 +4253,21 @@ async function renderDealAlertEditor(productId,origin='wishlist'){
   const id=String(productId||'');
   const product=getWishlistProduct(id);
   const existing=ppFindDealAlertForProduct(id);
-  if(!product&&!existing){showToast('Product details unavailable');return}
+  const extW=!product&&!existing&&id.indexOf('ext-')===0?ppExtWish.find(x=>ppExtPid(x)===id):null; /* product saved with the extension (not in the catalog) */
+  if(!product&&!existing&&!extW){showToast('Product details unavailable');return}
   if(!existing&&ppDealAlertAtLimit()){ppDealAlertLimitUpsell(typeof id!=='undefined'?id:undefined);return}
   if(window.PP_PRICE_PILOT_ENABLED===true)await ppFetchLivePrices(id);
-  const p=product||ppDealAlertProduct(id,existing);
+  const p=product||ppDealAlertProduct(id,existing||{product_id:id,product_name:ppShortTitle(extW.title).name,product_image:extW.image||''});
   const retailerNames=[...new Set((product?retailerOffers(product.data):[]).map(o=>o.name).filter(Boolean))];
   const preferredScope=ppReadLocalPreferences().preferred_retailer_scope||'any';
   const selectedScope=existing?.retailer_scope||(retailerNames.includes(preferredScope)?preferredScope:'any');
-  const isExt=Boolean(existing&&existing.ext_url);
-  const current=isExt?{price:Number(existing.last_seen_price),retailer:existing.last_seen_retailer||''}:ppDealAlertEditorCurrentPrice(id,selectedScope);
+  const isExt=Boolean((existing&&existing.ext_url)||extW);
+  const extNow=()=>existing?{price:Number(existing.last_seen_price),retailer:existing.last_seen_retailer||''}:{price:Number(extW.price)>0?Number(extW.price):NaN,retailer:extW.store_name||extW.store||''};
+  const current=isExt?extNow():ppDealAlertEditorCurrentPrice(id,selectedScope);
   const target=existing?.target_price?Math.round(Number(existing.target_price)):'';
   const storeOptions=['<option value="any">Any verified store</option>',...retailerNames.map(name=>`<option value="${escapeHTML(name)}" ${name===selectedScope?'selected':''}>${escapeHTML(name)}</option>`)].join('');
   openModal(`<div class="pp-alerts-shell pp-alert-editor" id="dealAlertEditor" data-origin="${escapeHTML(origin)}" data-product-id="${escapeHTML(id)}">
-    <div class="pp-dae-brand"><img src="favicon-v18.png" alt="PricePulse"><span>PricePulse</span><b>${existing?'EDIT ALERT':'NEW ALERT'}</b></div>
+    <div class="pp-dae-brand"><img src="logo-icon.png?v=22" alt="PricePulse"><span>Price<em>Pulse</em></span><b>${existing?'EDIT ALERT':'NEW ALERT'}</b></div>
     <div class="pp-dae-product"><div class="pp-global-product-surface ${ppGlobalImageBgClass(p.imageState||{})}">${p.image?`<img class="pp-global-product-image" src="${escapeHTML(p.image)}" alt="${escapeHTML(p.name)}" ${ppGlobalImageDataAttrs(p.imageState||{})} style="${escapeHTML(ppGlobalImageStyle(p.imageState||{}))}">`:'🔔'}</div><section><small>SET DEAL ALERT</small><h2>${escapeHTML(p.name)}</h2><p>Choose the price you want. PricePulse will keep watching verified prices for this product.</p></section></div>
     <form id="dealAlertForm">
       <label class="pp-dae-field"><span>Alert me at or below</span><div class="pp-dae-money"><b>₹</b><input name="target" type="number" min="1" step="1" inputmode="numeric" placeholder="Enter target price" value="${escapeHTML(String(target))}" required></div></label>
@@ -4395,7 +4298,7 @@ async function renderDealAlertEditor(productId,origin='wishlist'){
     const submit=form.querySelector('button[type="submit"]');
     if(!Number.isFinite(targetPrice)||targetPrice<=0){if(statusEl){statusEl.textContent='Enter a valid target price.';statusEl.classList.add('is-error')}return}
     setBusy(submit,true,'Saving…');
-    const now=isExt?{price:Number(existing.last_seen_price),retailer:existing.last_seen_retailer||''}:ppDealAlertEditorCurrentPrice(id,scope);
+    const now=isExt?extNow():ppDealAlertEditorCurrentPrice(id,scope);
     const reached=isExt?false:(Number.isFinite(now.price)&&now.price<=targetPrice);
     const payload={
       user_id:currentUser.id,
@@ -4414,6 +4317,7 @@ async function renderDealAlertEditor(productId,origin='wishlist'){
       email_to:currentProfile?.email||currentUser?.email||null,
       updated_at:new Date().toISOString()
     };
+    if(extW&&/^https:\/\//.test(extW.url||''))payload.ext_url=extW.url;
     const result=await ppSaveDealAlertPayload(payload);
     setBusy(submit,false);
     if(result.error){if(statusEl){statusEl.textContent=result.error.message||'Could not save deal alert.';statusEl.classList.add('is-error')}return}
@@ -4425,6 +4329,7 @@ function ppCloseDealAlertEditor(origin){
   closeModal();
   if(origin==='dashboard')void renderDealAlertsDashboard(ppDealAlertsFilter);
   else if(origin==='wishlist')openWishlistPanel();
+  else if(origin==='wishlist-page'){ppRenderWishlistPanel();if(typeof ppDealAlertsIsOpen==='function'&&ppDealAlertsIsOpen())ppRenderDealAlertsPanel();}
   else if(origin==='alerts-page'&&ppDealAlertsIsOpen())ppRenderDealAlertsPanel();
 }
 /* New Deal Alert: pick one saved product (that has no alert yet), then open the Set Deal Alert popup */
@@ -4469,6 +4374,7 @@ function ppOpenNewAlertPicker(){
     const row=e.target.closest('[data-nap-id]');
     if(row){const id=row.dataset.napId;ppCloseNewAlertPicker();renderDealAlertEditor(id,'alerts-page')}
   });
+  {const hd=document.querySelector('.site-header');el.style.setProperty('--nap-top',Math.max(0,Math.round(hd?hd.getBoundingClientRect().bottom:0))+'px');}
   document.body.appendChild(el);
   document.addEventListener('keydown',ppNewAlertPickerKey);
   (el.querySelector('.pp-nap-row,.pp-nap-main,.pp-nap-ghost')||el).focus?.();
@@ -4547,7 +4453,7 @@ function ppSwitchRow(name,title,copy,checked){
 }
 function ppPreferencesHTML(p){
   return `<div class="pp-preferences-shell">
-    <div class="pp-ph-brand"><img src="favicon-v18.png" alt="PricePulse"><div><b>PricePulse</b><small>ACCOUNT SETTINGS</small></div></div>
+    <div class="pp-ph-brand"><img src="logo-icon.png?v=22" alt="PricePulse"><div><b>Price<em>Pulse</em></b><small>ACCOUNT SETTINGS</small></div></div>
     <header class="pp-ph-head"><span class="pp-ph-hero-icon">${accountMenuIcon('preferences')}</span><div><small>PREFERENCES</small><h2>Make PricePulse work your way</h2><p>Choose defaults for alerts and future notification delivery.</p></div></header>
     <form id="ppPreferencesForm">
       <section class="pp-pref-section"><div class="pp-pref-section-title"><b>Language &amp; region</b><small>Display preferences</small></div>
@@ -4600,7 +4506,7 @@ const PP_FAQS=[
 ];
 function ppSupportHTML(){
   return `<div class="pp-support-shell">
-    <div class="pp-ph-brand"><img src="favicon-v18.png" alt="PricePulse"><div><b>PricePulse</b><small>SUPPORT CENTER</small></div></div>
+    <div class="pp-ph-brand"><img src="logo-icon.png?v=22" alt="PricePulse"><div><b>Price<em>Pulse</em></b><small>SUPPORT CENTER</small></div></div>
     <header class="pp-ph-head"><span class="pp-ph-hero-icon">${accountMenuIcon('help')}</span><div><small>HELP &amp; SUPPORT</small><h2>How can we help?</h2><p>Find an answer quickly or contact PricePulse support.</p></div></header>
     <label class="pp-support-search"><span>⌕</span><input id="ppSupportSearch" type="search" placeholder="Search help topics…" autocomplete="off"></label>
     <section class="pp-support-faq"><div class="pp-pref-section-title"><b>Frequently Asked Questions</b><small>${PP_FAQS.length} help topics</small></div><div id="ppFaqList">${PP_FAQS.map((x,i)=>`<article class="pp-faq-item" data-faq-search="${escapeHTML((x[0]+' '+x[1]).toLowerCase())}"><button type="button" data-faq-index="${i}" aria-expanded="false"><span>${escapeHTML(x[0])}</span><b>+</b></button><div hidden>${escapeHTML(x[1])}</div></article>`).join('')}</div><p id="ppFaqEmpty" class="pp-faq-empty" hidden>No matching help topic found.</p></section>
@@ -4620,96 +4526,8 @@ function renderHelpSupportPanel(){
 }
 
 
-function ppPlusCompareHTML(){
-  return `<div class="pp-plus-compare-shell">
-    <div class="pp-plus-compare-brand"><span>★</span><div><b>Free vs PricePulse <em>Plus</em></b><small>See exactly what ₹99/year unlocks.</small></div></div>
-    <div class="pp-plus-compare-table">
-      <div class="pp-plus-compare-row is-head"><b>Feature</b><b>Free</b><b>Plus</b></div>
-      <div class="pp-plus-compare-row"><span>Price comparison</span><b>✓</b><b>✓</b></div>
-      <div class="pp-plus-compare-row"><span>Deal Alerts</span><b>3 active</b><b>Up to 12 + priority</b></div>
-      <div class="pp-plus-compare-row"><span>Wallet access</span><b>✓</b><b>✓</b></div>
-      <div class="pp-plus-compare-row"><span>Referral ₹100 + ₹100</span><b>✓</b><b>✓</b></div>
-      <div class="pp-plus-compare-row"><span>Normal rewards</span><b>✓</b><b>✓</b></div>
-      <div class="pp-plus-compare-row is-plus"><span>₹100 Plus Welcome Reward</span><b>—</b><b>✓</b></div>
-      <div class="pp-plus-compare-row is-plus"><span>Plus Reward Boost</span><b>—</b><b>✓</b></div>
-      <div class="pp-plus-compare-row is-plus"><span>Minimum Wallet redemption</span><b>₹100</b><b>₹25</b></div>
-      <div class="pp-plus-compare-row is-plus"><span>Member-only savings</span><b>—</b><b>✓</b></div>
-      <div class="pp-plus-compare-row is-plus"><span>Plus Savings Tracker</span><b>—</b><b>✓</b></div>
-    </div>
-    <div class="pp-plus-compare-foot"><strong>₹99 / year</strong><span>One eligible confirmed purchase can recover the membership cost through the ₹100 Plus Welcome Reward.</span></div>
-    <button class="pp-plus-primary" type="button" data-plus-action="checkout">Get PricePulse Plus — ₹99/year</button>
-  </div>`;
-}
-function ppPlusCheckoutHTML(){
-  return `<div class="pp-plus-checkout-shell">
-    <span class="pp-plus-checkout-star">★</span>
-    <p>PRICEPULSE <em>PLUS</em></p>
-    <h2>₹99 <small>/ year</small></h2>
-    <strong>Built to pay for itself.</strong>
-    <div class="pp-plus-checkout-benefit"><b>₹100 Plus Welcome Reward</b><span>After your first eligible confirmed purchase, subject to the reward/return eligibility rules.</span></div>
-    <div class="pp-plus-checkout-list"><span>✓ Deal Alerts+</span><span>✓ Plus Reward Boost</span><span>✓ Member-only Savings</span><span>✓ Plus Savings Tracker</span></div>
-    <div class="pp-plus-dev-note"><b>Development build</b><span>Secure payment checkout is not connected yet, so this screen will not charge you. Membership activation remains available to Admin for testing until billing is connected.</span></div>
-    <button type="button" class="pp-plus-primary" data-plus-action="back">Back to Plus</button>
-  </div>`;
-}
-function ppPlusHTML(){
-  const state=ppNormalizePlusStatus(ppPlusMembership.status);
-  const masterMode=ppNormalizePlusMaster(ppPlusMaster.mode);
-  const masterPaused=masterMode==='inactive';
-  const active=ppPlusIsActive();
-  const pending=!masterPaused&&state==='pending';
-  const expired=!masterPaused&&state==='expired';
-  const effectiveExpiry=masterMode==='active'?ppPlusMaster.expires_at:ppPlusMembership.expires_at;
-  const expiry=ppFormatPlusDate(effectiveExpiry);
-  const shellState=active?'active':masterPaused?'paused':pending?'pending':expired?'expired':'available';
-  const statusHTML=active
-    ? `<div class="pp-plus-status is-active"><span>★</span><div><b>PricePulse Plus is active</b><small>${expiry?`Valid until ${escapeHTML(expiry)}`:'Your savings membership is active.'}</small></div></div>`
-    : masterPaused
-      ? `<div class="pp-plus-status is-pending"><span>◷</span><div><b>PricePulse Plus is temporarily paused</b><small>Your individual membership status is preserved while the system-wide pause is active.</small></div></div>`
-      : pending
-        ? `<div class="pp-plus-status is-pending"><span>◷</span><div><b>Membership activation pending</b><small>Your existing test membership is waiting for its eligible purchase activation rule to complete.</small></div></div>`
-        : expired
-          ? `<div class="pp-plus-status is-expired"><span>★</span><div><b>Plus membership period completed</b><small>Renewal billing will be connected with the paid membership checkout.</small></div></div>`
-          : `<div class="pp-plus-value-hero"><div><span>₹100</span><b>Plus Welcome Reward</b></div><p>On your first eligible confirmed purchase. That can recover the ₹99 annual membership cost.</p></div>`;
-  const cta=active
-    ? `<div class="pp-plus-dual-actions"><button type="button" class="pp-plus-primary" data-plus-action="members">Explore Member Deals →</button><button type="button" class="pp-plus-secondary" data-plus-action="savings">View Plus Savings</button></div>`
-    : masterPaused
-      ? `<button type="button" class="pp-plus-primary" disabled>Plus temporarily paused</button>`
-      : `<div class="pp-plus-dual-actions"><button type="button" class="pp-plus-primary" data-plus-action="checkout">Get PricePulse Plus — ₹99/year</button><button type="button" class="pp-plus-secondary" data-plus-action="compare">Compare Free vs Plus</button></div>`;
-  return `<section class="pp-plus-shell is-${shellState}">
-    <header class="pp-plus-head">
-      <i class="pp-plus-orbit pp-plus-orbit-left" aria-hidden="true"></i>
-      <i class="pp-plus-orbit pp-plus-orbit-right" aria-hidden="true"></i>
-      <span class="pp-plus-crown" aria-hidden="true">★</span>
-      <p><span>PRICEPULSE</span> <em>PLUS</em></p>
-      <h2>${active?'Savings membership active':'₹99 <span class="pp-plus-year">/ year</span>'}</h2>
-      <span>${active?'Your Plus benefits are active across eligible PricePulse features.':'A small membership. Bigger savings.'}</span>
-    </header>
-    <div class="pp-plus-body">
-      ${statusHTML}
-      <div class="pp-plus-benefits-title"><span>WHAT PLUS GIVES YOU</span><small>Real value, not just a feature badge.</small></div>
-      <div class="pp-plus-benefits pp-plus-savings-benefits">
-        <article><span class="pp-plus-benefit-icon" aria-hidden="true">₹</span><div><b>₹100 Welcome Reward</b><small>After your first eligible confirmed purchase.</small></div></article>
-        <article><span class="pp-plus-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span><div><b>Deal Alerts+</b><small>Free gets 3 active alerts. Plus unlocks up to 12 active alerts and priority alert experiences. Pro gives unlimited.</small></div></article>
-        <article><span class="pp-plus-benefit-icon" aria-hidden="true">★</span><div><b>Plus Reward Boost</b><small>Extra eligible rewards, Plus-only campaigns and special vouchers while Wallet stays free for everyone.</small></div></article>
-        <article><span class="pp-plus-benefit-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 13 11 22l-9-9V4h9z"/><path d="M7 8h.01"/></svg></span><div><b>Member-Only Savings</b><small>Genuine exclusive offers, eligible coupons/bank offers and early-access campaigns.</small></div></article>
-      </div>
-      <div class="pp-plus-tracker-preview"><span>PLUS SAVINGS TRACKER</span><b>See when your ₹99 membership has paid for itself.</b><small>Confirmed Plus-specific value is tracked in Wallet.</small></div>
-      <div class="pp-plus-action-wrap">${cta}<small>${active?'Benefits remain subject to retailer, campaign and reward eligibility.':'Wallet remains free. Plus adds more earning power, lower redemption minimums and member-only value.'}</small></div>
-    </div>
-  </section>`;
-}
-function ppBindPlusPanelActions(){
-  document.querySelector('[data-plus-action="members"]')?.addEventListener('click',()=>{void ppOpenMemberDeals()});
-  document.querySelector('[data-plus-action="savings"]')?.addEventListener('click',()=>{location.href='wallet.html#plus-savings'});
-  document.querySelector('[data-plus-action="compare"]')?.addEventListener('click',()=>{openModal(ppPlusCompareHTML(),true);ppBindPlusPanelActions()});
-  document.querySelector('[data-plus-action="checkout"]')?.addEventListener('click',()=>{openModal(ppPlusCheckoutHTML(),true);ppBindPlusPanelActions()});
-  document.querySelector('[data-plus-action="back"]')?.addEventListener('click',()=>{renderPlusPanel()});
-}
-function renderPlusPanel(){
-  openModal(ppPlusHTML(),true);
-  ppBindPlusPanelActions();
-}
+/* The membership page is pro-reference-redesign-v156.js (it replaces renderProPanel); premium-v200.js puts it on #/pro. */
+function renderProPanel(){if(typeof window.ppGoPage==='function')window.ppGoPage('pro');}
 
 ensureAccountPopover().addEventListener('click',async e=>{
   const button=e.target.closest('[data-account-action]');
@@ -4735,9 +4553,9 @@ ensureAccountPopover().addEventListener('click',async e=>{
     await renderDealAlertsDashboard();
     return;
   }
-  if(action==='plus'){
+  if(action==='pro'){
     closeAccountPopover();
-    renderPlusPanel();
+    renderProPanel();
     return;
   }
   if(action==='preferences'){
@@ -4789,28 +4607,27 @@ $("#signInBtn")?.addEventListener("click",()=>{
   else toggleAccountPopover();
 });
 
-let ppPlusDeepLinkHandled=false;
-function ppHandlePlusDeepLink(){
-  if(ppPlusDeepLinkHandled)return;
+let ppProDeepLinkHandled=false;
+function ppHandleProDeepLink(){
+  if(ppProDeepLinkHandled)return;
   const u=new URL(location.href);
-  if(u.searchParams.get('open_plus')!=='1')return;
-  ppPlusDeepLinkHandled=true;
-  u.searchParams.delete('open_plus');
+  if(u.searchParams.get('open_pro')!=='1')return;
+  ppProDeepLinkHandled=true;
+  u.searchParams.delete('open_pro');
   history.replaceState(null,'',u.pathname+(u.searchParams.toString()?`?${u.searchParams}`:'')+u.hash);
-  setTimeout(()=>renderPlusPanel(),120);
+  setTimeout(()=>renderProPanel(),120);
 }
 
 async function syncAuthSession(session,{fromOAuth=false}={}){
   currentUser=session?.user||null;
-  currentProfile=currentUser?await loadProfile(currentUser.id):null;
+  /* 12 Dec 2026: the profile is read side by side with Pro, wishlist and deal alerts too (it ran first, alone: ~1 s more before the page showed).
+     None of those four reads needs the profile; the invite (referral) step still waits for it. */
+  const profP=currentUser?loadProfile(currentUser.id):Promise.resolve(null);
+  await Promise.all([profP.then(pr=>{currentProfile=pr;}),ppLoadProMembership(),currentUser?syncWishlistForUser(currentUser):null,currentUser?ppLoadDealAlertsForUser(currentUser):null]);
   if(currentUser&&profileComplete(currentProfile))await ppAttachPendingReferral();
-  await ppLoadPlusMembership();
-  ppSyncPlusUI();
-  ppHandlePlusDeepLink();
-  if(currentUser){
-    await syncWishlistForUser(currentUser);
-    await ppLoadDealAlertsForUser(currentUser);
-  }else{
+  ppSyncProUI();
+  ppHandleProDeepLink();
+  if(!currentUser){
     ppResetDealAlertsState();
     activateGuestWishlist();
   }
@@ -4850,7 +4667,7 @@ async function initAuth(){
     console.error("Auth init failed",err);
     currentUser=null;
     currentProfile=null;
-    ppPlusMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
+    ppProMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
     updateAccountHeader();
   }
 
@@ -4863,7 +4680,7 @@ async function initAuth(){
         if(event==="SIGNED_OUT"){
           currentUser=null;
           currentProfile=null;
-          ppPlusMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
+          ppProMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
           ppResetDealAlertsState();
           updateAccountHeader();
           activateGuestWishlist();
@@ -4938,7 +4755,7 @@ $$(".info-link").forEach(btn=>{
     if(!item) return;
     openModal(`
       <div class="legal-shell">
-        <div class="legal-brand"><img src="logo-icon.png" alt=""><span>PricePulse</span></div>
+        <div class="legal-brand"><img src="logo-icon.png?v=22" alt=""><span>Price<em>Pulse</em></span></div>
         <h2>${item.title}</h2>
         <div class="legal-copy">${item.body}</div>
       </div>`);

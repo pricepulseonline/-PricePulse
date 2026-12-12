@@ -1,5 +1,5 @@
 /* PricePulse V278 - site polish batch 3 (30 Oct 2026). Loaded last. script.js is never changed.
-   L6 Plus page breadcrumb · L7 Wishlist card layout (price block in its own column) + "All stores" label on alerts
+   L6 membership page breadcrumb · L7 Wishlist card layout (price block in its own column) + "All stores" label on alerts
    L8 Chrome extension + mobile app promotion (not forced, dismissible, desktop only for the extension) */
 (function(){
 'use strict';
@@ -8,19 +8,12 @@ const H=K.H||(s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&
 const BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 const route=()=>(location.hash.match(/^#\/([a-z-]+)/)||[])[1]||'';
 
-/* ---------- L7: wishlist card = product | price | actions ---------- */
-function wishCards(){
-  document.querySelectorAll('#ppxWishHost .pp-wish-track-card').forEach(c=>{
-    const bp=c.querySelector('.pp-wish-product-main>.pp-wish-best-price');
-    if(bp){const main=c.querySelector('.pp-wish-product-main');main.after(bp);}
-  });
-  document.querySelectorAll('#ppxAlertHost .pp-da-store-fallback').forEach(e=>{if(/^all$/i.test(e.textContent.trim()))e.textContent='All stores';});
-}
-/* ---------- L6: Plus page gets the same slim breadcrumb row ---------- */
-function plusCrumbs(){
-  if(route()!=='plus')return;
-  const pg=document.getElementById('ppPlusPage');if(!pg||pg.querySelector(':scope>.pp78-crumbs'))return;
-  pg.insertAdjacentHTML('afterbegin',`<nav class="ppx-crumbs pp78-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${BACK}Back</a><span>/</span><span class="is-current">PricePulse Plus</span></nav>`);
+/* ---------- L6: membership page gets the same slim breadcrumb row ---------- */
+function proCrumbs(){
+  if(route()!=='pro')return;
+  /* 12 Dec: the row sits inside the page width (.ppm-wrap) and names the page that is open */
+  const pg=document.querySelector('#ppProPage .ppm-wrap');if(!pg||pg.querySelector(':scope>.pp78-crumbs'))return;
+  pg.insertAdjacentHTML('afterbegin',`<nav class="ppx-crumbs pp78-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${BACK}Back</a><span>/</span><span class="is-current">${pg.querySelector('.ppm-me')?'My membership':'Membership'}</span></nav>`);
 }
 
 /* ---------- L8: Chrome extension + mobile app promotion ----------
@@ -45,10 +38,10 @@ function headerLink(){
   const show=desktop()&&!hasExt();
   if(!show){a&&a.remove();return;}
   if(a)return;
-  const plus=document.getElementById('ppGetPlusChip')||document.getElementById('signInBtn');
+  const proChip=document.getElementById('ppGetProChip')||document.getElementById('signInBtn');
   a=document.createElement('button');a.type='button';a.id='pp78ExtTop';a.className='header-link pp78-ext-top';a.setAttribute('aria-haspopup','dialog');
   a.innerHTML=`<span class="pp78-ext-ic">${IC.ext}</span><span>Get extension</span>`;
-  if(plus&&plus.parentElement===act)act.insertBefore(a,plus);else act.appendChild(a);
+  if(proChip&&proChip.parentElement===act)act.insertBefore(a,proChip);else act.appendChild(a);
 }
 function popHTML(){
   return `<div class="pp78-pop" role="dialog" aria-label="Get PricePulse"><button type="button" class="pp78-x" data-pp78-x aria-label="Close">${IC.x}</button>
@@ -99,7 +92,7 @@ window.addEventListener('resize',()=>{clearTimeout(promos._t);promos._t=setTimeo
   document.getElementById('pp78Strip')?.remove();document.getElementById('pp78ExtCard')?.remove();promos();})();
 
 let t=0;
-function tick(){t=0;try{wishCards();}catch(_){}try{plusCrumbs();}catch(_){}try{promos();}catch(_){}}
+function tick(){t=0;try{proCrumbs();}catch(_){}try{promos();}catch(_){}}
 new MutationObserver(()=>{if(!t)t=requestAnimationFrame(tick);}).observe(document.body,{childList:true,subtree:true});
 window.addEventListener('hashchange',()=>setTimeout(tick,80));
 tick();

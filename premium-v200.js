@@ -2,7 +2,7 @@
    PricePulse V200 — Premium layer (Batch 1)
    - Page router: Find Best Price opens as a real page (#/product/<id>)
    - Product page with buy verdict, price range bar, store list, history chart
-   - Header "Get Plus" chip, Plus tile in account menu, alert-limit nudge
+   - Header "Get Pro" chip, Pro tile in account menu, alert-limit nudge
    - Home card insight line ("Lowest in N days")
    - Mobile bottom navigation
    Loaded after script.js. Reuses the existing data helpers; no backend change.
@@ -88,7 +88,7 @@ function showPage(name,html){
   if(pageView.hidden)lastHomeScroll=window.scrollY;
   closeAllPanels();
   releaseAdopted();
-  closePlusPage();
+  closeProPage();
   pageView.innerHTML=html;
   pageView.hidden=false;
   if(homeMain)homeMain.hidden=true;
@@ -107,6 +107,20 @@ function route(){
   if(!sameView)window.scrollTo({top:0,behavior:'instant'});
 }
 window.addEventListener('hashchange',route);
+/* 4 Dec 2026: ONE reveal for the whole page. index.html hides the page (html.pp-wait, a small spinner) from the first paint; it shows once the
+   data the page needs is in - catalog, prices, sign-in state; product page: price history + Saving stack too - so nothing pops in piece by
+   piece (Home flash, "Product not found", pending card, late stack). Safety: shown after 7 s whatever happens. */
+(function(){const d=document.documentElement;if(!d.classList.contains('pp-wait'))return;const t0=Date.now();
+  function ok(){
+    if(typeof ppCatalogDataReady==='undefined'||!ppCatalogDataReady||!ppLivePricesReady||!window.__ppAuthResolved)return false;
+    const r=parseRoute();if(!r||!routes[r.name])return true;
+    if(r.name==='product'){if(!ppHistoryReady)return false;if(window.ppStock&&!window.ppStock.ready&&Date.now()-t0<4000)return false;/* Q10: the back-in-stock button's state */const h=pageView.querySelector('.ppx-product[data-product-id]');if(!h)return !!pageView.querySelector('.ppx-empty');const im=h.querySelector('.ppx-main-image');if(im&&!im.complete&&Date.now()-t0<5000)return false;/* the product photo too */const id=h.dataset.productId;if(h.dataset.ppdDedup!==id&&Date.now()-t0<4500)return false;/* and its photo strip: store photos added + the same photo shown once (details-v260.js) */return !!h.querySelector('.ppf-pof[data-for]');}
+    /* 12 Dec 2026: the membership page (#/pro) is drawn into <main>, not into pageView: it waited the full 7 s safety time */
+    if(r.name==='pro'&&!r.param)return !!document.getElementById('ppProPage');
+    return !pageView.hidden&&pageView.childElementCount>0;
+  }
+  (function tick(){if(ok()||Date.now()-t0>7000){requestAnimationFrame(()=>requestAnimationFrame(()=>d.classList.remove('pp-wait')));return;}setTimeout(tick,50);})();
+})();
 /* V251: other files (compare-v251.js) can add their own pages */
 window.ppRegisterRoute=(name,fn)=>{routes[name]=fn;const r=parseRoute();if(r&&r.name===name)route();};
 window.ppShowPage=showPage;
@@ -173,11 +187,8 @@ document.addEventListener('pointerdown',e=>{const host=ppxTipHost(e.target);if(h
 ['pointerleave','pointercancel','pointerup'].forEach(ev=>document.addEventListener(ev,e=>{if(ev==='pointerleave'&&e.target!==document)return;if(e.pointerType!=='mouse'&&document.__ppxTipHost){const h=document.__ppxTipHost;setTimeout(()=>ppxTipHide(h),ev==='pointercancel'?0:1400);}},true));
 document.addEventListener('mouseout',e=>{const h=ppxTipHost(e.target);if(h&&!h.contains(e.relatedTarget))ppxTipHide(h);});
 function lowestSeries(productId){
-  if(typeof ppHistorySnapshots!=='function')return [];
-  return ppHistorySnapshots(productId)
-    .map(s=>{let price=Infinity,store='';for(const [k,v] of Object.entries(s.prices||{})){if(Number.isFinite(v)&&v<price){price=v;store=k;}}return {time:s.time,price,store};})
-    .filter(s=>Number.isFinite(s.price)&&s.price>0)
-    .sort((a,b)=>a.time-b.time);
+  /* shared with Admin (brand-logo-normalizer.js ppKit.lowest) */
+  return typeof ppHistorySnapshots==='function'?ppKit.lowest(ppHistorySnapshots(productId)):[];
 }
 function priceInsight(productId,current){
   const series=lowestSeries(productId);
@@ -254,8 +265,8 @@ function xcSVG(st,W){
   const tg=Number.isFinite(st.target)?`<g class="tgt"><line x1="${L}" x2="${W-R}" y1="${Y(st.target).toFixed(1)}" y2="${Y(st.target).toFixed(1)}"/><rect x="${W-R-104}" y="${(Y(st.target)-10).toFixed(1)}" width="104" height="20" rx="6"/><text x="${W-R-52}" y="${(Y(st.target)+4).toFixed(1)}" text-anchor="middle">TARGET ${M(st.target)}</text></g>`:'';
   const uid='xc'+Math.random().toString(36).slice(2,7);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Lowest verified price over time. Average ${H_(M(Math.round(avg)))}, today ${H_(M(last.price))}.">
-    <defs><linearGradient id="${uid}l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}"><stop offset="0" stop-color="#E5484D"/><stop offset="${off}" stop-color="#E8B954"/><stop offset="1" stop-color="#1F9D63"/></linearGradient>
-      <linearGradient id="${uid}a" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${(H-B).toFixed(1)}"><stop offset="0" stop-color="#E5484D" stop-opacity=".14"/><stop offset="${off}" stop-color="#E8B954" stop-opacity=".09"/><stop offset="1" stop-color="#1F9D63" stop-opacity=".02"/></linearGradient></defs>
+    <defs><linearGradient id="${uid}l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}"><stop offset="0" stop-color="#E5484D"/><stop offset="${off}" stop-color="#E8B954"/><stop offset="1" stop-color="#148362"/></linearGradient>
+      <linearGradient id="${uid}a" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${(H-B).toFixed(1)}"><stop offset="0" stop-color="#E5484D" stop-opacity=".14"/><stop offset="${off}" stop-color="#E8B954" stop-opacity=".09"/><stop offset="1" stop-color="#148362" stop-opacity=".02"/></linearGradient></defs>
     ${ticks}
     <path d="${area}" fill="url(#${uid}a)"/>
     <path d="${d}" fill="none" stroke="url(#${uid}l)" stroke-width="2.4" stroke-linejoin="round"/>
@@ -489,10 +500,9 @@ function productPageHTML(productId){
     const rating=selected.rating?`<span class="ppx-hero-rating">${ICON.star}${H(selected.rating)}${selected.reviewCount?` · ${H(ppFormatCount(selected.reviewCount))} reviews`:''}</span>`:'';
     hero=`<section class="ppx-hero" aria-label="Best price">
       <div class="ppx-hero-top">${badge}<span class="ppx-checked">${newest?`Checked ${H(ppReadableDate(newest))}`:''}</span></div>
-      <div class="ppx-hero-kicker">BEST VERIFIED PRICE</div>
+      <div class="ppx-hero-kickrow"><div class="ppx-hero-kicker">BEST VERIFIED PRICE</div>${cbSpan(selected.name,selected.price,catalog?.category||card?.dataset.category||'','hero',productId)}</div>
       <div class="ppx-hero-price">${saving?`<s>${M(saving.mrp)}</s>`:''}<b>${M(lowest)}</b>${saving?`<span class="ppx-save-tag"><em>You save ${M(saving.saving)}</em><i> · </i><em>${saving.percent}% off</em></span>`:''}</div>
       <p class="ppx-hero-note">${whereLine}${extra}</p>
-      ${cbSpan(selected.name,selected.price,catalog?.category||card?.dataset.category||'','hero',productId)}
       ${vsLine}
       ${range}
       ${dealInsightHTML(dealAnalysis(productId,lowest,saving,available.filter(o=>o.price!=null&&o.availability!=='out_of_stock').length))}
@@ -502,6 +512,16 @@ function productPageHTML(productId){
       </div>
       ${microLine}
       ${rating}
+    </section>`;
+  }else if(offers.some(o=>o.availability==='out_of_stock'||(o.availability!=='in_stock'&&o.listingStatus==='out_of_stock'))){
+    /* 4 Dec 2026 (Q10): no in-stock price and a store says out of stock = "Out of stock" + "Tell me when it's back" (window.ppStock) */
+    const oosN=offers.filter(o=>o.availability==='out_of_stock'||(o.availability!=='in_stock'&&o.listingStatus==='out_of_stock')).length;
+    const where=oosN<offers.length?`${oosN} of ${offers.length} stores`:offers.length===1?H(offers[0].name):`all ${offers.length} stores`;
+    hero=`<section class="ppx-hero is-pending is-oos" aria-label="Stock status">
+      <div class="ppx-hero-top"><span class="ppx-verdict is-plain">${ICON.clock}Out of stock</span></div>
+      <h2 class="ppx-pending-title">Out of stock at ${where}</h2>
+      <p class="ppx-hero-note">No store has a verified in-stock price right now. Turn on the alert and we'll email you once when a store has it back.</p>
+      <div class="ppx-hero-actions">${window.ppStock.html(productId,'ppx-btn ppx-btn-gold',displayName)}<button type="button" class="ppx-btn ppx-btn-ghost" data-ppx-action="alert" data-product-id="${H(productId)}">Set a price alert</button></div>
     </section>`;
   }else{
     hero=`<section class="ppx-hero is-pending" aria-label="Price status">
@@ -519,18 +539,20 @@ function productPageHTML(productId){
     const isPick=Boolean(selected&&o===selected&&hasComparison&&diff===0);
     const sav=typeof ppOfferSavings==='function'?ppOfferSavings(o):null;
     const tag=isBest?'<span class="ppx-tag is-low">LOWEST</span>':diff>0?`<span class="ppx-tag is-more">+${M(diff)}</span>`:(diff===0&&allSame?'<span class="ppx-tag is-same">SAME PRICE</span>':'');
-    const stockHTML=o.availability==='in_stock'?'<span class="is-stock">In stock</span>':(o.availability==='out_of_stock'?'<span class="is-oos">Out of stock</span>':'');
+    /* 4 Dec 2026: a store marked out of stock in Admin (listing) is out of stock here too, even with no verified price (was: "Check latest price") */
+    const oos=o.availability==='out_of_stock'||(o.availability!=='in_stock'&&o.listingStatus==='out_of_stock');
+    const stockHTML=o.availability==='in_stock'?'<span class="is-stock">In stock</span>':(oos&&o.price!=null?'<span class="is-oos">Out of stock</span>':'');
     const ratingHTML=o.rating?`<span class="is-rating">${ICON.star}${H(o.rating)}${o.reviewCount?` (${H(ppFormatCount(o.reviewCount))})`:''}</span>`:'';
     const freeDel=(o.freeDelivery||/free/i.test(o.deliveryText||''))?'<span class="ppx-store-fd">FREE delivery</span>':'';
     const logo=typeof ppPopupRetailerRowLogo==='function'?ppPopupRetailerRowLogo(o):H(o.name);
-    return `<article class="ppx-store ${isBest?'is-best':''} ${isPick?'is-pick':''} ${o.availability==='out_of_stock'?'is-oos':''}" data-retailer="${H(o.name)}">
+    return `<article class="ppx-store ${isBest?'is-best':''} ${isPick?'is-pick':''} ${oos?'is-oos':''}" data-retailer="${H(o.name)}">
       <div class="ppx-store-dl"><div class="ppx-store-logo" data-store="${H(ppSafeStoreClass(o.name))}">${logo}</div>
-      <div class="ppx-store-left"><span class="ppx-store-nm">${H(o.name)}</span>${stockHTML}${ratingHTML}</div></div>
+      <div class="ppx-store-left"><span class="ppx-store-nm">${H(o.name)}</span>${stockHTML}${ratingHTML}${PP_RISK_REFURB.test(o.capturedTitle||'')?ppRiskHTML('Refurbished item · not a new unit'):''}</div></div>
       <div class="ppx-store-copy">
-        <div class="ppx-store-price">${tag}${o.price!=null?`<b>${M(o.price)}</b>`:'<b class="is-na">Check latest price</b>'}</div>
+        <div class="ppx-store-price">${tag}${o.price!=null?`<b>${M(o.price)}</b>`:oos?'<b class="is-na is-oos">Out of stock</b>':'<b class="is-na">Check latest price</b>'}</div>
         ${sav?`<div class="ppx-store-save">MRP <s>${M(sav.mrp)}</s> · Save ${M(sav.saving)} (${sav.percent}%)</div>`:''}
         ${freeDel}
-        ${o.price!=null&&o.availability!=='out_of_stock'?cbSpan(o.name,o.price,catalog?.category||card?.dataset.category||'','row',productId):''}
+        ${o.price!=null&&!oos?cbSpan(o.name,o.price,catalog?.category||card?.dataset.category||'','row',productId):''}
       </div>
       <a class="ppx-store-link" href="${H(o.url)}" target="_blank" rel="sponsored noopener noreferrer" aria-label="View ${H(displayName)} on ${H(o.name)}"><span class="ppx-store-arrow" aria-hidden="true"><svg class="ppf-arr" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M8 7h9v9"/></svg></span></a>
     </article>`;
@@ -565,29 +587,29 @@ function productPageHTML(productId){
       <p class="ppx-fine">Based on recorded verified checks, not guaranteed current offers. Confirm the final price on the retailer's website.</p>
     </section>`:`<section class="ppx-panel ppx-history is-building"><div class="ppx-panel-head"><div><h2>Price history</h2></div></div><p class="ppx-fine">Price history for this product is still building. Each verified check adds a point here.</p>${trust}</section>`;
 
-  /* alert + plus */
-  const plusActive=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+  /* alert + pro */
+  const proActive=typeof ppProIsActive==='function'&&ppProIsActive();
   const atLimit=typeof ppDealAlertAtLimit==='function'&&typeof currentUser!=='undefined'&&currentUser&&ppDealAlertAtLimit();
-  const usedLine=typeof currentUser!=='undefined'&&currentUser?`${typeof ppActiveDealAlertCount==='function'?ppActiveDealAlertCount():0} of ${typeof ppDealAlertLimitShow==='function'?ppDealAlertLimitShow():3} alerts in use`:'Free plan includes 3 active alerts';
+  const usedLine=typeof currentUser!=='undefined'&&currentUser?`${typeof ppDealAlertUseText==='function'?ppDealAlertUseText():'0 of 3 alerts in use'}`:`Free plan includes ${ppPlanKit.alertsTxt('free')} active alerts`;
   const suggestTarget=Number.isFinite(lowest)?Math.floor((lowest*0.98)/100)*100:0;
   const alertCard=`<section class="ppx-panel ppx-alert">
       <div class="ppx-alert-head"><span class="ppx-icon-tile">${ICON.bell}</span><h2>Price drop alert</h2></div>
       <p>We'll notify you the moment any store drops below your target price.</p>
       <button type="button" class="ppx-btn ppx-btn-primary ppx-block" data-ppx-action="alert" data-product-id="${H(productId)}">Set alert for this product</button>
       ${suggestTarget?`<p class="ppx-alert-suggest">Suggested target <b>${M(suggestTarget)}</b> <span>(${M(Math.max(0,lowest-suggestTarget))} below today's best)</span></p>`:''}
-      <small class="${atLimit&&!plusActive?'is-limit':''}">${H(usedLine)}${atLimit&&!plusActive?' · Plus gives 12':''}</small>
+      <small class="${atLimit&&!proActive?'is-limit':''}">${H(usedLine)}${atLimit&&!proActive?' · Pro gives unlimited':''}</small>
     </section>`;
-  const plusCard=plusActive?'':`<section class="ppx-plus-card">
-      <div class="ppx-plus-inner"><i class="ppx-sheen" aria-hidden="true"></i>
-        <div class="ppx-plus-title">Track up to 12 products with <span class="ppx-gold">Plus</span></div>
-        <p>12 deal alerts, wallet redemption from ₹25, and a ₹100 Welcome Reward on your first eligible purchase.</p>
-        <button type="button" class="ppx-btn ppx-btn-gold ppx-block" data-ppx-action="plus">Get Plus · ₹99/year</button>
+  const proCard=proActive?'':`<section class="ppx-pro-card">
+      <div class="ppx-pro-inner"><i class="ppx-sheen" aria-hidden="true"></i>
+        <div class="ppx-pro-title">Track as many products as you want with <span class="ppx-gold">Pro</span></div>
+        <p>Unlimited deal alerts on email and Telegram and more cashback, from ${ppPlanKit.hook()}.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
+        <button type="button" class="ppx-btn ppx-btn-gold ppx-block" data-ppx-action="pro">Get Pro · ${ppPlanKit.hook()}</button>
       </div>
     </section>`;
 
 
 
-  return `<div class="ppx-product container" data-product-id="${H(productId)}" data-product-name="${H(displayName)}" data-best-price="${Number.isFinite(lowest)?H(M(lowest)):''}" data-best-store="${selected?H(selected.name):''}">
+  return `<div class="ppx-product container" data-product-id="${H(productId)}" data-product-name="${H(displayName)}" data-best-price="${Number.isFinite(lowest)?H(M(lowest)):''}" data-best-store="${selected?H(selected.name):''}" data-best-num="${Number.isFinite(lowest)?lowest:''}" data-stores="${offers.length}" data-img="${H(mainItem?.url||'')}" data-cat="${H(category)}" data-priced="${available.length}"${(()=>{const nx=Number.isFinite(lowest)?available.filter(o=>o.price>lowest).sort((a,b)=>a.price-b.price)[0]:null;const da=Number.isFinite(lowest)?dealAnalysis(productId,lowest,saving,available.length):null;return (nx?` data-next-num="${nx.price}" data-next-store="${H(nx.name)}"`:'')+(da?` data-score="${da.score}" data-score-label="${H(da.label)}"`:'');})()}>
     <nav class="ppx-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${ICON.back}Back</a>${category?`<span>/</span><span>${H(category)}</span>`:''}<span>/</span><span class="is-current">${H(displayName)}</span></nav>
     <div class="ppx-top">
       <section class="ppx-panel ppx-gallery" aria-label="Product details">
@@ -616,7 +638,7 @@ function productPageHTML(productId){
     </div>
     <div class="ppx-bottom">
       ${history}
-      <div class="ppx-side">${alertCard}${plusCard}</div>
+      <div class="ppx-side">${alertCard}${proCard}</div>
     </div>
   </div>`;
 }
@@ -633,28 +655,28 @@ function renderProduct(id){
 }
 routes.product=renderProduct;
 
-/* ---------------- Plus page as a route (#/plus) ---------------- */
-let plusRendering=false;
-const plusRenderer=typeof window.renderPlusPanel==='function'?window.renderPlusPanel:null;
-function closePlusPage(){if(typeof ppClosePremiumPlusPage==='function'&&document.body.classList.contains('pp-plus-page-open'))ppClosePremiumPlusPage();}
-routes.plus=()=>{
+/* ---------------- Membership page as a route (#/pro) ---------------- */
+let proRendering=false;
+const proRenderer=typeof window.renderProPanel==='function'?window.renderProPanel:null;
+function closeProPage(){if(typeof ppClosePremiumProPage==='function'&&document.body.classList.contains('pp-pro-page-open'))ppClosePremiumProPage();}
+routes.pro=()=>{
   if(!pageView.hidden){pageView.hidden=true;pageView.innerHTML='';if(homeMain)homeMain.hidden=false;document.body.classList.remove('pp-page-mode');document.body.removeAttribute('data-pp-page');}
   else lastHomeScroll=window.scrollY;
-  if(plusRenderer){plusRendering=true;try{plusRenderer()}finally{plusRendering=false}}
-  document.title='PricePulse Plus — ₹99/year savings membership';
+  if(proRenderer){proRendering=true;try{proRenderer()}finally{proRendering=false}}
+  document.title='PricePulse membership: Free and Pro';
   setBottomNavActive('account');
 };
-if(plusRenderer){window.renderPlusPanel=()=>window.ppGoPage('plus');}
-if(typeof ppClosePremiumPlusPage==='function'){
-  const origClose=ppClosePremiumPlusPage;
-  window.ppClosePremiumPlusPage=function(){
+if(proRenderer){window.renderProPanel=()=>window.ppGoPage('pro');}
+if(typeof ppClosePremiumProPage==='function'){
+  const origClose=ppClosePremiumProPage;
+  window.ppClosePremiumProPage=function(){
     const r=origClose.apply(this,arguments);
     const cur=parseRoute();
-    if(!plusRendering&&cur&&cur.name==='plus'&&!cur.param){history.replaceState(null,'',location.pathname+location.search);currentRoute=null;document.title=homeTitle;setBottomNavActive('home');}
+    if(!proRendering&&cur&&cur.name==='pro'&&!cur.param){history.replaceState(null,'',location.pathname+location.search);currentRoute=null;document.title=homeTitle;setBottomNavActive('home');}
     return r;
   };
 }
-window.addEventListener('hashchange',()=>{const r=parseRoute();if(!r||r.name!=='plus')closePlusPage();});
+window.addEventListener('hashchange',()=>{const r=parseRoute();if(!r||r.name!=='pro')closeProPage();});
 
 /* re-render open product page when live prices / history arrive */
 if(typeof ppRerenderOpenComparison==='function'){
@@ -691,7 +713,8 @@ pageView.addEventListener('click',async e=>{
   const action=btn.dataset.ppxAction;
   if(action==='home'){e.preventDefault();window.ppGoHome('#deals');return;}
   if(action==='back'){e.preventDefault();window.ppGoBack?window.ppGoBack():history.back();return;}
-  if(action==='plus'){if(typeof renderPlusPanel==='function')renderPlusPanel();return;}
+  if(action==='pro'){if(typeof renderProPanel==='function')renderProPanel();return;}
+  if(action==='pay'){e.preventDefault();void ppPayStart(window.ppCheckoutPlan||ppPlanKit.best().code,btn);return;}
   if(action==='alert'){
     const id=btn.dataset.productId;
     if(typeof currentUser==='undefined'||!currentUser||(typeof profileComplete==='function'&&!profileComplete(currentProfile))){
@@ -725,22 +748,66 @@ pageView.addEventListener('click',async e=>{
     },60);
     return;
   }
-  if(action==='share'){
-    const shell=btn.closest('.ppx-product');
-    const nm=shell?.dataset.productName||'PricePulse deal';
-    const bp=shell?.dataset.bestPrice||'',bs=shell?.dataset.bestStore||'';
-    /* V277 (P27): share the product's own share page (p/<id>/) so WhatsApp / Facebook show its picture and name;
-       that page sends the visitor on to #/product/<id>. Local file:// testing keeps the plain link. */
-    const pid=shell?.dataset.productId||'';
-    const url=/^https?:$/.test(location.protocol)&&/^[a-z0-9][a-z0-9-]{1,80}$/.test(pid)?`${location.origin}/p/${pid}/`:location.href;
-    const text=bp&&bs?`${nm}: best verified price ${bp} on ${bs} via PricePulse.`:`${nm}: compare verified store prices on PricePulse.`;
+  if(action==='share')ppProof.open(btn.closest('.ppx-product'));
+});
+
+/* R1 (4 Dec 2026): PRICE PROOF POSTER. Linked to: product page "Share" button + shell data (best verified price, store,
+   next store, Deal Score, category, photo) + lowestSeries (Admin-verified price history). The poster itself (1080x1920 status)
+   is drawn by ppKit.poster (brand-logo-normalizer.js), the same painter Admin "📣 Social posts" uses; shopper-seen prices never go on it. */
+const ppProof=(()=>{
+  const linkOf=pid=>/^https?:$/.test(location.protocol)&&/^[a-z0-9][a-z0-9-]{1,80}$/.test(pid)?`${location.origin}/p/${pid}/`:location.href;
+  let cur=null;
+  const blobOf=cv=>new Promise(r=>{try{cv.toBlob(b=>r(b),'image/png');}catch(_){r(null);}});
+  function save(b,pid){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`pricepulse-${pid||'deal'}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+  async function shareLink(d){
     try{
-      if(navigator.share)await navigator.share({title:`${nm} | PricePulse`,text,url});
-      else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(`${text} ${url}`);showToast('Link copied');}
+      if(navigator.share)await navigator.share({title:`${d.name} | PricePulse`,text:d.text,url:d.url});
+      else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(`${d.text} ${d.url}`);showToast('Link copied');}
       else showToast('Sharing is not supported here');
     }catch(err){if(err?.name!=='AbortError')showToast('Could not share right now');}
   }
-});
+  function close(){document.querySelector('.ppx-proof')?.remove();cur=null;}
+  async function act(k){
+    if(!cur)return;const d=cur;
+    if(k==='close')return close();
+    if(k==='copy'){try{await navigator.clipboard.writeText(`${d.text} ${d.url}`);showToast('Link copied');}catch(_){showToast('Could not copy the link');}return;}
+    const b=await d.blob;
+    if(k==='dl'){if(b)save(b,d.pid);else showToast('Could not make the picture here');return;}
+    if(k==='wa'){
+      const file=b&&new File([b],`pricepulse-${d.pid||'deal'}.png`,{type:'image/png'});
+      if(file&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:`${d.text} ${d.url}`});}catch(err){if(err?.name!=='AbortError')showToast('Could not share right now');}return;}
+      if(b)save(b,d.pid);
+      window.open('https://wa.me/?text='+encodeURIComponent(`${d.text} ${d.url}`),'_blank','noopener');
+    }
+  }
+  async function open(shell){
+    const ds=shell?.dataset||{},pid=ds.productId||'',price=Number(ds.bestNum);
+    const name=ds.productName||'PricePulse deal',store=ds.bestStore||'';
+    const d={pid,name,store,price,img:ds.img||'',cat:ds.cat||'',priced:Number(ds.priced)||0,next:Number(ds.nextNum)||0,nextStore:ds.nextStore||'',
+      tint:ppKit.colorOf(store),series:lowestSeries(pid),
+      score:Number(ds.score)||0,scoreLabel:ds.scoreLabel||'',url:linkOf(pid),
+      text:Number.isFinite(price)&&price>0&&store?`${name}: best verified price ${M(price)} on ${store} via PricePulse.`:`${name}: compare verified store prices on PricePulse.`};
+    if(!(Number.isFinite(price)&&price>0&&store))return shareLink(d);
+    close();cur=d;
+    const el=document.createElement('div');el.className='ppx-proof';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Share price proof');
+    el.innerHTML=`<div class="ppx-proof-box"><button type="button" class="ppx-proof-x" data-proof="close" aria-label="Close">×</button>
+      <div class="ppx-proof-pic"></div>
+      <div class="ppx-proof-side"><h3>Share price proof</h3><p>A poster of today's verified best price, made for your WhatsApp status.</p>
+      <button type="button" class="ppx-btn ppx-btn-gold ppx-block" data-proof="wa">Share on WhatsApp</button>
+      <div class="ppx-proof-row"><button type="button" class="ppx-btn ppx-btn-soft" data-proof="dl">Download image</button><button type="button" class="ppx-btn ppx-btn-soft" data-proof="copy">Copy link</button></div>
+      <small>Only PricePulse-verified prices go on the poster.</small></div></div>`;
+    document.body.appendChild(el);
+    const cv=ppKit.poster.draw(d,'story');d.blob=cv.then(blobOf);
+    const c=await cv;if(cur===d)el.querySelector('.ppx-proof-pic').appendChild(c);
+  }
+  document.addEventListener('click',e=>{
+    const p=e.target.closest('.ppx-proof');if(!p)return;
+    const k=e.target.closest('[data-proof]')?.dataset.proof;
+    if(k)act(k);else if(e.target===p)close();
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();});
+  return {open};
+})();
 
 /* ---------------- Route comparison popups to the page ---------------- */
 document.addEventListener('click',e=>{
@@ -765,62 +832,67 @@ if(typeof openModal==='function'){
   };
 }
 
-/* ---------------- Header: Get Plus chip ---------------- */
-function ensurePlusChip(){
+/* ---------------- Header: Get Pro chip (Free only) ---------------- */
+function ensureProChip(){
   const actions=document.querySelector('.header-actions');
   if(!actions)return null;
-  let chip=document.getElementById('ppGetPlusChip');
+  let chip=document.getElementById('ppGetProChip');
   if(!chip){
     chip=document.createElement('button');
     chip.type='button';
-    chip.id='ppGetPlusChip';
-    chip.className='ppx-plus-chip';
-    chip.innerHTML=`${ICON.crown}<span>Get Plus</span>`;
-    chip.setAttribute('aria-label','Get PricePulse Plus for ₹99 a year');
-    chip.addEventListener('click',()=>{if(typeof renderPlusPanel==='function')renderPlusPanel();});
+    chip.id='ppGetProChip';
+    chip.className='ppx-pro-chip';
+    chip.addEventListener('click',()=>{if(typeof renderProPanel==='function')renderProPanel();});
     const signIn=document.getElementById('signInBtn');
     actions.insertBefore(chip,signIn||null);
   }
   return chip;
 }
-function syncPlusChip(){
-  const chip=ensurePlusChip();
-  if(chip)chip.hidden=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+function syncProChip(){
+  const chip=ensureProChip();
+  if(!chip)return;
+  chip.hidden=typeof ppProIsActive==='function'&&ppProIsActive();
+  const label=`Get Pro · ${ppPlanKit.hook()}`;
+  if(chip.dataset.label===label)return;
+  chip.dataset.label=label;
+  /* 12 Dec 2026 (owner pick "B"): a bigger gold star with a soft glow; one shine runs across it once when the chip is drawn */
+  chip.innerHTML=`<span class="ppx-pro-star" aria-hidden="true"><svg viewBox="0 0 24 24"><defs><linearGradient id="ppxProStarG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--ppc-gold-light)"/><stop offset=".55" style="stop-color:var(--ppc-gold)"/><stop offset="1" style="stop-color:color-mix(in srgb,var(--ppc-gold) 72%,var(--ppc-dark))"/></linearGradient></defs><path fill="url(#ppxProStarG)" d="M12 2.8l2.72 5.51 6.08.88-4.4 4.29 1.04 6.06L12 16.68l-5.44 2.86 1.04-6.06-4.4-4.29 6.08-.88L12 2.8z"/></svg></span><span>Get Pro</span>`;
+  chip.setAttribute('aria-label',`Get PricePulse Pro: ${ppPlanKit.hook()}`);
 }
 if(typeof updateAccountHeader==='function'){
   const orig=updateAccountHeader;
-  window.updateAccountHeader=function(){const r=orig.apply(this,arguments);syncPlusChip();return r;};
+  window.updateAccountHeader=function(){const r=orig.apply(this,arguments);syncProChip();try{if(typeof cbFill==='function'&&cbRates)cbFill(true);}catch(_){}return r;};
 }
-syncPlusChip();
+syncProChip();
 
-/* ---------------- Account menu: Plus tile + alert nudge ---------------- */
+/* ---------------- Account menu: Pro tile (Free) + alert nudge ---------------- */
 if(typeof accountPopoverHTML==='function'){
   const orig=accountPopoverHTML;
   window.accountPopoverHTML=function(){
     let html=orig.apply(this,arguments);
-    const plusActive=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+    const proActive=typeof ppProIsActive==='function'&&ppProIsActive();
     const doc=document.createElement('div');
     doc.innerHTML=html;
-    const row=doc.querySelector('[data-account-action="plus"]');
+    const row=doc.querySelector('[data-account-action="pro"]');
     const summary=doc.querySelector('.pp-account-summary');
-    if(row&&summary&&!plusActive){
+    if(row&&summary&&!proActive){
       const tile=document.createElement('button');
       tile.type='button';
-      tile.className='ppx-menu-plus';
-      tile.dataset.accountAction='plus';
+      tile.className='ppx-menu-pro';
+      tile.dataset.accountAction='pro';
       tile.setAttribute('role','menuitem');
-      tile.innerHTML=`<span class="ppx-menu-plus-inner"><i class="ppx-sheen" aria-hidden="true"></i>
-        <span class="ppx-menu-plus-top"><span class="ppx-menu-plus-icon">${ICON.crown}</span><span class="ppx-menu-plus-name"><strong>PricePulse <em>Plus</em></strong><small>Savings membership</small></span><span class="ppx-menu-plus-zero">₹0 EFFECTIVE</span></span>
-        <span class="ppx-menu-plus-hook">Pay ₹99. <em>Get ₹100 back</em> on your first purchase.</span>
-        <span class="ppx-menu-plus-foot"><small>3 deal alerts · Redeem from ₹25</small><span class="ppx-menu-plus-cta">Join ₹99 →</span></span></span>`;
+      tile.innerHTML=`<span class="ppx-menu-pro-inner"><i class="ppx-sheen" aria-hidden="true"></i>
+        <span class="ppx-menu-pro-top"><span class="ppx-menu-pro-icon">${ICON.star}</span><span class="ppx-menu-pro-name"><strong>PricePulse <em>Pro</em></strong><small>Membership</small></span><span class="ppx-menu-pro-zero">${ppPlanKit.entry().rs} · ${ppPlanKit.entry().dur.toUpperCase()}</span></span>
+        <span class="ppx-menu-pro-hook">Unlimited alerts and <em>more cashback</em>.</span>
+        <span class="ppx-menu-pro-foot"><small>${ppPlanKit.hook()} · or ${ppPlanKit.low()}/month yearly</small><span class="ppx-menu-pro-cta">See Pro →</span></span></span>`;
       summary.after(tile);
       row.remove();
-    }else if(row&&plusActive){
-      row.classList.add('ppx-menu-plus-active');
+    }else if(row&&proActive){
+      row.classList.add('ppx-menu-pro-active');
     }
-    if(!plusActive&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){
+    if(!proActive&&typeof ppDealAlertAtLimit==='function'&&ppDealAlertAtLimit()){
       const small=doc.querySelector('[data-account-action="alerts"] small');
-      if(small)small.innerHTML=`${typeof ppActiveDealAlertCount==='function'?ppActiveDealAlertCount():1} of 3 used · <b class="ppx-gold-text">Plus gives 12</b>`;
+      if(small)small.innerHTML=`${typeof ppActiveDealAlertCount==='function'?ppActiveDealAlertCount():1} of ${ppPlanKit.alertsTxt('free')} used · <b class="ppx-gold-text">Pro gives unlimited</b>`;
     }
     return doc.innerHTML;
   };
@@ -900,8 +972,8 @@ buildBottomNav();
 ['wishCount','dealUnreadBadge'].forEach(id=>{const el=document.getElementById(id);if(el)new MutationObserver(syncNavCounts).observe(el,{childList:true,characterData:true,subtree:true,attributes:true});});
 
 /* =====================================================================
-   Batch 2 — Wishlist & Deal Alerts pages, Plus checkout page,
-   similar products, recently viewed, sticky buy bar, home Plus band
+   Batch 2 — Wishlist & Deal Alerts pages, Pro checkout page,
+   similar products, recently viewed, sticky buy bar, home Pro band
    ===================================================================== */
 function authed(){return typeof currentUser!=='undefined'&&currentUser&&(typeof profileComplete!=='function'||profileComplete(currentProfile));}
 /* refresh on a login-only page: wait for login check, never flash Home / popup */
@@ -910,13 +982,47 @@ function authPending(name){
   showPage(name,'<div class="ppx-product container" style="min-height:70vh"></div>');
   return true;
 }
+/* 4 Dec 2026 (Q10, back in stock): ONE button for the product page + Find page - ppStock.html(id, classes, name, link) -> [data-pp-stock].
+   id = catalog product id, or "u:<store link>" for a product that is not in the catalog (link = {store: slug, url, image}).
+   One table + one RPC for the site and the extension (pp_stock_alert_link, supabase-stock-alerts-v2.sql). Signed out: sign in first,
+   then it turns on (script.js continuePendingAuthAction 'stock-alert'). The user's waiting alerts come in one call after sign-in
+   (pp_stock_alert_mine), so the button shows its right state with the page. Email: send-deal-alerts. */
+window.ppStock=(function(){
+  const on=new Set(),api={ready:false};
+  const sb=()=>typeof supabaseClient!=='undefined'&&supabaseClient?supabaseClient:null;
+  const user=()=>typeof currentUser!=='undefined'&&currentUser?currentUser:null;
+  const isOn=id=>!!user()&&on.has(String(id));
+  const inner=v=>v?`${ICON.tick}<span>We'll email you when it's back</span>`:`${ICON.bell}<span>Tell me when it's back</span>`;
+  const tip=v=>v?'Back-in-stock alert is on. Click to turn it off.':'We email you once when a store has it in stock again.';
+  api.html=(id,cls,name,link)=>{const v=isOn(id),l=link||{};return `<button type="button" class="${H(cls||'')} pp-stock${v?' is-on':''}" data-pp-stock="${H(id)}" data-pp-name="${H(name||'')}"${l.url?` data-pp-store="${H(l.store||'')}" data-pp-url="${H(l.url)}" data-pp-img="${H(l.image||'')}"`:''} aria-pressed="${v}" title="${tip(v)}">${inner(v)}</button>`;};
+  function paint(){document.querySelectorAll('[data-pp-stock]').forEach(b=>{const v=isOn(b.dataset.ppStock);if(b.classList.contains('is-on')===v&&!b._ppMsg)return;b._ppMsg=0;b.classList.toggle('is-on',v);b.setAttribute('aria-pressed',String(v));b.title=tip(v);b.innerHTML=inner(v);});}
+  async function load(){const c=sb(),u=user();on.clear();
+    if(u&&c){try{const r=await c.rpc('pp_stock_alert_mine');if(!r.error&&Array.isArray(r.data))r.data.forEach(x=>on.add(String(x)));}catch(_){}}
+    api.ready=true;paint();}
+  function msg(id,t){document.querySelectorAll(`[data-pp-stock="${CSS.escape(String(id))}"]`).forEach(b=>{b._ppMsg=1;b.innerHTML=`<span>${H(t)}</span>`;});setTimeout(paint,3500);}
+  api.set=async(id,name,onlyOn,link)=>{id=String(id);const c=sb();if(!c||!user())return;
+    if(onlyOn&&on.has(id)){paint();return;}
+    const l=link||{},isLink=id.startsWith('u:');
+    const bs=document.querySelectorAll(`[data-pp-stock="${CSS.escape(id)}"]`);bs.forEach(b=>b.disabled=true);
+    let r=null;try{const x=await c.rpc('pp_stock_alert_link',{p_store:isLink?String(l.store||''):'',p_key:'',p_url:isLink?String(l.url||id.slice(2)):'',p_title:String(name||'').slice(0,200),p_image:isLink?String(l.image||''):'',p_mode:onlyOn||!on.has(id)?'on':'off',p_product:isLink?null:id,p_source:'site'});r=x.error?null:x.data;}catch(_){}
+    bs.forEach(b=>b.disabled=false);
+    if(r&&r.ok){if(r.on)on.add(id);else on.delete(id);paint();return;}
+    msg(id,r&&r.error==='max 20'?'You can watch 20 products at a time':'Could not save. Try again.');};
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-pp-stock]');if(!b)return;e.preventDefault();
+    const id=b.dataset.ppStock,name=b.dataset.ppName||'',link=b.dataset.ppUrl?{store:b.dataset.ppStore||'',url:b.dataset.ppUrl,image:b.dataset.ppImg||''}:null;
+    if(!user()){if(typeof setPendingAuthAction==='function')setPendingAuthAction({type:'stock-alert',productId:id,name,link});if(typeof renderAuthStart==='function')renderAuthStart();return;}
+    api.set(id,name,false,link);});
+  document.addEventListener('pp-auth-resolved',load);
+  if(window.__ppAuthResolved)load();
+  return api;
+})();
 document.addEventListener('pp-auth-resolved',()=>{const r=parseRoute();if(r&&routes[r.name]&&r.name!=='find')route();});/* 30 Nov 2026: Price Check does not need sign-in - do not rebuild it (and restart the store check) when sign-in finishes */
-function askSignIn(type){
+function askSignIn(type,extra){
   const r=parseRoute();
   try{if(r&&['account','preferences','wishlist','alerts'].includes(r.name))sessionStorage.setItem('ppx_after_auth',r.name);}catch(_){}
   /* page refresh: login/profile is still loading - do not flash a popup, the account header re-opens the page once it is ready */
   if(!window.__ppAuthResolved&&typeof supabaseClient!=='undefined'&&supabaseClient)return;
-  if(typeof setPendingAuthAction==='function')setPendingAuthAction({type});
+  if(typeof setPendingAuthAction==='function')setPendingAuthAction({type,...(extra||{})});
   if(typeof currentUser!=='undefined'&&currentUser&&typeof renderProfileForm==='function')renderProfileForm(currentUser.email||'',currentProfile);
   else if(typeof renderAuthStart==='function')renderAuthStart();
 }
@@ -982,7 +1088,7 @@ if(typeof ppRenderWishlistPanel==='function'){
 routes.alerts=async()=>{
   if(authPending('alerts'))return;if(!authed()){askSignIn('deal-alerts-open');window.ppGoHome();return;}
   showPage('alerts',`<div class="ppx-product ppx-list-page container">${crumbs('Deal Alerts')}
-    ${pageHead({eyebrow:'SMART SHOPPING',title:'Deal Alerts',stats:alertStats(),aside:`<a class="pp-hb-btn" href="#/wishlist">${ICON.heart}My Wishlist</a>`})}
+    ${pageHead({eyebrow:'SMART SHOPPING',title:'Deal Alerts',stats:alertStats(),aside:`<a class="pp-hb-btn" href="#/wishlist">${ICON.heart}My Wishlist</a><button type="button" class="pp-hb-btn ppae-rb" data-ae-rep="1" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><span class="ppae-my">My report</span><span class="ppae-sh">Report</span></button>`})}
     <div class="ppx-adopt-host" id="ppxAlertHost"></div></div>`);
   document.title='Deal Alerts | PricePulse';
   internalBuild=true;
@@ -1019,19 +1125,44 @@ if(typeof closeDealAlertsPanel==='function'){
   };
 }
 
-/* ---------- Plus checkout page (#/plus/checkout) ---------- */
+/* ---------- Membership checkout page (#/pro/checkout) ----------
+   Which plan = window.ppCheckoutPlan (set by the plan buttons on the membership page). Payment is not connected yet: the pay button stays off. */
+/* Checkout text for one offer code (pro_3m / pro_12m), built from the plan data (price + months), so it always matches what is sold.
+   A member can buy too: the months are added after the current end date. */
+function coPlan(key){
+  const K=ppPlanKit,o=K.offer(key),member=typeof ppProIsActive==='function'&&ppProIsActive();
+  return {
+    title:member?'Extend PricePulse Pro':'Get PricePulse Pro',
+    sub:member?`${o.dur} more, added after your current Pro ends. You lose no days.`:`One payment. ${o.dur} of PricePulse Pro: unlimited alerts and more cashback.`,
+    line:`PricePulse Pro · ${o.dur}`,
+    price:o.rs,
+    valid:o.dur.toUpperCase()
+  };
+}
+/* 12 Dec 2026: pick the length on the checkout too; the 12 months one shows its month price and the saving */
+function coPick(key){
+  const K=ppPlanKit,L=K.offers(),best=K.best(),sv=K.save();
+  if(L.length<2)return '';
+  return `<div class="ppx-co-pick" role="group" aria-label="Pro length">${L.map(o=>`<button type="button" class="${o.code===key?'on':''}" data-ppx-co-plan="${o.code}" aria-pressed="${o.code===key}"><b>${H(o.dur)}</b><span>${o.rs}</span><small>${o.perMonth} / month${o.code===best.code&&sv>0?` · SAVE ${sv}%`:''}</small></button>`).join('')}</div>`;
+}
+function coUnlock(){
+  return [['bell','<b>Unlimited Deal Alerts</b>, on email and Telegram'],['tick','<b>Full price history</b>, EMI real cost and your monthly report'],['star','<b>More cashback</b> on eligible orders'],['shield','<b>Price drop protection</b> and the best gift card + card + coupon combo <span class="ppx-co-soon">SOON</span>']];
+}
 function checkoutHTML(){
+  const key=(ppPlanCfg.offers||{})[window.ppCheckoutPlan]?window.ppCheckoutPlan:ppPlanKit.best().code;
+  const P=coPlan(key);
   const signed=authed();
   const name=String((typeof currentProfile!=='undefined'&&currentProfile?.full_name)||'YOUR NAME').trim().toUpperCase().slice(0,26);
-  const active=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
-  const paused=typeof ppNormalizePlusMaster==='function'&&typeof ppPlusMaster!=='undefined'&&ppNormalizePlusMaster(ppPlusMaster.mode)==='inactive';
-  const payReady=window.PP_PLUS_PAYMENT_READY===true;
+  const active=typeof ppProIsActive==='function'&&ppProIsActive();
+  const paused=typeof ppNormalizeProMaster==='function'&&typeof ppProMaster!=='undefined'&&ppNormalizeProMaster(ppProMaster.mode)==='inactive';
+  /* 12 Dec 2026: Cashfree. ON in Admin > Payments (setting "payments"); an admin can pay while it is OFF (testing) */
+  const payReady=!!(window.ppPaySet&&window.ppPaySet.on)||window.ppPayAdmin===true;
+  if(signed&&window.ppPayAdmin===undefined&&typeof supabaseClient!=='undefined'&&supabaseClient){window.ppPayAdmin=false;supabaseClient.rpc('pp_is_price_admin').then(r=>{if(r&&r.data===true){window.ppPayAdmin=true;const rr=parseRoute();if(rr&&rr.name==='pro'&&rr.param==='checkout')routes.pro('checkout');}},()=>{});}
   let cta;
-  if(active)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="plus">You're already a Plus member ${ICON.ext}</button>`;
-  else if(paused)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled>Plus is temporarily paused</button>`;
-  else if(!signed)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="signin-plus">Sign in to continue</button>`;
-  else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}Pay ₹99 securely</button>`;
-  else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}Pay ₹99 securely</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
+  if(paused)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled>Membership is temporarily paused</button>`;
+  else if(!signed)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="signin-pro">Sign in to continue</button>`;
+  else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}Pay ${P.price} securely</button>`+((window.ppPaySet&&window.ppPaySet.env)!=='production'?'<p class="ppx-pay-note"><b>Test mode:</b> Cashfree test payment, no real money.</p>':(!(window.ppPaySet&&window.ppPaySet.on)?'<p class="ppx-pay-note"><b>Admin test:</b> payments are OFF for shoppers. This is a real payment.</p>':''));
+  else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}Pay ${P.price} securely</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
   const methods=[['upi','UPI','GPay, PhonePe, Paytm'],['card','Card','Debit / Credit'],['nb','Netbanking','All major banks']];
   return `<div class="ppx-product ppx-checkout container">
     <nav class="ppx-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${ICON.back}Back</a><span>/</span><span class="is-current">Checkout</span></nav>
@@ -1041,90 +1172,136 @@ function checkoutHTML(){
         <span class="ppx-eyebrow is-gold">YOUR MEMBER PASS</span>
         <div class="ppx-pass ${active?'is-active':'is-locked'}">
           <div class="ppx-pass-inner"><i class="ppx-sheen" aria-hidden="true"></i>
-            <div class="ppx-pass-top"><span class="ppx-pass-brand"><span>PricePulse <em>Plus</em></span><small>SAVINGS MEMBERSHIP</small></span><span class="ppx-pass-state">${active?'ACTIVE':'LOCKED'}</span></div>
-            <div class="ppx-pass-mid"><span class="ppx-pass-chip" aria-hidden="true"></span><span class="ppx-pass-no">PP •••• •••• ${new Date().getFullYear()}</span></div>
-            <div class="ppx-pass-foot"><span><small>MEMBER</small><b>${H(name)}</b></span><span><small>VALID</small><b>12 MONTHS</b></span></div>
+            <div class="ppx-pass-top"><span class="ppx-pass-brand"><img src="logo-icon.png?v=22" alt=""><span>Price<em>Pulse</em> <b>Pro</b></span></span><span class="ppx-pass-state">${active?'ACTIVE':'\u2605 PRO MEMBER'}</span></div>
+            <div class="ppx-pass-mid"><span class="ppx-pass-chip" aria-hidden="true"></span><span class="ppx-pass-no">PP · ••••</span></div>
+            <div class="ppx-pass-foot"><span><small>MEMBER</small><b>${H(name)}</b></span><span><small>VALID</small><b>${P.valid}</b></span></div>
           </div>
         </div>
         <h2>Unlocks the moment you join</h2>
-        <ul class="ppx-unlock">
-          <li>${ICON.tick}<span><b>₹100 Welcome Reward</b> after your first eligible confirmed purchase</span></li>
-          <li>${ICON.bell}<span><b>3 active deal alerts</b> instead of 1</span></li>
-          <li>${ICON.shield}<span>Redeem your Wallet from <b>₹25</b>, not ₹100</span></li>
-          <li>${ICON.star}<span><b>Member-only offers</b>, extra campaign rewards &amp; Savings Tracker</span></li>
-        </ul>
+        <ul class="ppx-unlock">${coUnlock().map(u=>`<li>${ICON[u[0]]}<span>${u[1]}</span></li>`).join('')}</ul>
       </section>
       <section class="ppx-co-right">
-        <h1>Join PricePulse Plus</h1>
-        <p class="ppx-co-sub">One payment. A full year of bigger savings.</p>
+        <h1>${P.title}</h1>
+        <p class="ppx-co-sub">${P.sub}</p>
+        ${coPick(key)}
         <div class="ppx-bill">
-          <div><span>Plus membership · 12 months</span><b>₹99</b></div>
-          <div class="is-green"><span>Welcome Reward after first eligible purchase*</span><b>+₹100</b></div>
-          <div class="is-total"><span>Pays for itself with one eligible purchase</span><b>✓</b></div>
+          <div><span>${P.line}</span><b>${P.price}</b></div>
+          <div class="is-total"><span>Total</span><b>${P.price}</b></div>
         </div>
-        <fieldset class="ppx-methods" ${payReady&&signed&&!active?'':'disabled'}>
+        <fieldset class="ppx-methods" ${payReady&&signed?'':'disabled'}>
           <legend>PAY WITH</legend>
           ${methods.map((m,i)=>`<label class="ppx-method"><input type="radio" name="ppxPay" value="${m[0]}" ${i===0?'checked':''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}
         </fieldset>
         ${cta}
-        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards always stay yours</li><li>${ICON.check}UPI, cards &amp; netbanking</li></ul>
-        <p class="ppx-fine">*The Welcome Reward is a conditional Wallet reward, not instant cashback. The purchase must be confirmed and clear the return/cancellation window. Campaign terms apply.</p>
+        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI, cards &amp; netbanking</li></ul>
+        <p class="ppx-fine">Rewards follow each store's confirmation and return rules. Not on Amazon orders.</p>
       </section>
     </div>
   </div>`;
 }
-const plusRoute=routes.plus;
-routes.plus=(param)=>{
+const proRoute=routes.pro;
+/* ---------------- Cashfree payment (12 Dec 2026, Edge Function pp-pay, supabase-pay-v1.sql) ----------------
+   1 our server makes the order (price from the plan data) -> 2 Cashfree window -> 3 our server asks Cashfree again and adds Pro once.
+   The browser never decides that a payment worked: it only asks our server. */
+const PP_PAY_FN=(typeof SUPABASE_URL!=='undefined'?SUPABASE_URL:'')+'/functions/v1/pp-pay';
+async function ppPayCall(body){
+  const {data}=await supabaseClient.auth.getSession();const tok=data&&data.session&&data.session.access_token;
+  if(!tok)return {ok:false,error:'sign in'};
+  const r=await fetch(PP_PAY_FN,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok,apikey:typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:''},body:JSON.stringify(body)});
+  return r.json().catch(()=>({ok:false,error:'network'}));
+}
+function ppPaySdk(){
+  if(window.Cashfree)return Promise.resolve(window.Cashfree);
+  return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://sdk.cashfree.com/js/v3/cashfree.js';sc.onload=()=>window.Cashfree?ok(window.Cashfree):no(new Error('sdk'));sc.onerror=()=>no(new Error('sdk'));document.head.appendChild(sc);});
+}
+/* ask our server until Cashfree says PAID (or give up after ~30 s: the webhook still adds Pro, the page tells the user) */
+async function ppPayConfirm(order){
+  for(let i=0;i<12;i++){
+    const r=await ppPayCall({action:'status',order}).catch(()=>null);
+    if(r&&r.status==='paid'){
+      try{if(typeof ppLoadProMembership==='function')await ppLoadProMembership();if(typeof updateAccountHeader==='function')updateAccountHeader();}catch(_){}
+      /* first payment = "Welcome to Pro" card (once per account); a renewal = a short toast */
+      let renew=false;try{renew=sessionStorage.getItem('ppPayKind:'+order)==='renew';sessionStorage.removeItem('ppPayKind:'+order);}catch(_){}
+      window.ppGoPage('pro');
+      if(renew||!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('paid')))showToast(renew?'Payment received. Your Pro is renewed.':'Payment received. Welcome to PricePulse Pro!');
+      return 'paid';
+    }
+    if(r&&(r.status==='failed'||r.status==='expired'))return r.status;
+    await new Promise(res=>setTimeout(res,i<4?1500:3000));
+  }
+  return 'pending';
+}
+let ppPayBusy=false;
+async function ppPayStart(code,btn){
+  if(ppPayBusy)return;
+  if(typeof currentUser==='undefined'||!currentUser){askSignIn('pro-checkout',{plan:code});return;}
+  /* the name goes on the member pass: no name or too long = fix it in the profile first, then back to this checkout */
+  if(typeof window.ppNameIssue==='function'&&window.ppNameIssue(currentProfile?.full_name)){window.ppNameFixPrompt({type:'pro-checkout',plan:code});return;}
+  ppPayBusy=true;const old=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='Opening secure payment…';}
+  const done=(t)=>{ppPayBusy=false;if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
+  try{
+    const r=await ppPayCall({action:'create',offer:code});
+    if(!r||!r.ok){
+      if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
+      if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
+      done('Could not start the payment. Please try again.');return;
+    }
+    /* remember before paying: is this the first payment or a renewal (read back after the bank page too) */
+    try{const had=(typeof ppProIsActive==='function'&&ppProIsActive()&&!(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial))||!!(typeof ppmMe!=='undefined'&&ppmMe&&ppmMe.card&&ppmMe.card.no);sessionStorage.setItem('ppPayKind:'+r.order,had?'renew':'first');}catch(_){}
+    const CF=await ppPaySdk();
+    const cfx=CF({mode:r.mode==='production'?'production':'sandbox'});
+    if(btn)btn.textContent='Waiting for payment…';
+    await cfx.checkout({paymentSessionId:r.session,redirectTarget:'_modal'}).catch(()=>null);
+    if(btn)btn.textContent='Confirming your payment…';
+    const st=await ppPayConfirm(r.order);
+    if(st==='paid'){done('');return;}
+    if(st==='pending'){done('We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.');return;}
+    done('Payment was not completed. You were not charged. You can try again.');
+  }catch(_){done('Could not open the payment window. Please try again.');}
+}
+/* back from a bank / UPI app page (Cashfree return_url): #/pro/paid?order=PPP-... */
+function ppPayReturn(){
+  const m=/[?&]order=(PPP-[A-Z0-9-]{6,60})/.exec(location.hash||'');
+  showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">Confirming your payment…</h1><p class="muted">Please wait a few seconds. Do not pay again.</p></div>`);
+  if(!m){window.ppGoPage('pro');return;}
+  const go=()=>ppPayConfirm(m[1]).then(st=>{if(st!=='paid'){showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">${st==='pending'?'Payment is being confirmed':'Payment not completed'}</h1><p class="muted">${st==='pending'?'Pro turns on by itself in a few minutes. No need to pay again.':'You were not charged. You can try again.'}</p><p><a class="ppx-btn ppx-btn-primary" href="#/pro">Back to membership</a></p></div>`);}});
+  if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
+}
+routes.pro=(param)=>{
+  if(param==='paid'){ppPayReturn();document.title='Payment · PricePulse';return;}
   if(param==='checkout'){
-    showPage('plus',checkoutHTML());
-    document.title='Checkout · PricePulse Plus';
+    showPage('pro',checkoutHTML());
+    document.title='Checkout · PricePulse membership';
     setBottomNavActive('account');
     return;
   }
-  plusRoute(param);
+  proRoute(param);
 };
-if(typeof openModal==='function'){
-  const prevOpen=window.openModal;
-  window.openModal=function(html){
-    if(typeof html==='string'&&html.includes('pp-plus-checkout-shell')){window.ppGoPage('plus','checkout');return;}
-    return prevOpen.apply(this,arguments);
-  };
-}
 pageView.addEventListener('click',e=>{
-  const b=e.target.closest('[data-ppx-action="signin-plus"]');
-  if(b){askSignIn('plus-open');}
+  const pk=e.target.closest('[data-ppx-co-plan]');
+  if(pk){window.ppCheckoutPlan=pk.dataset.ppxCoPlan;if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
+  const b=e.target.closest('[data-ppx-action="signin-pro"]');
+  if(b){askSignIn('pro-checkout',{plan:window.ppCheckoutPlan||ppPlanKit.best().code});}
 });
-/* After a successful membership activation while on checkout, show the welcome screen. */
-let plusWasActive=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+/* Plan changed while the checkout is open (sign-in, plan loaded): draw the checkout again with the right words.
+   12 Dec 2026: it no longer jumps to the membership page - on a fresh load the plan arrives late and looked like a new
+   activation. After a payment ppPayConfirm opens the membership page and the "Welcome to Pro" card itself. */
+let proWasActive=typeof ppProIsActive==='function'&&ppProIsActive();
 if(typeof window.updateAccountHeader==='function'){
   const orig=window.updateAccountHeader;
   window.updateAccountHeader=function(){
     const res=orig.apply(this,arguments);
-    const now=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+    const now=typeof ppProIsActive==='function'&&ppProIsActive();
     const r=parseRoute();
-    if(now&&!plusWasActive&&r&&r.name==='plus'&&r.param==='checkout')window.ppGoPage('plus');
-    else if(r&&r.name==='plus'&&r.param==='checkout'&&now!==plusWasActive)routes.plus('checkout');
-    plusWasActive=now;
-    syncHomePlusBand();
+    if(r&&r.name==='pro'&&r.param==='checkout'&&now!==proWasActive)routes.pro('checkout');
+    proWasActive=now;
+    syncHomeProBand();
     return res;
   };
 }
 
-/* ---------- Plus page: personal card + clearer value line ---------- */
-if(typeof ppPlusPageHTML==='function'){
-  const orig=ppPlusPageHTML;
-  window.ppPlusPageHTML=function(){
-    let html=orig.apply(this,arguments);
-    const name=H(String((typeof currentProfile!=='undefined'&&currentProfile?.full_name)||'YOUR NAME').trim().toUpperCase().slice(0,26));
-    html=html.replace('<div class="pp-rd-card-center">PREMIUM<br><strong>SAVINGS MEMBERSHIP</strong></div>',
-      `<div class="pp-rd-card-center ppx-rd-card-mid"><span class="ppx-pass-chip" aria-hidden="true"></span><span class="ppx-pass-no">PP •••• •••• ${new Date().getFullYear()}</span></div>`);
-    html=html.replace('<span>MORE DEALS · MORE REWARDS</span>',`<span class="ppx-rd-holder"><small>MEMBER</small><b>${name}</b></span>`);
-    html=html.replace('<span>YOUR POTENTIAL VALUE</span><strong>₹1 potential extra</strong><small>in Wallet reward value*</small>',
-      '<span>THE RESULT</span><strong>Pays for itself</strong><small>₹100 reward ≥ ₹99 cost*</small>');
-    return html;
-  };
-}
-
+/* hero Pro line text (plan data) */
+function ppxHeroProHTML(){return `<span class="ppx-hero-pro-new">PRO</span><span class="ppx-hp-long">Unlimited alerts and more cashback · <b>${ppPlanKit.hook()}</b></span><span class="ppx-hp-short">Unlimited alerts · <b>${ppPlanKit.hook()}</b></span><i aria-hidden="true">→</i>`;}
 /* ---------- Mini product cards (similar + recently viewed) ---------- */
 /* V240: ONE global image setting (Admin scale/rotate/x/y/bg) used on every surface, fitted to each surface's own size */
 function ppxGlobalImg(id,src,alt){
@@ -1140,7 +1317,7 @@ function ppxGlobalImg(id,src,alt){
 function ppMiniParts(id,storeName,canCompare){
   if(!document.getElementById('ppxMiniActCss')){
     const st=document.createElement('style');st.id='ppxMiniActCss';
-    st.textContent='.ppx-mini-img{position:relative}.ppx-mini-heart{position:absolute;left:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.95);border:1px solid #D2DBD5;color:#364942;cursor:pointer;box-shadow:0 6px 14px -8px rgba(12,26,21,.5);transition:transform .2s,background .2s,color .2s}.ppx-mini-heart:hover{transform:scale(1.08)}.ppx-mini-heart svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.ppx-mini-heart.is-on{background:#FDECEF;border-color:#F3B7C3;color:#D4375A}.ppx-mini-heart.is-on svg{fill:currentColor}.ppx-mini-img .ppx-mini-store{position:absolute;right:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;object-fit:contain;background:#fff;border:1px solid #D2DBD5;box-sizing:border-box;padding:2px;display:grid;place-items:center;font:800 12px/1 var(--ppx-display,inherit);color:#364942}.ppx-mini .ph .ppx-mini-heart{left:7px;bottom:7px;width:24px;height:24px}.ppx-mini .ph .ppx-mini-heart svg{width:14px;height:14px}.ppx-mini .pr.has-sv{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding-right:4px}.ppx-mini .pr small.sv{display:inline-block;padding:3px 8px;border-radius:999px;background:#EAF6F0;font:800 11.5px/1.2 Manrope,system-ui,sans-serif;letter-spacing:0;color:#0F7A51;white-space:nowrap}.ppx-mini-cmpb{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:5px 11px;border-radius:99px;border:1px solid #D2DBD5;background:#fff;color:#12211C;font:700 12px/1 var(--ppx-body,inherit);cursor:pointer;transition:background .2s,color .2s}.ppx-mini-cmpb svg{width:14px;height:14px}.ppx-mini-cmpb:hover{background:#F1F5F2}.ppx-mini-cmpb.is-on{background:#12211C;border-color:#12211C;color:#F5D489}.ppx-mini-cmpb{max-width:calc(100% - 56px);white-space:nowrap}';
+    st.textContent='.ppx-mini-img{position:relative}.ppx-mini-heart{position:absolute;left:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.95);border:1px solid #E1E6E3;color:#364942;cursor:pointer;box-shadow:0 6px 14px -8px rgba(16,33,27,.5);transition:transform .2s,background .2s,color .2s}.ppx-mini-heart:hover{transform:scale(1.08)}.ppx-mini-heart svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.ppx-mini-heart.is-on{background:#F9D7D8;border-color:#F5B6B8;color:#E5484D}.ppx-mini-heart.is-on svg{fill:currentColor}.ppx-mini-img .ppx-mini-store{position:absolute;right:8px;bottom:8px;z-index:3;width:28px;height:28px;border-radius:50%;object-fit:contain;background:#fff;border:1px solid #E1E6E3;box-sizing:border-box;padding:2px;display:grid;place-items:center;font:800 12px/1 var(--ppx-display,inherit);color:#364942}.ppx-mini .ph .ppx-mini-heart{left:7px;bottom:7px;width:24px;height:24px}.ppx-mini .ph .ppx-mini-heart svg{width:14px;height:14px}.ppx-mini .pr.has-sv{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;padding-right:4px}.ppx-mini .pr small.sv{display:inline-block;padding:3px 8px;border-radius:999px;background:#EAFBF6;font:800 11.5px/1.2 Manrope,system-ui,sans-serif;letter-spacing:0;color:#148362;white-space:nowrap}.ppx-mini-cmpb{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;margin-top:2px;padding:5px 11px;border-radius:99px;border:1px solid #E1E6E3;background:#fff;color:#10211B;font:700 12px/1 var(--ppx-body,inherit);cursor:pointer;transition:background .2s,color .2s}.ppx-mini-cmpb svg{width:14px;height:14px}.ppx-mini-cmpb:hover{background:#F6F8F7}.ppx-mini-cmpb.is-on{background:#10211B;border-color:#10211B;color:#E8B954}.ppx-mini-cmpb{max-width:calc(100% - 56px);white-space:nowrap}';
     document.head.appendChild(st);
     document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches?.('.ppx-mini-heart,.ppx-mini-cmpb')){e.preventDefault();e.stopPropagation();e.target.click();}},true);
     document.addEventListener('click',e=>{if(e.target.closest?.('.ppx-mini-heart')){setTimeout(window.ppMiniSyncHearts,90);setTimeout(window.ppMiniSyncHearts,600);}},true);
@@ -1174,7 +1351,7 @@ function similarIds(id){
   const card=productCard(id);
   const cat=card?.dataset.category||'';
   const brand=card?.dataset.brand||'';
-  const all=[...document.querySelectorAll('.deal-card')].map(c=>({c,id:c.querySelector('.heart')?.dataset.id})).filter(x=>x.id&&x.id!==id);
+  const all=[...document.querySelectorAll('.deal-card:not(.pp-not-live)')].map(c=>({c,id:c.querySelector('.heart')?.dataset.id})).filter(x=>x.id&&x.id!==id);
   const score=x=>(x.c.dataset.category===cat?2:0)+(x.c.dataset.brand===brand?1:0);
   return all.sort((a,b)=>score(b)-score(a)).slice(0,4).map(x=>x.id);
 }
@@ -1226,7 +1403,7 @@ if(typeof window.ppRerenderOpenComparison==='function'){
   };
 }
 
-/* ---------- Home: recently viewed + Plus band ---------- */
+/* ---------- Home: recently viewed + Pro band ---------- */
 function renderRecent(){
   let sec=document.getElementById('ppxRecent');
   const ids=readRecent().filter(id=>productCard(id));
@@ -1257,40 +1434,42 @@ document.addEventListener('pp-auth-resolved',()=>[300,1500].forEach(t=>setTimeou
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-ppx-clear-recent]')){try{localStorage.removeItem(RECENT_KEY)}catch(_){};renderRecent();}
 });
-function ensureHomePlusBand(){
-  if(document.getElementById('ppxPlusBand'))return;
+function ensureHomeProBand(){
+  if(document.getElementById('ppxProBand'))return;
   const cta=document.querySelector('.cta-section');
   if(!cta)return;
   const sec=document.createElement('section');
-  sec.id='ppxPlusBand';
-  sec.className='ppx-plus-band';
-  sec.innerHTML=`<div class="container"><div class="ppx-plus-band-card"><i class="ppx-sheen" aria-hidden="true"></i>
-    <div class="ppx-plus-band-copy">
-      <span class="ppx-eyebrow is-gold">PRICEPULSE PLUS · ₹99 / YEAR</span>
-      <h2>Pay ₹99. <span class="ppx-gold">Get ₹100 back.</span></h2>
-      <p>One eligible purchase covers your membership. Then enjoy 3 deal alerts, Wallet redemption from ₹25 and member-only offers all year.</p>
-      <div class="ppx-plus-band-actions"><a class="ppx-btn ppx-btn-gold" href="#/plus">See Plus benefits ${ICON.ext}</a><span class="ppx-plus-band-fine">*Reward after the eligible purchase is confirmed.</span></div>
+  sec.id='ppxProBand';
+  sec.className='ppx-pro-band';
+  sec.innerHTML=`<div class="container"><div class="ppx-pro-band-card"><i class="ppx-sheen" aria-hidden="true"></i>
+    <div class="ppx-pro-band-copy">
+      <span class="ppx-eyebrow is-gold">PRICEPULSE MEMBERSHIP</span>
+      <h2>Pay less. <span class="ppx-gold">Get more back.</span></h2>
+      <p>Pro watches prices for you: unlimited Deal Alerts on email and Telegram, more cashback, and price drop protection after you buy.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
+      <div class="ppx-pro-band-actions"><a class="ppx-btn ppx-btn-gold" href="#/pro">See Pro ${ICON.ext}</a><span class="ppx-pro-band-fine">${ppPlanKit.hook()} · or ${ppPlanKit.low()}/month yearly</span></div>
     </div>
-    <div class="ppx-plus-band-visual" aria-hidden="true">
+    <div class="ppx-pro-band-visual" aria-hidden="true">
       <div class="ppx-pass is-locked"><div class="ppx-pass-inner"><i class="ppx-sheen"></i>
-        <div class="ppx-pass-top"><span class="ppx-pass-brand"><span>PricePulse <em>Plus</em></span><small>SAVINGS MEMBERSHIP</small></span></div>
+        <div class="ppx-pass-top"><span class="ppx-pass-brand"><span>PricePulse <em>Pro</em></span><small>MEMBERSHIP</small></span></div>
         <div class="ppx-pass-mid"><span class="ppx-pass-chip"></span><span class="ppx-pass-no">PP •••• •••• ${new Date().getFullYear()}</span></div>
         <div class="ppx-pass-foot"><span><small>MEMBER</small><b>YOUR NAME</b></span><span><small>VALID</small><b>12 MONTHS</b></span></div>
       </div></div>
     </div></div></div>`;
   cta.before(sec);
 }
-function syncHomePlusBand(){
-  ensureHomePlusBand();
-  const band=document.getElementById('ppxPlusBand');
-  if(band)band.hidden=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+function syncHomeProBand(){
+  ensureHomeProBand();
+  const band=document.getElementById('ppxProBand');
+  if(band)band.hidden=typeof ppProIsActive==='function'&&ppProIsActive();
   const name=typeof currentProfile!=='undefined'&&currentProfile?.full_name;
   const holder=band?.querySelector('.ppx-pass-foot b');
   if(holder)holder.textContent=name?String(name).toUpperCase().slice(0,26):'YOUR NAME';
 }
 const baseShowHome=showHome;
 showHome=function(opts){baseShowHome(opts);renderRecent();};
-syncHomePlusBand();
+syncHomeProBand();
+/* plan data changed (fresh setting or Admin edit): redraw the Home Pro line + band, and the cashback amounts */
+window.addEventListener('pp-plans',()=>{try{const pl=document.getElementById('ppxHeroPro');if(pl)pl.innerHTML=ppxHeroProHTML();document.getElementById('ppxProBand')?.remove();syncHomeProBand();if(typeof cbFill==='function'&&cbRates)cbFill(true);}catch(_){}});
 setTimeout(renderRecent,0);
 
 /* =====================================================================
@@ -1370,24 +1549,26 @@ function accountHTML(){
   const email=p.email||(typeof currentUser!=='undefined'&&currentUser?.email)||'';
   const name=p.full_name||'My Account';
   const initials=String(name).trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase()||'P';
-  const plus=typeof ppPlusIsActive==='function'&&ppPlusIsActive();
+  const isPro=typeof ppProIsActive==='function'&&ppProIsActive();
+  const tier=isPro?'Pro':'Free';
   const alerts=typeof ppActiveDealAlertCount==='function'?ppActiveDealAlertCount():0;
   const limit=typeof ppDealAlertLimitShow==='function'?ppDealAlertLimitShow():3;
+  const unlimited=limit==='Unlimited';
   const wish=typeof saved!=='undefined'?saved.size:0;
   const loc=[p.city,p.state,p.country].filter(Boolean).join(', ');
   const tile=(href,icon,title,sub,extra='')=>`<a class="ppx-acc-tile" href="${href}" ${extra}><span class="ppx-icon-tile">${icon}</span><span><b>${title}</b><small>${sub}</small></span><i aria-hidden="true">›</i></a>`;
   return `<div class="ppx-product ppx-list-page container">${crumbs('My Account')}
     <section class="ppx-acc-hero pp-onebar">
       <span class="ppx-acc-avatar" aria-hidden="true">${H(initials)}</span>
-      <h1>${H(name)}</h1><div class="pp-ob-stats"><span class="pp-ob-tag${plus?' is-gold':''}">${plus?'Plus member':'Free member'}</span></div>
-      <div class="ppx-acc-hero-actions"><button type="button" class="ppx-btn ppx-btn-ghost" data-ppx-acc="edit">Edit profile</button>${plus?'':`<a class="ppx-btn ppx-btn-gold" href="#/plus">${ICON.crown}Get Plus · ₹99</a>`}</div>
+      <h1>${H(name)}</h1><div class="pp-ob-stats"><span class="pp-ob-tag${isPro?' is-gold':''}">${tier} member</span></div>
+      <div class="ppx-acc-hero-actions"><button type="button" class="ppx-btn ppx-btn-ghost" data-ppx-acc="edit">Edit profile</button>${isPro?'':`<a class="ppx-btn ppx-btn-gold" href="#/pro">${ICON.star}Get Pro · ${ppPlanKit.hook()}</a>`}</div>
     </section>
     <div class="ppx-acc-stats">
       <a href="#/wishlist"><b>${wish}</b><span>Saved products</span></a>
-      <a href="#/alerts"><b>${alerts}<small>/${limit}</small></b><span>Active deal alerts</span></a>
-      <a href="#/plus"><b>${plus?'Active':'Free'}</b><span>Membership</span></a>
+      <a href="#/alerts"><b>${alerts}${unlimited?'':`<small>/${limit}</small>`}</b><span>${unlimited?'Active alerts · Unlimited':'Active deal alerts'}</span></a>
+      <a href="#/pro"><b>${tier}</b><span>Membership</span></a>
     </div>
-    <section class="pp-refer" aria-label="Invite and earn"><span class="pp-refer-ic" aria-hidden="true"><svg viewBox="0 0 48 48" width="30" height="30" fill="none" aria-hidden="true"><defs><linearGradient id="ppGift" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#FBE4A0"/><stop offset="1" stop-color="#D9A441"/></linearGradient></defs><rect x="7" y="19" width="34" height="10" rx="3" fill="url(#ppGift)"/><path d="M10 29h28v10a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V29z" fill="url(#ppGift)" opacity=".85"/><path d="M24 19v24" stroke="#0F1F1A" stroke-width="3.2"/><path d="M24 19c-3-1-9-3-9-7.5C15 8 18 6.500 20.500 8c2.500 1.500 3.500 6 3.500 11zM24 19c3-1 9-3 9-7.500C33 8 30 6.500 27.500 8 25 9.500 24 14 24 19z" stroke="url(#ppGift)" stroke-width="3" stroke-linejoin="round"/></svg></span>
+    <section class="pp-refer" aria-label="Invite and earn"><span class="pp-refer-ic" aria-hidden="true"><svg viewBox="0 0 48 48" width="30" height="30" fill="none" aria-hidden="true"><defs><linearGradient id="ppGift" x1="6" y1="4" x2="42" y2="44" gradientUnits="userSpaceOnUse"><stop stop-color="#E8B954"/><stop offset="1" stop-color="#E8B954"/></linearGradient></defs><rect x="7" y="19" width="34" height="10" rx="3" fill="url(#ppGift)"/><path d="M10 29h28v10a4 4 0 0 1-4 4H14a4 4 0 0 1-4-4V29z" fill="url(#ppGift)" opacity=".85"/><path d="M24 19v24" stroke="#10211B" stroke-width="3.2"/><path d="M24 19c-3-1-9-3-9-7.5C15 8 18 6.500 20.500 8c2.500 1.500 3.500 6 3.500 11zM24 19c3-1 9-3 9-7.500C33 8 30 6.500 27.500 8 25 9.500 24 14 24 19z" stroke="url(#ppGift)" stroke-width="3" stroke-linejoin="round"/></svg></span>
       <div><span class="ppx-eyebrow">INVITE &amp; EARN</span><h2>Invite a friend. You both get ₹100.</h2>
         <ul class="pp-refer-pts"><li>₹100 for you, ₹100 for your friend</li><li>Earn cashback on your own shopping too</li><li>Rewards land straight in your PricePulse Wallet</li></ul><a class="pp-refer-how" href="wallet.html#invite">Terms apply · How rewards work</a></div>
       <a class="ppx-btn ppx-btn-gold" href="wallet.html#invite">Invite friends →</a></section>
@@ -1403,11 +1584,11 @@ function accountHTML(){
       </section>
       <section class="ppx-panel ppx-acc-links"><h2 class="ppx-sr">Account shortcuts</h2>
         ${tile('#/wishlist',ICON.heart,'My Wishlist','Saved products &amp; price updates')}
-        ${tile('#/alerts',ICON.bell,'Deal Alerts',`${alerts} of ${limit} in use`)}
+        ${tile('#/alerts',ICON.bell,'Deal Alerts',unlimited?`${alerts} active · Unlimited`:`${alerts} of ${limit} in use`)}
         ${/* 2 Dec: app download now lives here (not in the phone top menu); hidden inside the installed app */(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)?'':tile('#/get-app','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>','Get the app','Android app · Coming soon','data-pp84-soon="app"')}
         ${tile('wallet.html',ICON.check,'Wallet','Rewards, referrals &amp; redemptions')}
         ${tile('#/gift-cards/orders','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8A2.5 2.5 0 1 0 12 6.5"/></svg>','Gift card orders','Your purchases &amp; codes','data-gc-orders')}
-        ${tile('#/plus',ICON.crown,'PricePulse Plus',plus?'Membership active':'₹99/year · savings membership')}
+        ${tile('#/pro',ICON.star,'Membership',isPro?(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro active'):`Pro · ${ppPlanKit.hook()}`)}
         ${tile('#/preferences',ICON.clock,'Preferences','Language, notifications &amp; defaults')}
         ${tile('#/help',ICON.shield,'Help &amp; Support','FAQ &amp; contact')}
         <button type="button" class="ppx-acc-signout" data-ppx-acc="signout">Sign out</button>
@@ -1426,7 +1607,7 @@ pageView.addEventListener('click',async e=>{
   if(a==='edit'&&typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser?.email||'',currentProfile);
   if(a==='signout'&&typeof signOutFromAccountPopover==='function'){await signOutFromAccountPopover(b);window.ppGoHome();}
 });
-/* account menu "My Profile" opens the account page */
+/* account menu "My Account" opens the account page */
 {
   const pop=typeof ensureAccountPopover==='function'?ensureAccountPopover():null;
   pop?.addEventListener('click',e=>{
@@ -1444,7 +1625,7 @@ if(typeof renderAccountPanel==='function'){
   const orig=renderAccountPanel;
   window.renderAccountPanel=function(){if(authed())return window.ppGoPage('account');return orig.apply(this,arguments);};
 }
-/* refresh the account page after profile edits / Plus changes */
+/* refresh the account page after profile edits / Pro changes */
 {
   const prev=window.updateAccountHeader;
   window.updateAccountHeader=function(){
@@ -1469,10 +1650,10 @@ document.getElementById('ppBottomNav')?.addEventListener('click',e=>{
 /* ---------- Home-only controls work from any page ---------- */
 function leavePageForHome(){
   const onPage=!pageView.hidden||parseRoute();
-  const plusOpen=document.body.classList.contains('pp-plus-page-open');
-  if(!onPage&&!plusOpen)return false;
+  const proOpen=document.body.classList.contains('pp-pro-page-open');
+  if(!onPage&&!proOpen)return false;
   if(parseRoute())history.pushState(null,'',location.pathname+location.search);
-  if(plusOpen)closePlusPage();
+  if(proOpen)closeProPage();
   showHome({restore:false});
   return true;
 }
@@ -1554,8 +1735,14 @@ const headerInput=document.getElementById('searchInput');
 /* V253: the one search box (#siteSearch) lives under the category row in index.html */
 
 /* product index for search + hero */
-function productIndex(){
-  return [...document.querySelectorAll('.deal-card')].map(card=>{
+/* 4 Dec 2026 (user): a product is LIVE on the site only while at least 2 stores have it in stock at a verified price (compare needs 2).
+   Not live = its card has .pp-not-live (set in pcMountHome) and productIndex() leaves it out of the home grid, category tabs + counts, deals and picks
+   (search / brand / store results still show it: ppShownCards, hlApplyCap);
+   productIndex(true) = all products (the product page itself, its Saving stack). It comes back by itself when a 2nd store has it. */
+/* cards the shopper sees in #dealGrid now: not-live ones only in search / brand / store results (#dealGrid[data-pp-all], hlApplyCap) */
+function ppShownCards(){const g=document.getElementById('dealGrid');if(!g)return [];const all=g.hasAttribute('data-pp-all');return [...g.querySelectorAll('.deal-card')].filter(c=>!c.hidden&&(all||!c.classList.contains('pp-not-live')));}
+function productIndex(all){
+  return [...document.querySelectorAll(all?'.deal-card':'.deal-card:not(.pp-not-live)')].map(card=>{
     const btn=card.querySelector('.compare-btn');
     const id=card.querySelector('.heart')?.dataset.id;
     if(!btn||!id)return null;
@@ -1577,7 +1764,7 @@ function rankMatches(q){
   const query=String(q||'').trim().toLowerCase();
   if(query.length<2)return [];
   const words=query.split(/\s+/).filter(Boolean);
-  return productIndex().map(p=>{
+  return productIndex(true).map(p=>{/* 4 Dec 2026: search suggestions show every product (not-live too) */
     const n=p.name.toLowerCase();
     let score=0;
     if(n.startsWith(query))score=100;
@@ -1649,13 +1836,13 @@ const heroArt=hero?.querySelector('.hero-art');
 const originalArt=heroArt?.innerHTML||'';
 if(hero&&heroCopy){
   hero.classList.add('ppx-hero-v2');
-  /* 8: Plus line */
-  const plusLine=document.createElement('a');
-  plusLine.className='ppx-hero-plus';
-  plusLine.href='#/plus';
-  plusLine.id='ppxHeroPlus';
-  plusLine.innerHTML=`<span class="ppx-hero-plus-new">NEW</span><span>PricePulse <b>Plus</b> · ₹99/year · Get ₹100 back</span><i aria-hidden="true">→</i>`;
-  heroCopy.prepend(plusLine);
+  /* 8: Pro line */
+  const proLine=document.createElement('a');
+  proLine.className='ppx-hero-pro';
+  proLine.href='#/pro';
+  proLine.id='ppxHeroPro';
+  proLine.innerHTML=ppxHeroProHTML();
+  heroCopy.prepend(proLine);
   /* 6: benefits as a clean trust strip */
   const benefits=heroCopy.querySelector('.benefits');
   if(benefits){
@@ -1744,8 +1931,8 @@ function animateHeroCard(){
   });
   wrap.addEventListener('pointerleave',()=>{stage.classList.remove('is-tilting');stage.style.removeProperty('--ry');stage.style.removeProperty('--rx');});
 }
-function syncHeroPlus(){const el=document.getElementById('ppxHeroPlus');if(el)el.hidden=typeof ppPlusIsActive==='function'&&ppPlusIsActive();}
-renderHeroCard();syncHeroPlus();
+function syncHeroPro(){const el=document.getElementById('ppxHeroPro');if(el)el.hidden=typeof ppProIsActive==='function'&&ppProIsActive();}
+renderHeroCard();syncHeroPro();
 if(typeof window.ppUpdateHomeCardPrices==='function'){
   const orig=window.ppUpdateHomeCardPrices;
   window.ppUpdateHomeCardPrices=function(){const r=orig.apply(this,arguments);try{renderHeroCard()}catch(_){}return r;};
@@ -1756,7 +1943,7 @@ if(typeof window.ppApplyHistoryRows==='function'){
 }
 {
   const prev=window.updateAccountHeader;
-  window.updateAccountHeader=function(){const r=prev.apply(this,arguments);syncHeroPlus();return r;};
+  window.updateAccountHeader=function(){const r=prev.apply(this,arguments);syncHeroPro();return r;};
 }
 
 /* 3: highlight the product's category in the nav on product pages */
@@ -1830,8 +2017,8 @@ function renderDiscover(){
   </div>`;
 }
 /* ---- V210 Discover: spotlight + colour tiles ---- */
-const DX_COLOR={samsung:'#1428A0',boat:'#E21B23',philips:'#0B5ED7',dell:'#007DB8',puma:'#1A1A1A',oneplus:'#EB0028',nutripro:'#2EA06E',dotkey:'#B8862B',amazon:'#FF9900',flipkart:'#2874F0',myntra:'#FF3F6C',ajio:'#314F44',croma:'#12A88A',meesho:'#9F2089',tatacliq:'#C2185B',reliance:'#0F5BA8',reliancedigital:'#0F5BA8',vijaysales:'#E31E24',jiomart:'#37765F',nykaa:'#E80071',purplle:'#7B2CBF',aosmith:'#C8102E',adidas:'#1A1A1A',apple:'#616663',asus:'#326955',atomberg:'#F26A1B',campus:'#E8402A',casio:'#C8102E',cetaphil:'#0072BC',hp:'#0096D6',hawkins:'#C8102E',jbl:'#F36F21',kent:'#1E4D9B',lg:'#A50034',minimalist:'#3B3B3B',noise:'#1A1A1A',nothing:'#1A1A1A',oppo:'#1D8F5A',pigeon:'#E1262C',prestige:'#C8102E',sony:'#1A1A1A',thedermaco:'#346D58',whirlpool:'#D99A00',xiaomi:'#FF6900',realme:'#D4A000',vivo:'#415FFF',shopsy:'#5B3FD9'};
-const dxColor=k=>DX_COLOR[k]||DX_COLOR[String(k||'').toLowerCase().replace(/[^a-z0-9]/g,'')]||'';
+const DX_COLOR=ppKit.COLOR; /* store / brand colours: brand-logo-normalizer.js (shared with Admin) */
+const dxColor=ppKit.colorOf;
 const DX_LOGO_FIX={nutripro:'logos/official/nutripro-clean.png',oneplus:'logos/official/oneplus-trim.png',samsung:'logos/official/samsung-trim.png'};
 function dxLiveStats(){
   let deals=0,last=0;
@@ -1865,8 +2052,8 @@ function dxSpotHTML(d,{tag,logoHTML,href,color,key}){
   const vs=next?`Lowest of <b>${nS} stores</b> · next best <b>${M(next.price)}</b> on ${H(next.name)}`:nS>1?`Lowest of <b>${nS} stores</b> we checked`:`Verified price on <b>${H(lowName)}</b>`;
   const buy=pc&&pc.url?ppAffiliateUrl(pc.url).url:'';
   const img=photoOf(d.p);
-  return `<div class="ppx-dx-spot is-v2" style="--c:${color||'#B8862B'}">
-    <a class="ppx-dx-tile pps-tile" href="${href}" data-logo="${H(key||'')}" style="--c:${color||'#B8862B'}"${color?'':' data-ppx-autotint="1"'} aria-label="${H(d.p.name)} details">
+  return `<div class="ppx-dx-spot is-v2" style="--c:${color||'#8A6514'}">
+    <a class="ppx-dx-tile pps-tile" href="${href}" data-logo="${H(key||'')}" style="--c:${color||'#8A6514'}"${color?'':' data-ppx-autotint="1"'} aria-label="${H(d.p.name)} details">
       <span class="ppx-dx-hd"><span class="ppx-dx-pill">${logoHTML}</span><span class="ppx-dx-cnt">${H(badge)}</span></span>
       <span class="ppx-dx-pi">${d.sav?.percent?`<span class="ppx-dx-off">-${d.sav.percent}%</span>`:''}${img?`<img src="${H(img)}" alt="" loading="lazy">`:''}</span>
     </a>
@@ -1884,7 +2071,7 @@ function dxTileHTML({key,attr,color,logoHTML,count,d,emptyText}){
   const price=d&&Number.isFinite(d.price);
   const off=price&&d.sav?.percent?`<span class="ppx-dx-off">-${d.sav.percent}%</span>`:'';
   const img=d&&photoOf(d.p);
-  return `<button type="button" class="ppx-dx-tile" ${attr}="${H(key)}" data-ppx-pid="${H(d&&d.p&&d.p.id!=null?d.p.id:'')}" data-logo="${H(key)}" style="--c:${color||'#B8862B'}"${color?'':' data-ppx-autotint="1"'}>
+  return `<button type="button" class="ppx-dx-tile" ${attr}="${H(key)}" data-ppx-pid="${H(d&&d.p&&d.p.id!=null?d.p.id:'')}" data-logo="${H(key)}" style="--c:${color||'#8A6514'}"${color?'':' data-ppx-autotint="1"'}>
     <span class="ppx-dx-hd"><span class="ppx-dx-pill">${logoHTML}</span><span class="ppx-dx-cnt">${H(count)}</span></span>
     <span class="ppx-dx-pi">${off}${img?`<img src="${H(img)}" alt="" loading="lazy">`:''}</span>
     <span class="ppx-dx-ft">${price?`<span class="ppx-dx-fp"><small>from</small><b>${M(d.price)}</b>${d.sav?`<s>${M(d.sav.mrp)}</s>`:''}</span>`:`<span class="ppx-dx-fp"><small>${H(emptyText||'Price coming soon')}</small><em>${ICON.bell} Track prices</em></span>`}<i class="ppx-dx-go" aria-hidden="true">→</i></span>
@@ -2050,32 +2237,8 @@ setTimeout(async()=>{
 },4000);
 
 /* ---------- Deal Score + real / inflated discount ---------- */
-function dealAnalysis(productId,current,sav,storeCount){
-  if(!Number.isFinite(current))return null;
-  const series=lowestSeries(productId);
-  if(series.length<3)return null;
-  const now=Date.now();
-  const last30=series.filter(s=>now-s.time<=30*DAY).map(s=>s.price);
-  const pts=(last30.length>=2?last30:series.map(s=>s.price));
-  const avg=pts.reduce((a,b)=>a+b,0)/pts.length;
-  const all=[...series.map(s=>s.price),current];
-  const min=Math.min(...all),max=Math.max(...all);
-  const pos=max>min?(max-current)/(max-min):.6;
-  const vsAvg=Math.max(0,Math.min(1,((avg-current)/avg)*5+.5));
-  const storesF=storeCount>=3?1:storeCount===2?.8:.4;
-  let score=Math.round(100*(.55*pos+.3*vsAvg+.15*storesF));
-  if(current<=min&&max>min)score=Math.max(score,85);
-  score=Math.max(5,Math.min(99,score));
-  const label=score>=80?'Great time to buy':score>=60?'Good price':score>=40?'Fair, you can wait':'Wait for a drop';
-  const tone=score>=60?'good':score>=40?'fair':'high';
-  const realPct=Math.round(((avg-current)/avg)*1000)/10;
-  const mrpPct=sav?.percent||0;
-  let real;
-  if(realPct>=2)real={tone:'good',short:'Real drop',text:`${realPct}% below its 30-day average`};
-  else if(mrpPct>=30&&realPct<1)real={tone:'warn',short:'Inflated MRP',text:`${mrpPct}% "off" MRP, but this is its usual price`};
-  else real={tone:'plain',short:'Usual price',text:'Close to its 30-day average'};
-  return {score,label,tone,real,avg:Math.round(avg),realPct,mrpPct,days:Math.max(1,Math.round((now-series[0].time)/DAY))};
-}
+/* the Deal Score math lives in brand-logo-normalizer.js (ppKit.deal), shared with Admin "📣 Social posts" */
+function dealAnalysis(productId,current,sav,storeCount){return ppKit.deal(lowestSeries(productId),current,storeCount,sav);}
 window.ppDealAnalysis=dealAnalysis;
 function scoreRing(score,size=44){
   return `<span class="ppx-score" style="--s:${score};--z:${size}px" role="img" aria-label="Deal score ${score} out of 100"><b>${score}</b></span>`;
@@ -2137,7 +2300,7 @@ const ppGbJoin=s=>String(s||'').toLowerCase().replace(/\d+\.\d+/g,' ').replace(/
 /* only the name part of a store title counts (before " with ", "|", ":", " - "): "Charger compatible with Nord 6" is not a Nord 6; AirPods may say "earbuds" */
 function ppNameFits(q,title){const head=String(title||'').split(/\s(?:with|for|compatible|compatiable)\s|\||:|\s[-\u2013]\s/i)[0];const qt=ppNameTokens(ppGbJoin(q)),set=new Set(ppNameTokens(ppGbJoin(head)));const pods=qt.some(w=>/(pods|buds)$/.test(w));return qt.length>=2&&qt.some(w=>/\d/.test(w))&&qt.every(w=>set.has(w))&&![...set].some(w=>(PP_VARIANT_WORDS.has(w)||PP_TYPE_WORDS.has(w))&&!qt.includes(w)&&!(pods&&/^(ear)?buds$/.test(w)));}
 async function matchStoreLink(link){
-  const idx=productIndex();
+  const idx=productIndex(true);/* 4 Dec 2026 (Q10): a not-live product (fewer than 2 stores in stock) still matches its own link / name - Find page shows it out of stock + back-in-stock button */
   for(const p of idx){const ks=linkKeysForProduct(p);if(ks.has(link.key)||ks.has((link.host+new URL(link.url).pathname.replace(/\/+$/,'')).toLowerCase()))return {p,exact:true};}
   const mapped=await PPData.resolveLink(link.key);
   if(mapped){const p=idx.find(x=>x.id===mapped);if(p)return {p,exact:true};}
@@ -2166,7 +2329,7 @@ const PP_AFF_DEFAULT={amazon_tag:'pricepulsein-21',cuelinks_enabled:false,cuelin
 let ppAff={...PP_AFF_DEFAULT};
 PPData.settings=async function(){const r=await this.rpc('pp_public_settings');return r.error?null:(r.data||null);};
 PPData.logClick=function(productId,store,source,affiliate){return this.rpc('pp_log_click',{click_product:productId||null,click_store:store||'Unknown',click_source:source||'site',click_affiliate:!!affiliate});};
-const ppSettingsP=PPData.settings().then(s=>{if(s&&s.affiliate&&typeof s.affiliate==='object')ppAff={...PP_AFF_DEFAULT,...s.affiliate};return s;}).catch(()=>null); /* V278: cashback waits for these (share + Cuelinks stores) */
+const ppSettingsP=PPData.settings().then(s=>{if(s&&s.affiliate&&typeof s.affiliate==='object')ppAff={...PP_AFF_DEFAULT,...s.affiliate};if(s&&s.membership&&typeof ppSetPlanCfg==='function')ppSetPlanCfg(s.membership);if(s&&s.payments&&typeof s.payments==='object')window.ppPaySet=s.payments;return s;}).catch(()=>null); /* V278: cashback waits for these (share + Cuelinks stores) */
 /* V2.1 Affiliate AUTO: per store Auto (Cuelinks says approved) / ON / OFF, set in Admin > Affiliate links.
    store_mode missing (mode_v < 2) = the old tick list (cuelinks_stores). pp_affiliate_auto() = catalog stores + domain + Cuelinks status. */
 let ppAutoMap=[];
@@ -2281,7 +2444,6 @@ let searchMarkT=0;
 new MutationObserver(()=>{clearTimeout(searchMarkT);searchMarkT=setTimeout(()=>markSearchButtons(),120);}).observe(document.documentElement,{childList:true,subtree:true});
 setTimeout(()=>markSearchButtons(),300);
 /* other-store search links for products we don't track yet */
-const STORE_SEARCH=[['Amazon',q=>`https://www.amazon.in/s?k=${encodeURIComponent(q)}`],['Flipkart',q=>`https://www.flipkart.com/search?q=${encodeURIComponent(q)}`],['Croma',q=>`https://www.croma.com/searchB?q=${encodeURIComponent(q)}`],['Myntra',q=>`https://www.myntra.com/${encodeURIComponent(q.toLowerCase().replace(/\s+/g,'-'))}`],['AJIO',q=>`https://www.ajio.com/search/?text=${encodeURIComponent(q)}`],['Meesho',q=>`https://www.meesho.com/search?q=${encodeURIComponent(q)}`]];
 
 const EXTRA_STORE_LOGOS={'Reliance Digital':'logos/reliance-digital-logo.png','Tata CLiQ':'logos/tatacliq-logo.png','JioMart':'logos/jiomart-logo.png'};
 /* V277 (B2): script.js RETAILER_LOGOS knows only 6 stores, so store rows built by ppPopupRetailerRowLogo showed the NAME for
@@ -2290,11 +2452,12 @@ try{if(typeof RETAILER_LOGOS==='object'&&RETAILER_LOGOS){Object.entries({'Relian
 /* ---------- V278 (L1-L5): cashback - DISPLAY ONLY ("up to"). The real wallet / payouts are Step 4. ----------
    Rates come from the daily Cuelinks sync (Edge Function cuelinks-rates) + Admin's own rules (RPC pp_cashback_rates_public):
    store + category + BRAND (+ model rows) + cap per sale. There is NO store-wide rate: no matching rule = no cashback.
-   Shopper share = settings "cashback".share (Admin; default 40%) of OUR commission, which is capped by the store's
+   Shopper share = this person's plan share of OUR commission (plan data "membership": Free / Pro, ppPlanKit.cashback), which is capped by the store's
    "User Max Earn" cap. Synced (Cuelinks) rules only count for stores whose links really go through Cuelinks (Admin > Links).
    Amazon: never (Associates rules). Base = the store's listed price, everywhere (product page, cards, Radar, stack).
    Templates only drop <span class="pp-cb pp-cb-<look>" ...>; cbFill() writes the text once rates + settings are in. */
-let CB_SHARE=0.40,CB_MIN=5;
+let CB_MIN=5;
+const cbShare=()=>{try{return ppPlanKit.cashback(ppPlanKit.current());}catch(_){return 0;}};
 let cbRates=null,cbP=null;
 const cbKey=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const cbBlocked=s=>/^amazon/.test(cbKey(s));
@@ -2309,12 +2472,12 @@ function cbLoad(force){
   cbP=(async()=>{try{
     if(typeof supabaseClient==='undefined'||!supabaseClient)return [];
     const [r,s]=await Promise.all([supabaseClient.rpc("pp_cashback_rates_public"),ppSettingsP.catch(()=>null),ppAutoP]);
-    const c=s&&s.cashback;if(c){const sh=Number(c.share);if(sh>0&&sh<=0.9)CB_SHARE=sh;const mn=Number(c.min);if(mn>=1)CB_MIN=mn;}
+    const c=s&&s.cashback;if(c){const mn=Number(c.min);if(mn>=1)CB_MIN=mn;}
     return r.error||!Array.isArray(r.data)?[]:r.data;
   }catch(_){return [];}})().then(l=>{
     /* a V277 database (before supabase-cashback-v278.sql) still sends store-wide rows: never use those */
     cbRates=l.filter(x=>x&&x.store&&!cbBlocked(x.store)&&!(String(x.category||'*')==='*'&&!x.brand_rx&&!x.name_rx)&&(Number(x.commission_pct)>=0));
-    cbDecorate();cbFill(true);try{window.dispatchEvent(new Event('pp-cashback'));}catch(_){}return cbRates;});
+    cbFill(true);try{window.dispatchEvent(new Event('pp-cashback'));}catch(_){}return cbRates;});
   return cbP;
 }
 /* the rule for one product on one store: highest priority wins, a tie takes the smaller rate (never promise more) */
@@ -2339,7 +2502,7 @@ function cbAmount(store,price,cat,prod){
   const r=cbRule(store,cat,prod);if(!r||!Number.isFinite(price)||price<=0)return 0;
   let com=Number(r.flat_amount)>0?Number(r.flat_amount):price*Number(r.commission_pct)/100;
   if(Number(r.cap_amount)>0)com=Math.min(com,Number(r.cap_amount));
-  const a=Math.floor(com*CB_SHARE);return a>=CB_MIN?a:0;
+  const a=Math.floor(com*cbShare());return a>=CB_MIN?a:0;
 }
 function cbHasAny(store,cat){
   if(!cbRates||!store||cbBlocked(store))return false;const k=cbKey(store),c=String(cat||'').toLowerCase();
@@ -2358,6 +2521,7 @@ function cbText(v,a){
   if(v==='tag')return `${CB_COIN}<b>Earn up to ${cbMoney(a)}</b>`;
   if(v==='stack')return `${CB_COIN}<span class="pp-cb-2"><em>CASHBACK</em><b>Earn up to ${cbMoney(a)}</b></span>`;
   if(v==='radar')return `+ up to ${cbMoney(a)} cashback`;
+  if(v==='hero')return `${CB_COIN}<b><span class="pp-cb-x">Earn up to </span>${cbMoney(a)} cashback</b>`;/* 4 Dec 2026: small pill next to "Best verified price"; phones show "₹X cashback" */
   return `${CB_COIN}<b>Earn up to ${cbMoney(a)} cashback</b>`;
 }
 /* which product a placeholder belongs to: its own data, the card / page around it, or the open product page */
@@ -2386,18 +2550,8 @@ function cbFill(reset){
     if(a&&v!=='chip')e.setAttribute('title','Paid to your PricePulse wallet once the store confirms the order');
   });
 }
-/* Wishlist cards come from script.js (not changed): add the placeholder under their "Best verified price" box */
-function cbDecorate(){
-  if(!cbRates||!cbRates.length)return;
-  document.querySelectorAll('.pp-wish-track-card[data-wishlist-id] .pp-wish-best-price:not([data-cb])').forEach(box=>{
-    box.dataset.cb='1';
-    try{const id=box.closest('[data-wishlist-id]').dataset.wishlistId;const p=productIndex().find(x=>String(x.id)===String(id));if(!p)return;
-      const b=bestPrice(p);const st=b.state||{};const low=(st.inStock||[]).find(o=>o.price===b.price);if(!low||!Number.isFinite(b.price))return;
-      box.insertAdjacentHTML('beforeend',cbSpan(low.name,b.price,p.category,'tag',p.id));}catch(_){}
-  });
-}
-new MutationObserver(()=>{if(!cbRates)return;cbDecorate();if(document.querySelector('.pp-cb:not([data-done])'))cbFill();}).observe(document.documentElement,{childList:true,subtree:true});
-window.ppCashback={load:cbLoad,rule:cbRule,amount:cbAmount,hasAny:cbHasAny,upTo:cbUpTo,money:cbMoney,span:cbSpan,fill:cbFill,get share(){return CB_SHARE;},blocked:cbBlocked,linked:cbLinked};
+new MutationObserver(()=>{if(!cbRates)return;if(document.querySelector('.pp-cb:not([data-done])'))cbFill();}).observe(document.documentElement,{childList:true,subtree:true});
+window.ppCashback={load:cbLoad,rule:cbRule,amount:cbAmount,hasAny:cbHasAny,upTo:cbUpTo,money:cbMoney,span:cbSpan,fill:cbFill,get share(){return cbShare();},blocked:cbBlocked,linked:cbLinked};
 setTimeout(()=>cbLoad(),0);
 function storeLogoFor(store){if(store&&EXTRA_STORE_LOGOS[store])return `<img src="${EXTRA_STORE_LOGOS[store]}" alt="${H(store)} logo" data-extra-store="${H(store)}">`;return store&&typeof retailerLogo==='function'?retailerLogo(store):'';}
 function stickyTop(){let b=0;document.querySelectorAll('.site-header,.nav-wrap').forEach(el=>{const cs=getComputedStyle(el);if(cs.position==='sticky'||cs.position==='fixed'){const r=el.getBoundingClientRect();if(r.top<=1)b=Math.max(b,r.bottom);}});return b;}
@@ -2410,65 +2564,7 @@ const DET_BRANDS=['Apple','Samsung','OnePlus','Xiaomi','Redmi','Poco','Realme','
  'Lakme','Maybelline','L\'Oreal','Loreal','Mamaearth','Dot & Key','Minimalist','The Derma Co','Nivea','Plum','Cetaphil','CeraVe','Neutrogena','Himalaya','WOW','Biotique','Pond\'s','Ponds','Garnier','Dove','Lotus','Lotus Herbals','Re\'equil','Foxtale','Deconstruct','Simple','Bioderma','La Roche-Posay','The Ordinary','Kama Ayurveda','Forest Essentials','Sugar','Swiss Beauty','Nykaa','Pilgrim','mCaffeine','Beardo','Bombay Shaving Company','Park Avenue','Fogg','Engage','Wild Stone','Head & Shoulders','Pantene','TRESemme','Sunsilk','Parachute','Vaseline','Clinic Plus','Colgate','Sensodyne','Gillette','Philips Grooming','Maybelline New York','SanDisk','Kingston','Seagate','WD','Western Digital','Samsung EVO','Symphony','Wakefit','Sleepwell','MuscleBlaze','Optimum Nutrition','Spigen','Nykaa Cosmetics','Mivi','Lenskart','Titan Eye','Boult Audio','Noise','Hammer','Ptron','Redgear','Cosmic Byte','Ant Esports','Ubon'];
 DET_BRANDS.push('Good Vibes','Aashirvaad','Reconnect','Fortune','Saffola','Amul','Britannia','Cadbury','Nestle','Dabur','Patanjali','SUGAR Cosmetics','Swiss Beauty','Kay Beauty','Pilgrim','Bombay Shaving Company','Beardo','Ustraa','Park Avenue','Wild Stone','Fogg','Bella Vita','Libas','W','Biba','Aurelia','FabIndia','Manyavar','Mokobara','American Tourister','Safari','VIP','Skybags','Wildcraft','Fossil','Casio','Timex','Sonata','Fire-Boltt','Hammer','Crossbeats','Lifelong','Solimo','Amazon Basics','AmazonBasics','Kodak','Thomson','Blaupunkt','Acer','Infinix','Kreo','Redgear','Cosmic Byte','EvoFox','Zebronics','Wipro','Syska','Philips','Orient','V-Guard','Luminous','Faber','Elica','Glen','Sunflame','Hindware','AO Smith','Racold','Livpure','Pureit');
 const DET_BRANDS_SORTED=[...new Set(DET_BRANDS)].sort((a,b)=>b.length-a.length);
-const DET_STORES={
-  mobiles:['Amazon','Flipkart','Croma','Vijay Sales','Reliance Digital','Tata CLiQ'],
-  electronics:['Amazon','Flipkart','Croma','Vijay Sales','Reliance Digital','Tata CLiQ'],
-  laptops:['Amazon','Flipkart','Croma','Vijay Sales','Reliance Digital','Tata CLiQ'],
-  appliances:['Amazon','Flipkart','Croma','Vijay Sales','Reliance Digital','Tata CLiQ'],
-  home:['Amazon','Flipkart','Croma','Vijay Sales','Reliance Digital','JioMart','Meesho'],
-  fashion:['Myntra','AJIO','Tata CLiQ','Nykaa Fashion','Amazon','Flipkart','Meesho'],
-  beauty:['Nykaa','Purplle','Tata CLiQ','Amazon','Flipkart','Myntra'],
-  other:['Amazon','Flipkart','JioMart','Meesho']};
-/* V279: more of the 40 top stores on the Price Check page (search links only, never "Verified") */
-DET_STORES.mobiles.push('Poorvika','Sangeetha Mobiles','Samsung Shop','OnePlus Store','Xiaomi Store');
-DET_STORES.electronics.push('Poorvika','Sangeetha Mobiles','Samsung Shop','OnePlus Store','Xiaomi Store','boAt');
-DET_STORES.appliances.push('Poorvika','Samsung Shop','Xiaomi Store');
-DET_STORES.laptops.push('Poorvika','Lenovo Store','HP Store','Dell Store');
-DET_STORES.home.push('Pepperfry','IKEA','BigBasket');
-DET_STORES.fashion.push('Adidas','Nike','Puma','Bewakoof','Lenskart','Shopsy','Snapdeal');
-DET_STORES.beauty.push('Tira','PharmEasy','Apollo Pharmacy');
-/* a brand's own store shows only for that brand's products (compare-v251.js unknownInfo) */
-window.ppBrandStores={'Samsung Shop':/samsung|galaxy/i,'OnePlus Store':/one\s?plus|\bnord\b/i,'Xiaomi Store':/xiaomi|redmi|\bpoco\b|\bmi\b/i,'Lenovo Store':/lenovo|ideapad|thinkpad|legion/i,
-  'HP Store':/\bhp\b|pavilion|victus|omen/i,'Dell Store':/\bdell\b|inspiron|vostro|latitude|alienware/i,'boAt':/\bboat\b|rockerz|airdopes/i,'Nike':/\bnike\b/i,'Puma':/\bpuma\b/i,'Adidas':/adidas/i,'Lenskart':/glass|spectacle|eyewear|\blens|frame|sunglass|aviator/i};
-DET_STORES.other.push('Shopsy','Snapdeal','BigBasket','Blinkit','Zepto','Swiggy Instamart','FirstCry','Decathlon');
 const CAT_LABELS={electronics:'Electronics',mobiles:'Mobiles',laptops:'Laptops',appliances:'Appliances',home:'Home & Kitchen',fashion:'Fashion',beauty:'Beauty',other:'Other'};
-STORE_SEARCH.push(
-  ['Nykaa',q=>`https://www.nykaa.com/search/result/?q=${encodeURIComponent(q)}`],
-  ['Purplle',q=>`https://www.purplle.com/search?q=${encodeURIComponent(q)}`],
-  ['Reliance Digital',q=>`https://www.reliancedigital.in/search?q=${encodeURIComponent(q)}`],
-  ['Tata CLiQ',q=>`https://www.tatacliq.com/search/?searchCategory=all&text=${encodeURIComponent(q)}`],
-  ['JioMart',q=>`https://www.jiomart.com/search/${encodeURIComponent(q)}`],
-  ['Vijay Sales',q=>`https://www.vijaysales.com/search-listing?q=${encodeURIComponent(q)}`],
-  ['Nykaa Fashion',q=>`https://www.nykaafashion.com/catalogsearch/result/?q=${encodeURIComponent(q)}`],
-  /* V279: new stores (search pages) */
-  ['Samsung Shop',q=>`https://www.samsung.com/in/search/?searchvalue=${encodeURIComponent(q)}`],
-  ['Lenovo Store',q=>`https://www.lenovo.com/in/en/search?text=${encodeURIComponent(q)}`],
-  ['HP Store',q=>`https://www.hp.com/in-en/shop/catalogsearch/result/?q=${encodeURIComponent(q)}`],
-  ['Dell Store',q=>`https://www.dell.com/en-in/search/${encodeURIComponent(q)}`],
-  ['boAt',q=>`https://www.boat-lifestyle.com/search?q=${encodeURIComponent(q)}`],
-  ['Adidas',q=>`https://www.adidas.co.in/search?q=${encodeURIComponent(q)}`],
-  ['Nike',q=>`https://www.nike.com/in/w?q=${encodeURIComponent(q)}`],
-  ['Puma',q=>`https://in.puma.com/in/en/search?q=${encodeURIComponent(q)}`],
-  ['Shopsy',q=>`https://www.shopsy.in/search?q=${encodeURIComponent(q)}`],
-  ['Snapdeal',q=>`https://www.snapdeal.com/search?keyword=${encodeURIComponent(q)}`],
-  ['Pepperfry',q=>`https://www.pepperfry.com/site_product/search?q=${encodeURIComponent(q)}`],
-  ['IKEA',q=>`https://www.ikea.com/in/en/search/?q=${encodeURIComponent(q)}`],
-  ['BigBasket',q=>`https://www.bigbasket.com/ps/?q=${encodeURIComponent(q)}`],
-  ['Blinkit',q=>`https://blinkit.com/s/?q=${encodeURIComponent(q)}`],
-  ['Zepto',q=>`https://www.zeptonow.com/search?query=${encodeURIComponent(q)}`],
-  ['Swiggy Instamart',q=>`https://www.swiggy.com/instamart/search?query=${encodeURIComponent(q)}`],
-  ['FirstCry',q=>`https://www.firstcry.com/search?q=${encodeURIComponent(q)}`],
-  ['Decathlon',q=>`https://www.decathlon.in/search?query=${encodeURIComponent(q)}`],
-  /* search addresses checked on the live stores (1 Nov 2026) */
-  ['Poorvika',q=>{const k=encodeURIComponent(q).replace(/%20/g,'+');return `https://www.poorvika.com/${k}/s?q=${k}`;}],
-  ['Sangeetha Mobiles',q=>`https://www.sangeetha.com/search-result/${encodeURIComponent(q)}`],
-  ['OnePlus Store',q=>`https://www.oneplus.in/search?keyword=${encodeURIComponent(q)}`],
-  ['Xiaomi Store',q=>`https://www.mi.com/in/search/?keyword=${encodeURIComponent(q)}`],
-  ['Bewakoof',q=>`https://www.bewakoof.com/search?q=${encodeURIComponent(q)}`],
-  ['Tira',q=>`https://www.tirabeauty.com/products?q=${encodeURIComponent(q)}`],
-  ['PharmEasy',q=>`https://pharmeasy.in/search/all?name=${encodeURIComponent(q)}`],
-  ['Apollo Pharmacy',q=>`https://www.apollopharmacy.in/search-medicines/${encodeURIComponent(q)}`],
-  ['Lenskart',q=>`https://www.lenskart.com/search?q=${encodeURIComponent(q)}`]);
 /* =====================================================================
    V216 — Product dictionary detection
    One table of product types (most specific first). Each type knows its
@@ -2688,282 +2784,19 @@ window.ppDetectProduct=detectProduct;window.ppParseStoreLink=parseStoreLink;
 /* V447 P2 FINGERPRINT (GLOBAL): the SAME brand + model code + variant check as the extension (engine.js 2.1.67
    E.signature / E.match, copied as is: change both together). ppLinkKit.same(titleA, titleB) = 'exact' | 'similar' | null.
    Colour does not make another product; RAM / storage / size / pack / model suffix (/15 vs /65) do. */
-const ppFp=(()=>{const E={};
-  const clean = s => String(s == null ? '' : s).replace(/[‎‏​‪-‮﻿]/g, '').replace(/â€[\u0080-\u009f‘’“”•–—˜™šœžŸ]?/g, m => { const c = m.charAt(2); return !c ? '"' : '‘’“”•'.includes(c) ? '-' : (c === '˜' || c === '™') ? "'" : '"'; }).replace(/\s+/g, ' ').trim();
-  const qtyVal = v => {
-    const m = clean(v).match(/^(\d+(?:\.\d+)?)\s*(ml|millilitre|milliliter|l|ltr|litre|liter|g|gm|gms|gram|grams|kg|mg|count|pcs|pieces|n)\b/i);
-    if (!m) return null;
-    let n = +m[1], u = m[2].toLowerCase();
-    if (/^(l|ltr|litre|liter)$/.test(u)) { n *= 1000; u = 'ml'; } else if (/^mill/.test(u)) u = 'ml';
-    else if (u === 'kg') { n *= 1000; u = 'g'; } else if (/^(gm|gms|gram|grams)$/.test(u)) u = 'g';
-    else if (/^(pcs|pieces|n|count)$/.test(u)) u = 'pcs';
-    return `${+n.toFixed(2)} ${u}`;
-  };
-  const sameVal = (f, a, b) => {
-    const n = x => String(x).toLowerCase().replace(/[^a-z0-9.]/g, '');
-    if (f === 'brand') return n(a) === n(b) || n(a).startsWith(n(b)) || n(b).startsWith(n(a));
-    if (f === 'model') return n(a) === n(b) || n(a).includes(n(b)) || n(b).includes(n(a));
-    if (f === 'color') {
-      const ta = n(a.replace(/[^a-z ]/gi, ' ')).replace(/gray/g, 'grey'), tb = n(b.replace(/[^a-z ]/gi, ' ')).replace(/gray/g, 'grey');
-      if (ta === tb || ta.includes(tb) || tb.includes(ta)) return true;
-      // V2.1.81: "Eternal Black" / "Storage Black" = the same colour words; "Natural Titanium" / "Desert Titanium" are not
-      const cw = x => (String(x).toLowerCase().replace(/gray/g, 'grey').match(new RegExp('\\b(?:' + COLORS + ')\\b', 'g')) || []).sort().join(' ');
-      return !!cw(a) && cw(a) === cw(b);
-    }
-    return n(a) === n(b);
-  };
-  /* ---------- 2) strict same-product check ---------- */
-  const QUAL = new Set(['pro', 'max', 'plus', 'ultra', 'lite', 'mini', 'fe', 'neo', 'prime', 'air', 'edge', 'se', 'ce', 'power', 'play', 'turbo', 'go', 'note', 'fold', 'flip', 'slim', 'nxt', 'nord', 'gt', 'r', 'xl', 'xr', 'xs']);
-  const STOP = new Set(['the', 'and', 'with', 'for', 'of', 'in', 'by', 'new', 'latest', 'smartphone', 'mobile', 'phone', 'combo', 'pack', 'set', 'edition', 'india', 'model', 'variant', 'version', 'buy', 'online', 'best', 'price', 'colour', 'color']);
-  const UNIT = /^\d+(\.\d+)?(gb|tb|mb|mah|mp|hz|khz|ghz|w|wh|kw|kg|g|gm|gms|mg|ml|l|ltr|cm|mm|inch|inches|in|k|p|fps|v|mbps|rpm|cc|gsm|pcs|x|th|nd|rd|st|m|ft|db|bit|nm|h|hr|hrs?|hours?|mins?|days?|months?|years?|yrs?)$/;
-  const UNIT_WORD = /^(watts?|litres?|liters?|gb|tb|mb|mah|mp|hz|ghz|w|wh|kg|g|gm|mg|ml|l|ltr|litre|cm|mm|inch|inches|in|k|p|fps|v|mbps|rpm|cc|pcs|pieces|count|hours?|hrs?|months?|years?|days?|mins?|stars?|blades?|tons?|doors?|speeds?|ports?|layers?|modes?|burners?|jars?|channels?|litres?)$/;
-  const REFURB = /\b(refurbished|renewed|pre[- ]?owned|second[- ]?hand|used|open[- ]?box|unboxed|like new|certified pre)\b/i;
-  const COMBO = /\b(pack of \d+|combo|set of \d+|\d+\s?x\s?\d+\s?(ml|g)|bundle|twin pack|2 pack|3 pack)\b/i;
-  const ACCESSORY = /\b(case|cover|tempered|screen guard|screen protector|protector|charger|cable|adapter|skin|back cover|pouch|holder|stand|strap|lens protector|refill|replacement)\b/i;
-  const COLORS = 'black|white|blue|red|green|grey|gray|silver|gold|pink|purple|violet|orange|yellow|brown|beige|cream|navy|teal|titanium|graphite|midnight|starlight|lavender|mint|olive|maroon|peach|coral|bronze|copper|charcoal|ivory|aqua|cyan|magenta|rose|onyx|obsidian|porcelain|sage|ice|emerald|sapphire|lime|khaki|mustard|tan|wine|rust|sky|jade|lilac|ruby|amber|pearl|space|natural|desert';
-  const STRONG_NOT = /^(ip[x\d]\d*|ddr\d+\w*|lpddr\d+\w*|usb\d\w*|hdr\d+\w*|wifi\d\w*|bt\d\w*|gen\d+|spf\d+|pa\d+|uv\d+|ufs\d\w*|ipx\d+)$/;
-  const MODEL_QUAL = new Set(['pro', 'max', 'plus', 'ultra', 'lite', 'mini', 'fe', 'neo', 'se', 'ce', 'xl', 'xr', 'xs', 'gt', 'fold', 'flip', 'nxt', 'turbo']);
-  const SERIES_SKIP = /^(new|smart|led|hd|ready|full|digital|electric|electronic|wireless|bluetooth|portable|automatic|fully|semi|series|star|rated|bee|with|and|for|the|inverter|split|top|front|load|single|double|door|true|tws|thin|light|laptop|notebook|mobile|phone|smartphone|android|google|uhd|fhd|qled|oled|inch|ultra|official|original|genuine|premium|model|latest|launch|edition|combo|pack|set|kit|india|indian)$/;
-  const WEAK_SKIP = /^(shoes?|sneakers?|running|walking|training|sports?|casual|mens?|womens?|unisex|boys?|girls?|kids|smartphones?|wireless|bluetooth|earbuds?|headphones?|true|tws|gaming|laptop|tablet|smart|watch|series|official|genuine|original|edition|launch|latest|with|and|for|plus|wireless|bluetooth|headset|headphones?|earphones?|speakers?|playtime|hours?|calling|display)$/;
-  const COLOR_RE = new RegExp(`\\b(${COLORS})\\b`, 'i');
-  // V2.1.81 GLOBAL: the colour a title really names, wherever the store writes it: any bracket part ("(8GB RAM, 256GB, Fresh Mint)"),
-  // a short part after , | - ("256 GB, Lavender"), right before the storage ("Lavender 256GB") or the last word ("256GB Storage Black").
-  // A colour word inside the product name ("Blue Star 1.5 Ton", "Face Cream 50 g") is not a colour.
-  const COLOR_PART = new RegExp(`^(?:[a-z]+ ){0,2}(?:${COLORS})(?: [a-z]+)?$`, 'i');
-  const COLOR_ONE = new RegExp(`^(?:${COLORS})$`, 'i');
-  const COLOR_NOT = /^(storage|ram|rom|memory|gb|tb|with|and|in|for|the|of|edition|variant|colou?r|wifi|cellular|gps|lte|dual|sim|new|only|pack|combo|free|size)$/i;
-  const colorOf = full => {
-    const part = s => { s = clean(String(s || '').replace(/\bcolou?r\b\s*[:-]?/i, ' ')); return s.length >= 3 && s.length <= 30 && COLOR_PART.test(s) && !s.split(' ').some(w => COLOR_NOT.test(w)) ? s : ''; };
-    for (const b of String(full).matchAll(/[(\[]([^)\]]*)[)\]]/g)) { const c = b[1].split(/[,|/]/).map(part).filter(Boolean).pop(); if (c) return c; }   // "(Copper, US-Q19YNZE1, White)": the last one is the colour
-    const flat = String(full).replace(/[(\[][^)\]]*[)\]]/g, ' ');
-    for (const p of flat.split(/\s*[,|]\s*|\s+[-\u2013\u2014]\s+/).slice(1)) { const c = part(p); if (c) return c; }
-    const w = clean(flat.replace(/-[A-Za-z0-9]+\s*$/, ' ')).split(' ').filter(Boolean);   // "... Pitch Black-OnePlus": a store adds "-Brand" at the end
-    const two = i => (i > 0 && COLOR_ONE.test(w[i - 1]) ? w[i - 1] + ' ' : '') + w[i];
-    for (let i = 1; i < w.length; i++) {
-      if (!COLOR_ONE.test(w[i])) continue;
-      const nx = w[i + 1] || '', nx2 = w[i + 2] || '';
-      if (i === w.length - 1 || /^\d+\s?(gb|tb)$/i.test(nx) || (/^\d+$/.test(nx) && /^(gb|tb)$/i.test(nx2))) return clean(two(i));
-    }
-    return null;
-  };
-  // two titles that both name a colour, and not the same one (Lavender / Black): another variant, never shown as the same product
-  E.colorClash = (a, b) => { const x = colorOf(String(a || '')), y = colorOf(String(b || '')); return !!(x && y && !sameVal('color', x, y)); };
-
-  const tokens = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\b([a-z])-(\d{2,}[a-z0-9]*)\b/g, '$1$2').replace(/\d+(?:\.\d+)?\s*%/g, ' ').replace(/\bw\//g, ' with ').replace(/\bair[\s-]?fryers?\b/g, 'airfryer').replace(/\b([a-z]+\d+[a-z0-9]*)\/\d{1,3}\b/g, '$1').replace(/(\d\s?(?:gb|tb))\s*\+\s*(?=\d)/g, '$1 ').replace(/(\d)\s*\+\s*(?=\d+\s?(?:gb|tb))/g, '$1gb ').replace(/\b(spf\s?\d+)\s*\++/g, '$1 ').replace(/\bpa\s*\++/g, 'pa ').replace(/\+/g, ' plus ').replace(/[^a-z0-9.]+/g, ' ').replace(/(\D)\.|\.(\D)/g, '$1 $2').split(' ').filter(Boolean);
-  // the title's core: no brackets, cut at "|", " - ", ","
-  const coreOf = t => { const p = clean(String(t).replace(/\(.*?\)|\[.*?\]/g, ' ')).split(/\s[|–—-]\s|\||,/).map(x => x.trim()).filter(Boolean); let c = p[0] || ''; for (let i = 1; i < p.length && c.split(' ').length < 3; i++) c += ' ' + p[i]; return c; }; // V2.0.1: "PUMA Men, Galaxis Pro, ..." -> "PUMA Men Galaxis Pro"
-
-  // V2.0.3: store wrapping around a title ("Buy X Online - Croma") is not the product
-  const unwrapTitle = t => String(t || '').replace(/\s*[-|–—:]\s*(?:croma|amazon\.in|flipkart(?:\.com)?|reliance digital|vijay sales|tata cliq|snapdeal|myntra|ajio|nykaa|purplle|jiomart)\b.*$/i, '').replace(/^\s*(?:buy|shop|order)\s+/i, '').replace(/^\s*brand\s+new\s+/i, '').replace(/\s+(?:online|at best price|best price)\b.*$/i, '');
-  E.signature = (title, fields) => {
-    title = unwrapTitle(title);
-    fields = fields || {};
-    const full = clean(title);
-    const lower = full.toLowerCase();
-    const brandRaw = fields.brand ? fields.brand.v || fields.brand : '';
-    const brand = clean(brandRaw).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); // V2.0.1: LAKMÉ = Lakme
-    const core = coreOf(full);
-    const ct = tokens(core);
-    const bt = new Set(tokens(brand));
-    const codes = new Set(), quals = new Set(), words = new Set();
-    ct.forEach((w, i) => {
-      if (bt.has(w)) return;
-      const next = ct[i + 1] || '';
-      if (w === 'ultra' && next === 'hd') return;   // V2.1.76: "Ultra HD" is the picture, not the Ultra model
-      if (/^\d{2,3}$/.test(w) && new RegExp('\\b' + w + '(?:\\.\\d+)?\\s?(?:"|inch|in\\b)').test(lower)) return;   // V2.1.76: '55"' is the screen size, not a model number
-      if (/\d/.test(w)) {
-        if (UNIT.test(w) || (/^\d+(\.\d+)?$/.test(w) && UNIT_WORD.test(next))) return; // 128 GB, 8gb, 50mp...
-        if (/^(4g|5g|3g|lte)$/.test(w)) return;
-        if (/^spf\d+$/.test(w) || (/^\d+$/.test(w) && ct[i - 1] === 'spf')) return; // V1.5.3: "SPF 50", "72H" are not model numbers
-        if (/^(19|20)\d{2}$/.test(w) && ct.length > 3) return; // a year
-        if (w.length > 12) return;
-        codes.add(w.replace(/\./g, ''));
-      } else if (QUAL.has(w)) quals.add(w);
-      else if (w.length >= 3 && !STOP.has(w) && !COLOR_RE.test(w) && !UNIT_WORD.test(w)) words.add(w);
-    });
-    // V2.0.1: some stores put the model number after a comma ("Philips 6.2 L Air Fryer, NA231/00"): a letters+digits code from the rest of the title
-    // V2.1.73: model in the first brackets ("Nothing Phone (4a)") when the name has none
-    if (!codes.size) { const b1 = ((full.match(/\(([^)]{1,6})\)/) || [])[1] || '').toLowerCase().trim(); if (/^[a-z]?\d{1,3}[a-z]{0,2}$/.test(b1) && !UNIT.test(b1) && !/^(19|20)\d{2}$/.test(b1)) codes.add(b1); }
-    if (!codes.size) tokens(full).forEach(w => { if (/^[a-z]{1,4}\d{3,}[a-z0-9]*$/.test(w) && w.length <= 12 && !UNIT.test(w) && !bt.has(w)) codes.add(w.replace(/\./g, '')); });
-    // every meaningful word of the whole title (beauty / fashion titles put the shade or type after a comma)
-    const allWords = new Set(tokens(full).map(w => w.length > 4 && /[^siu]s$/.test(w) ? w.slice(0, -1) : w).filter(w => w.length >= 3 && !/\d/.test(w) && !bt.has(w) && !STOP.has(w) && !UNIT_WORD.test(w) && !/^(for|women|men|unisex|long|lasting|wear|with|made|extract|new|pack)$/.test(w)));
-    // RAM / storage: "8GB RAM", "8 GB+256 GB", "(6 GB RAM | 128 GB ROM)", "256GB Storage"
-    let ram = null, storage = null;
-    const mr = lower.match(/(\d+)\s?gb\s?(?:ram|lpddr\w*|ddr\w*)/) || lower.match(/ram\s*[:\-]?\s*(\d+)\s?gb/);
-    if (mr) ram = `${+mr[1]} GB`;
-    const sl = lower.match(/(\d+)\s?gb\s?\/\s?(\d+)\s?(gb|tb)/); if (sl && !ram) { ram = `${+sl[1]} GB`; storage = `${+sl[2]} ${sl[3].toUpperCase()}`; }   // V2.1.73: laptops "(16 GB/512 GB SSD)"
-    const plus = lower.match(/(\d+)\s?(?:gb)?\s?\+\s?(\d+)\s?(gb|tb)/);
-    if (plus) { ram = ram || `${+plus[1]} GB`; storage = `${+plus[2]} ${plus[3].toUpperCase()}`; }
-    if (!storage) {
-      const all = [...lower.matchAll(/(\d+)\s?(gb|tb)\b(?!\s?(ram|lpddr|ddr))/g)].map(m => ({ n: +m[1], u: m[2].toUpperCase() }))
-        .filter(x => x.u === 'TB' || x.n >= 16);
-      // V2.1.73: "(16GB, 512GB)" = RAM + storage: the biggest size is the storage
-      if (all.length) { const big = all.reduce((x, y) => (y.u === 'TB' ? y.n * 1024 : y.n) > (x.u === 'TB' ? x.n * 1024 : x.n) ? y : x); storage = `${big.n} ${big.u}`; }
-    }
-    if (!ram && storage) { const gbs = [...lower.matchAll(/(\d+)\s?gb\b/g)].map(m => +m[1]); const small = gbs.find(n => n <= 24 && `${n} GB` !== storage); if (small && gbs.length >= 2) ram = `${small} GB`; }
-    if (fields.ram) ram = fields.ram.v || fields.ram; if (fields.storage) storage = fields.storage.v || fields.storage;
-    const network = /\b5g\b/i.test(lower) ? '5g' : /\b4g\b|\blte\b/i.test(lower) ? '4g' : '';
-    // fashion: "Men" and "Women" versions of one shoe are different products
-    const gender = /\b(unisex)\b/.test(lower) ? 'u' : /\b(women|womens|women's|ladies|girls?)\b/.test(lower) ? 'f' : /\b(men|mens|men's|boys?)\b/.test(lower) ? 'm' : '';
-    // pack size (beauty / grocery): "125 ml", "1 kg"
-    const mq = [...lower.matchAll(/(\d+(?:\.\d+)?)\s?(ml|l|ltr|ltrs|litres?|liters?|g|gm|gms|kg)\b/g)].find(m => !/^[2-6]\s?g$/.test(m[0])); // "5G" is the network, not 5 grams
-    let qty = fields.qty ? fields.qty.v || fields.qty : (mq ? qtyVal(`${mq[1]} ${mq[2]}`) : null);
-    // colour: details first, else a colour word inside the title's brackets / after the core
-    let color = fields.color ? fields.color.v || fields.color : null;
-    if (!color) color = colorOf(full);
-    return {
-      screen: (lower.match(/(?<![\d.])\b(\d{2,3})(?:\.\d+)?\s?(?:inch(?:es)?|in\b|")/) || [])[1] || null, // V2.0.1: TV / monitor size
-      brand: brand || ((ct[0] === 'the' ? ct[1] : ct[0]) || ''), codes, quals, words, allWords, ram, storage, network, qty, color, gender,
-      refurb: REFURB.test(full), combo: COMBO.test(full), accessory: ACCESSORY.test(core),
-      gtin: fields.gtin ? fields.gtin.v || fields.gtin : null, core,
-      // V2.1.70 P2 GLOBAL: the real model code(s) anywhere in the title, brackets too ("NA120/00", "770NC", "S2725QS", "UA43DUE70")
-      strong: new Set(tokens(full).filter(w => w.length >= 4 && w.length <= 14 && !UNIT.test(w) && !bt.has(w) && !STRONG_NOT.test(w) && (/^[a-z]{1,5}\d{2,}[a-z0-9]*$/.test(w) || /^\d{2,}[a-z]{2,}[a-z0-9]*$/.test(w)))),
-      // the series word right before the model code in the name ("JBL Tune 770NC" / "JBL Live 770NC")
-      prevW: (() => { for (let i = 1; i < ct.length; i++) if (/\d/.test(ct[i]) && /[a-z]/.test(ct[i]) && ct[i].length >= 4 && !UNIT.test(ct[i]) && !STRONG_NOT.test(ct[i])) { const w = ct[i - 1]; return /^[a-z]{3,}$/.test(w) && !bt.has(w) && !STOP.has(w) && !QUAL.has(w) ? w : null; } return null; })(),
-      // V2.1.73: the series name = first real word of the name after the brand ("Renesa", "Lunar", "MacBook", "Convection")
-      toks: new Set(tokens(full).map(w => w.replace(/\./g, ''))),
-      series: (() => { const b0 = brand ? null : (ct[0] === 'the' ? ct[1] : ct[0]); for (const w of ct) { if (bt.has(w) || w === b0 || /\d/.test(w) || w.length < 3 || STOP.has(w) || QUAL.has(w) || COLOR_RE.test(w) || UNIT_WORD.test(w) || SERIES_SKIP.test(w)) continue; return w; } return null; })(),
-      star: (lower.match(/\b([1-5])\s?-?\s?star\b/) || [])[1] || null,
-      series2: (() => { const b0 = brand ? null : (ct[0] === 'the' ? ct[1] : ct[0]); for (let i = 0; i < ct.length - 1; i++) { const w = ct[i]; if (bt.has(w) || w === b0 || /\d/.test(w) || w.length < 3 || STOP.has(w) || QUAL.has(w) || COLOR_RE.test(w) || UNIT_WORD.test(w) || SERIES_SKIP.test(w)) continue; const n = ct[i + 1]; return /^[a-z]{3,}$/.test(n) && !STOP.has(n) && !QUAL.has(n) && !COLOR_RE.test(n) && !UNIT_WORD.test(n) && !SERIES_SKIP.test(n) && !WEAK_SKIP.test(n) ? n : null; } return null; })(),
-      ton: (lower.match(/(\d+(?:\.\d+)?)\s?ton\b/) || [])[1] || null,
-      mm: (lower.match(/\b(\d{3,4})\s?mm\b/) || [])[1] || null,
-      nextW: (() => { for (let i = 0; i < ct.length - 1; i++) if (/^\d{1,3}$/.test(ct[i]) && codes.has(ct[i])) { const w = ct[i + 1]; return /^[a-z]{3,}$/.test(w) && !STOP.has(w) && !QUAL.has(w) && !COLOR_RE.test(w) && !UNIT_WORD.test(w) && !WEAK_SKIP.test(w) ? w : null; } return null; })(),
-      // V2.1.76 GLOBAL: the product generation ("Bravia 2 II", "Airdopes 141 Gen 2", "(2nd Gen)"); a laptop's "13th Gen Intel" is the CPU, not this
-      gen: (() => { const r = (core.toLowerCase().match(/\b(ii|iii|iv)\b/) || [])[1]; if (r) return { ii: '2', iii: '3', iv: '4' }[r]; if (/\b(intel|ryzen|core\s?i\d|amd)\b/.test(lower)) return null; return (lower.match(/\bgen\s?(\d)\b|\b(\d{1,2})(?:st|nd|rd|th)\s?gen(?:eration)?\b/) || []).slice(1).find(Boolean) || null; })(),
-      msuf: (lower.match(/\b[a-z]+\d+[a-z0-9]*\/(\d{1,3})\b/) || [])[1] || null   // V2.1.67: "MG7922/15" vs "MG7922/65" = another region's model
-    };
-  };
-
-  // 'exact' | 'similar' | null (not the same product)
-  E.match = (src, cand) => {
-    if (cand.refurb) return null;
-    if (cand.combo && !src.combo) return null;
-    if (cand.accessory && !src.accessory) return null;
-    if (src.gtin && cand.gtin) return src.gtin === cand.gtin ? 'exact' : null;
-    // V2.1.82 GLOBAL: one store writes a model code in one piece ("B640WGG9DF", also the words of a link), another splits it ("B640WGG-9DF").
-    // A long code that is exactly the other side's code + the piece that side writes after it is the SAME code: it is compared piece by piece.
-    const unjoin = (a, b) => {
-      if (!a.strong || !b.strong || !a.strong.size || !b.strong.size) return a;
-      let out = a;
-      for (const x of a.strong) {
-        if (b.strong.has(x)) continue;
-        const p = [...b.strong].find(c => x.length >= c.length + 2 && x.startsWith(c) && (b.codes.has(x.slice(c.length)) || b.toks.has(x.slice(c.length))));
-        if (!p) continue;
-        const rest = x.slice(p.length);
-        if (out === a) out = { ...a, strong: new Set(a.strong), codes: new Set(a.codes), toks: new Set(a.toks) };
-        out.strong.delete(x); out.strong.add(p); out.codes.delete(x); out.codes.add(p); out.codes.add(rest); out.toks.add(p); out.toks.add(rest);
-      }
-      return out;
-    };
-    src = unjoin(src, cand); cand = unjoin(cand, src);
-    // brand must be in the candidate's title
-    const bt = tokens(src.brand);
-    // AJIO leaves the brand out of the name ("Women Downshifter 13 Running Shoes"); its link still has it
-    const ctAll = new Set(tokens(cand.core + ' ' + cand.brand + ' ' + (cand.linkWords || '')));
-    if (!bt.length || !bt.every(w => ctAll.has(w))) return null;
-    // model: same model codes and the same Pro / Max / Plus / Lite ... words, nothing extra
-    const eq = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
-    let weak = false, seriesOnly = false, relaxed = false;
-    if (src.star && cand.star && src.star !== cand.star) return null;   // V2.1.75: 3 Star is not 2 Star
-    // V2.1.70 P2 GLOBAL: both titles name a real model code: they decide. One shared and one side's codes all on the other = same model
-    // (marketing numbers like "90% less fat" / "6 Light Modes" do not count); no code in common = another model.
-    let codesOk = false;
-    const sa = src.strong || new Set(), sb = cand.strong || new Set();
-    if (sa.size && sb.size) {
-      if (![...sa].some(x => sb.has(x))) return null;
-      codesOk = [...sa].every(x => sb.has(x)) || [...sb].every(x => sa.has(x));
-      // Tune 770NC is not Live 770NC. V2.1.82: only when neither title names the other's word at all ("CASIO B640WGG-9DF Vintage ..." has the
-      // code right after the brand, "Casio Vintage B640WGG9DF" after the series: the same watch, "vintage" is in both)
-      if (codesOk && src.prevW && cand.prevW && src.prevW !== cand.prevW && !cand.toks.has(src.prevW) && !src.toks.has(cand.prevW)) return null;
-    }
-    if (src.codes.size || codesOk) {
-      // V2.1.73: one store puts the code in brackets ("MacBook Air (13.6 inch, M5, ...)"): each side's codes named anywhere in the other title = same
-      if (!codesOk && !eq(src.codes, cand.codes) && !([...src.codes].every(c => cand.toks.has(c)) && [...cand.codes].every(c => src.toks.has(c)))) {
-        // V2.1.74: one store adds its own model code ("Nord Buds 4 E522A", "SM-R410N Galaxy Buds Core"): the other numbers + series name agree = similar
-        const plain = x => new Set([...x.codes].filter(c => !(x.strong || new Set()).has(c)));
-        if (!((!sa.size || !sb.size) && eq(plain(src), plain(cand)) && src.series && src.series === cand.series && !(src.series2 && cand.series2 && src.series2 !== cand.series2))) return null;
-        seriesOnly = true; relaxed = true;   // one side's model code is not on the other page: never exact
-      }
-      // with a shared model code only the model words count (Pro / Max / Plus ...); "Rapid Air Technology" is not a model
-      const mq = q => codesOk ? new Set([...q].filter(x => MODEL_QUAL.has(x))) : q;
-      if (!eq(mq(src.quals), mq(cand.quals))) return null;
-      if (src.msuf && cand.msuf && src.msuf !== cand.msuf) return null;
-      // V2.1.69 P2 GLOBAL: a bare number ("Air Jordan 1 Mid" / "Air Jordan 1 Low") is a weak model code: the word right
-      // after it names the model ("Mid" / "Low") = when both names have one and they differ, maybe another model, never 'exact'.
-      // (Other title words are not compared: "Rockerz 480 ... with Mic" and "Rockerz 480 w/ 60H Playtime" are one product.)
-      if (!codesOk && src.codes.size && [...src.codes].every(c => /^\d{1,3}$/.test(c)) && src.nextW && cand.nextW && src.nextW !== cand.nextW) weak = true;
-      // V2.0.4: a lipstick / shoe with a number in its name ("9 to 5", "Revolution 7"): two different colours named = another shade, not the same product
-      if (!codesOk && !src.storage && !src.ram && !src.screen) {
-        const cA = (src.core.match(new RegExp('\\b(?:' + COLORS + ')\\b', 'gi')) || []).map(x => x.toLowerCase()), cB = (cand.core.match(new RegExp('\\b(?:' + COLORS + ')\\b', 'gi')) || []).map(x => x.toLowerCase());
-        if (cA.length && cB.length && !cB.some(c => cA.includes(c))) return null;
-      }
-    } else if (src.series && src.series === cand.series) {
-      // V2.1.73 P2 GLOBAL: no model number, but the same series name ("Renesa", "Lunar Discovery", "MacBook Air") + a size
-      // = the same product line: the size checks below decide; never 'exact' unless the sizes are on both sides
-      if (!eq(new Set([...src.quals].filter(x => MODEL_QUAL.has(x))), new Set([...cand.quals].filter(x => MODEL_QUAL.has(x))))) return null;
-      if (src.ton && cand.ton && src.ton !== cand.ton) return null;
-      if (src.series2 && cand.series2 && src.series2 !== cand.series2) return null;   // "Lunar Discovery" is not "Lunar Fit"
-      if (src.mm && cand.mm && src.mm !== cand.mm) return null;
-      seriesOnly = true;
-    } else {
-      // no model number (lipstick, cream, shirt ...): stores word these titles differently, so most of the
-      // title's words must be shared (checked on Purplle / Nykaa titles of the same lipstick), and the pack size
-      // must be equal (below). Never 'exact' without a pack size on both sides.
-      if (!eq(src.quals, cand.quals)) return null;
-      const a = [...src.allWords], shared = a.filter(w => cand.allWords.has(w)).length;
-      const bw = new Set(tokens(src.brand || '')), cw = [...cand.allWords].filter(w => !bw.has(w)); // V2.0.1: the brand is not a title word
-      const base = Math.min(a.length, cw.length) || a.length; // V2.0.1: Amazon titles are long; compare with the shorter title
-      if (a.length < 2 || shared < 2 || shared / base < 0.6) return null;
-      // both titles name something the other does not (a shade "Nude Dream" vs "Velvet", a colour): another product
-      const TYPE = /^(lip|lips|lipstick|liquid|colour|color|matte|cream|creme|gel|lotion|serum|wash|face|facewash|cleanser|shade|tint|balm|stick|crayon|gloss|transfer|proof|transferproof|smudge|waterproof|hydrating|moisturising|moisturizing|shirt|tshirt|fit|slim|regular|casual|solid|printed|performance|boost|running|shoe|sneaker|sport|sports|walking|training|lightweight|weightless|smudgeproof|longlasting|lasting|long|quick|drying|intense|rich|soft|nourishing|creamy|pigmented|highly|hr|hrs)$/;
-      const colW = new Set(cand.color ? [] : tokens(src.color || '')); // V2.0.1: the other store does not name the colour: not a difference
-      const onlySrc = a.filter(w => !cand.allWords.has(w) && !TYPE.test(w) && !colW.has(w)), onlyCand = cw.filter(w => !src.allWords.has(w) && !TYPE.test(w) && !(!src.color && new RegExp('^(?:' + COLORS + ')$', 'i').test(w))); // V2.0.4: a colour named only by the other store is not a different product
-      const colA = new Set((src.core + ' ' + [...src.allWords].join(' ')).match(new RegExp(COLORS, 'gi')) || []), colB = (cand.core.match(new RegExp(COLORS, 'gi')) || []);
-      // V2.0.4: long titles list different features ("EvenCrisp Technology, Touch Control" / "PFOA & BPA Free"): when the product NAMES (core) are the same, those are not a different product
-      let sameName = false;
-      if (onlySrc.length && onlyCand.length && src.core && cand.core) {
-        const ca = E.signature(src.core, {}).allWords, cb = E.signature(cand.core, {}).allWords;
-        const na = [...ca].filter(w => !bw.has(w)), nb = [...cb].filter(w => !bw.has(w));
-        sameName = na.length >= 2 && nb.length >= 2 && na.every(w => cb.has(w) || TYPE.test(w)) && nb.every(w => ca.has(w) || TYPE.test(w));
-      }
-      if ((onlySrc.length && onlyCand.length && !sameName) || (colA.size && colB.length && !colB.some(c => colA.has(c)))) return null;
-      if (src.gender && cand.gender && src.gender !== cand.gender && src.gender !== 'u' && cand.gender !== 'u') return null; // V2.0.1: men's vs women's, before 'similar'
-      // V2.0.4: shoes / clothes / a lipstick shade have no pack size: the same name words on both sides, nothing extra on either side, same gender = the same product
-      if (!src.qty && !cand.qty && !src.storage && !cand.storage && !src.screen && !cand.screen && !onlySrc.length && !onlyCand.length && shared / base >= 0.8 && (!src.gender || src.gender === cand.gender)) return 'exact';
-      if (!(src.qty && cand.qty) && !(src.storage && cand.storage) && !(src.screen && cand.screen)) return shared / base >= 0.6 ? 'similar' : null; // V2.0.1: never exact, only 'similar' // V2.0.1: a phone's storage is its variant (a weight like "218 g" is not a pack size)
-    }
-    // V2.1.76: another generation = another model; named on one side only = maybe another, never 'exact' (Bravia 2 vs Bravia 2 II)
-    if (src.gen && cand.gen && src.gen !== cand.gen) return null;
-    if ((src.gen || null) !== (cand.gen || null)) weak = true;
-    if (src.network && cand.network && src.network !== cand.network) return null;
-    if (src.gender && cand.gender && src.gender !== cand.gender && src.gender !== 'u' && cand.gender !== 'u') return null;
-    // variant: RAM / storage / pack size must be equal; missing on the other side = unsure
-    let sure = true;
-    if (src.screen && cand.screen && src.screen !== cand.screen) return null; // V2.0.1: 43 inch is not 55 inch
-    if (!!src.screen !== !!cand.screen) sure = false;   // V2.1.73: 13.6" or 15.3" MacBook Air when only one store names the size = unsure
-    for (const f of ['storage', 'ram', 'qty']) {
-      if (f === 'qty' && (src.ram || src.storage)) continue; // V2.0.1: phones / laptops: "218 g" is the weight, not a pack size
-      if (src[f] && cand[f] && src[f].toLowerCase().replace(/\s/g, '') !== cand[f].toLowerCase().replace(/\s/g, '')) return null;
-      if (f === 'ram' && src.ram && !cand.ram && src.storage && cand.storage && src.color && cand.color && sameVal('color', src.color, cand.color)) continue; // V2.0.1: Flipkart-style titles name storage + colour, not RAM
-      if ((src[f] && !cand[f]) || (!src[f] && cand[f])) sure = false; // V1.5.3: a size on one side only = unsure
-    }
-    if (src.color && cand.color && !sameVal('color', src.color, cand.color)) sure = false;
-    if (src.gender && !cand.gender) sure = false;
-    if (weak || relaxed) sure = false;
-    if (seriesOnly && !((src.qty && cand.qty) || (src.screen && cand.screen) || (src.storage && cand.storage))) sure = false;
-    return sure ? 'exact' : 'similar';
-  };
-
-  return E;})();
+/* 6 Dec 2026 ONE SYSTEM: same-product rules come from engine.js (the extension's own engine, also served by the site) - the old copy here is gone */
+const ppFp={signature:(...a)=>window.__ppEngine.signature(...a),match:(...a)=>window.__ppEngine.match(...a),colorClash:(...a)=>window.__ppEngine.colorClash(...a)};
 function ppSame(a,b){try{return ppFp.match(ppFp.signature(String(a||''),{}),ppFp.signature(String(b||''),{}));}catch(x){return null;}}
-window.ppLinkKit={parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,same:ppSame,colorClash:(a,b)=>{try{return ppFp.colorClash(a,b);}catch(x){return false;}},productIndex,productData,bestPrice,photoOf,storeLogoFor,storesForCat,detQuery,canSearchStores,STORE_SEARCH,catLabel,crumbs,ICON,M,H,
+/* AI-PLAN Q4 (4 Dec 2026): one risk note for the whole site (Find page, product page). refurb = refurbished / renewed / open-box title */
+const PP_RISK_REFURB=/\b(refurbished|renewed|pre[- ]?owned|second[- ]?hand|open[- ]?box|unboxed)\b/i;
+const ppRiskHTML=t=>`<span class="pp-risk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17.5v.01"/></svg>${t}</span>`;
+window.ppLinkKit={refurb:t=>PP_RISK_REFURB.test(String(t||'')),riskHTML:ppRiskHTML,parseStoreLink,detectProduct,matchStoreLink,nameFits:ppNameFits,same:ppSame,colorClash:(a,b)=>{try{return ppFp.colorClash(a,b);}catch(x){return false;}},productIndex,productData,bestPrice,photoOf,storeLogoFor,detQuery,canSearchStores,catLabel,crumbs,ICON,M,H,
   dealAnalysis,dealInsightHTML:(...a)=>dealInsightHTML(...a),requestTrack:(...a)=>PPData.requestTrack(...a),
   lowestSeries,trackFollowup:(...a)=>PPData.trackFollowup(...a)};
 const CAT_QUERY_WORD={mobiles:'smartphone',laptops:'laptop'};
 function detQuery(d){return [d.brand,d.model,d.kind||(!d.model&&CAT_QUERY_WORD[d.category])||'',d.variant,d.category==='fashion'?d.color:''].filter(Boolean).join(' ').replace(/\s+/g,' ').trim();}
 /* V217: other stores need brand/model + model/type/category word; brand alone mixes printers, laptops, ink… */
 function canSearchStores(d){return !!((d.brand||d.model)&&(d.model||d.kind||CAT_QUERY_WORD[d.category])&&detQuery(d).split(' ').length>=2);}
-function storesForCat(cat){return DET_STORES[cat]||DET_STORES.other;}
 /* V214: a typed name works like a link on the Price Check page (compare-v251.js) */
 function textLink(q){
   const clean=String(q||'').trim().replace(/\s+/g,' ').slice(0,120);
@@ -3006,7 +2839,7 @@ function searchBar(q){
       else if(e.target.closest('[data-sb-clear]'))clearSearchResults(true);
       else if(e.target.closest('[data-sb-home]')){clearSearchResults(false);window.scrollTo({top:0,behavior:'smooth'});}
     });}
-  const n=[...document.querySelectorAll('.deal-card')].filter(c=>!c.hidden).length;
+  const n=ppShownCards().length;
   requestAnimationFrame(()=>{try{const vis=[...document.querySelectorAll('.deal-card')].some(c=>!c.hidden);if(vis){bar.style.removeProperty('--assist-left');bar.style.removeProperty('--assist-w');}else alignAssist(bar);}catch(_){}});
   bar.innerHTML=`<div class="ppx-sb-copy">${SEARCH_ICON}<form class="ppx-sb-form" role="search"><input type="text" class="ppx-sb-input" value="${H(query)}" aria-label="Search products" placeholder="Search products" autocomplete="off" enterkeyhint="search"><button type="button" class="ppx-sb-x" data-sb-x>Clear</button><button type="submit" class="ppx-sb-go">Search</button></form></div>
     <div class="ppx-sb-actions"><button type="button" class="ppx-sb-btn" data-sb-clear>← Back to all deals</button><button type="button" class="ppx-sb-btn is-ghost" data-sb-home><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 11.2 12 3l9 8.2v9.3a.5.5 0 0 1-.5.5h-5.2v-6.1H8.7V21H3.5a.5.5 0 0 1-.5-.5v-9.3Z"/></svg>Home</button></div>`;
@@ -3033,7 +2866,7 @@ function runSearchAssist(q){
   const query=String(q||'').trim();
   if(query.length<3||parseStoreLink(query)){box.innerHTML='';box.hidden=true;return;}
   box.hidden=false;
-  const visible=[...document.querySelectorAll('.deal-card')].filter(c=>!c.hidden).length;
+  const visible=ppShownCards().length;
   /* V407: not on PricePulse -> the Price Check page (one flow for link, name and photo); found -> our cards + a way to compare */
   /* a sentence like "phone under 20000" is for Smart picks (smart-search-v1.js), so it stays on this page */
   const smartSentence=!!(window.ppSmartSearch&&window.ppSmartSearch.isSentence&&window.ppSmartSearch.isSentence(query));
@@ -3075,12 +2908,6 @@ document.addEventListener('click',e=>{if(e.target.closest('.category-nav [data-c
     if(parseStoreLink(inp.value)){const box=f?.querySelector('.ppx-suggest');if(box)box.hidden=true;}
   }));
   [headerInput].forEach(inp=>inp?.addEventListener('paste',()=>setTimeout(()=>{if(parseStoreLink(inp.value))inp.closest('form')?.requestSubmit();},30)));
-}
-
-/* ---------- Plus line ---------- */
-{
-  const pl=document.getElementById('ppxHeroPlus');
-  if(pl)pl.innerHTML=`<span class="ppx-hero-plus-new">PLUS</span><span class="ppx-hp-long">Pays for itself: <b>₹99</b> → <b>₹100 back</b> on first eligible purchase</span><span class="ppx-hp-short">Pays for itself: <b>₹99</b> → <b>₹100 back</b></span><i aria-hidden="true">→</i>`;
 }
 
 /* ---------- Real stats line ---------- */
@@ -3277,34 +3104,34 @@ document.getElementById('homeNavBtn')?.addEventListener('click',()=>{if(parseRou
    - Search inside the menu, staggered animation, bottom sheet on mobile
    ===================================================================== */
 const CM_ART={
-  mobiles:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmA1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F443C"/><stop offset="1" stop-color="#0D1915"/></linearGradient><linearGradient id="cmA2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5EF0C0"/><stop offset=".55" stop-color="#2E8FD8"/><stop offset="1" stop-color="#5B3FD0"/></linearGradient></defs><ellipse cx="32" cy="58" rx="15" ry="2.6" fill="#0E1F19" opacity=".18"/><rect x="18" y="5" width="28" height="50" rx="7" fill="url(#cmA1)"/><rect x="20.5" y="9" width="23" height="42" rx="4.5" fill="url(#cmA2)"/><circle cx="32" cy="12.2" r="1.3" fill="#0D1915"/><path d="M20.5 30 43.5 15v12L20.5 42z" fill="#fff" opacity=".16"/><rect x="27" y="47" width="10" height="1.6" rx=".8" fill="#fff" opacity=".7"/></svg>`,
-  laptops:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmB1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset=".6" stop-color="#2563EB"/><stop offset="1" stop-color="#214538"/></linearGradient><linearGradient id="cmB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E5E9EE"/><stop offset="1" stop-color="#9FADA5"/></linearGradient></defs><ellipse cx="32" cy="56" rx="26" ry="2.6" fill="#0E1F19" opacity=".16"/><rect x="11" y="12" width="42" height="29" rx="3.5" fill="#22302B"/><rect x="13.5" y="14.5" width="37" height="24" rx="1.8" fill="url(#cmB1)"/><path d="M13.5 30 50.5 18v8l-37 12.5z" fill="#fff" opacity=".14"/><path d="M5 43h54l-4 8H9z" fill="url(#cmB2)"/><rect x="27" y="44" width="10" height="1.8" rx=".9" fill="#7F8F86"/></svg>`,
-  electronics:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmC1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#101C18"/></linearGradient><linearGradient id="cmC2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5EF0C0"/><stop offset="1" stop-color="#15936A"/></linearGradient></defs><ellipse cx="32" cy="58" rx="20" ry="2.6" fill="#0E1F19" opacity=".16"/><path d="M12 36V30a20 20 0 0 1 40 0v6" fill="none" stroke="url(#cmC1)" stroke-width="5" stroke-linecap="round"/><rect x="8" y="33" width="13" height="20" rx="6" fill="url(#cmC1)"/><rect x="43" y="33" width="13" height="20" rx="6" fill="url(#cmC1)"/><rect x="17" y="36" width="5" height="14" rx="2.5" fill="url(#cmC2)"/><rect x="42" y="36" width="5" height="14" rx="2.5" fill="url(#cmC2)"/><path d="M11 37h4v12h-4z" fill="#fff" opacity=".12"/></svg>`,
-  home:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmD1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A5B"/><stop offset="1" stop-color="#D9381E"/></linearGradient><linearGradient id="cmD2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#14221D"/></linearGradient></defs><ellipse cx="32" cy="58" rx="22" ry="2.6" fill="#0E1F19" opacity=".16"/><path d="M27 8c-2 3 2 4 0 7M33 6c-2 3 2 4 0 7M39 8c-2 3 2 4 0 7" fill="none" stroke="#9FADA5" stroke-width="1.8" stroke-linecap="round" opacity=".8"/><path d="M14 27h36v20a8 8 0 0 1-8 8H22a8 8 0 0 1-8-8z" fill="url(#cmD1)"/><rect x="10" y="22" width="44" height="6" rx="3" fill="url(#cmD2)"/><rect x="28" y="17" width="8" height="5" rx="2.5" fill="url(#cmD2)"/><rect x="5" y="31" width="9" height="4" rx="2" fill="url(#cmD2)"/><rect x="50" y="31" width="9" height="4" rx="2" fill="url(#cmD2)"/><path d="M18 31h5v18a4 4 0 0 1-3-3z" fill="#fff" opacity=".22"/></svg>`,
-  fashion:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmE1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6DDE4"/></linearGradient><linearGradient id="cmE2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5EF0C0"/><stop offset="1" stop-color="#1F9D74"/></linearGradient></defs><ellipse cx="32" cy="55" rx="27" ry="2.6" fill="#0E1F19" opacity=".16"/><path d="M6 44c0-6 2-14 6-17 3-2 7 2 11 2 5 0 7-6 10-6 2 0 3 4 7 7 5 4 12 4 16 7 3 2 3 6 2 9z" fill="url(#cmE1)" stroke="#B2BEB7" stroke-width="1"/><path d="M5 44h53c1 2 0 6-2 6H8c-3 0-4-3-3-6z" fill="#22302B"/><path d="M5 47h53" stroke="#E8B954" stroke-width="1.6"/><path d="M19 39c8-1 17-5 24-9" fill="none" stroke="url(#cmE2)" stroke-width="4.5" stroke-linecap="round"/><path d="M27 25l3 4M31 24l3 4M35 24.5l3 4" stroke="#7F8F86" stroke-width="1.4" stroke-linecap="round"/></svg>`,
-  appliances:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmF1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F4F6F8"/><stop offset=".5" stop-color="#D3DAE1"/><stop offset="1" stop-color="#ADBBB3"/></linearGradient></defs><ellipse cx="32" cy="59" rx="16" ry="2.4" fill="#0E1F19" opacity=".18"/><rect x="17" y="4" width="30" height="53" rx="5" fill="url(#cmF1)" stroke="#9FADA5"/><path d="M17 23h30" stroke="#92A098" stroke-width="1.4"/><rect x="21" y="10" width="2.6" height="9" rx="1.3" fill="#5B6860"/><rect x="21" y="28" width="2.6" height="14" rx="1.3" fill="#5B6860"/><rect x="36" y="8" width="7" height="4" rx="1.5" fill="#2E8FD8" opacity=".85"/><path d="M41 4h3a3 3 0 0 1 3 3v47a3 3 0 0 1-3 3h-3z" fill="#fff" opacity=".35"/></svg>`,
-  beauty:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmG1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD6E0"/><stop offset="1" stop-color="#F28CA8"/></linearGradient><linearGradient id="cmG2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F5D489"/><stop offset=".5" stop-color="#E8B954"/><stop offset="1" stop-color="#B9852A"/></linearGradient><linearGradient id="cmG3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E2365B"/><stop offset="1" stop-color="#A3123A"/></linearGradient></defs><ellipse cx="32" cy="58" rx="24" ry="2.6" fill="#0E1F19" opacity=".16"/><rect x="10" y="22" width="22" height="34" rx="6" fill="url(#cmG1)"/><rect x="15" y="12" width="12" height="11" rx="2" fill="url(#cmG2)"/><rect x="18.5" y="5" width="5" height="8" rx="2.5" fill="#2F443C"/><rect x="14" y="32" width="14" height="10" rx="2" fill="#fff" opacity=".65"/><path d="M13 26h3v26h-3z" fill="#fff" opacity=".35"/><rect x="38" y="34" width="14" height="22" rx="2.5" fill="url(#cmG2)"/><path d="M40 34V20l10-5v19z" fill="url(#cmG3)"/><path d="M42 33V21l2-1v13z" fill="#fff" opacity=".3"/></svg>`,
-  watches:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmH1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#14221D"/></linearGradient></defs><ellipse cx="32" cy="59" rx="12" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="23" y="3" width="18" height="16" rx="5" fill="url(#cmH1)"/><rect x="23" y="45" width="18" height="13" rx="5" fill="url(#cmH1)"/><rect x="16" y="15" width="32" height="34" rx="9" fill="#22302B"/><rect x="19" y="18" width="26" height="28" rx="6.5" fill="#0D1915"/><circle cx="32" cy="32" r="9" fill="none" stroke="#FF5A7A" stroke-width="2.6" stroke-dasharray="44 60" stroke-linecap="round" transform="rotate(-90 32 32)"/><circle cx="32" cy="32" r="5.5" fill="none" stroke="#5EF0C0" stroke-width="2.4" stroke-dasharray="25 40" stroke-linecap="round" transform="rotate(-90 32 32)"/><rect x="48" y="26" width="3" height="8" rx="1.5" fill="#5B6860"/></svg>`,
-  tv:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmI1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF8A5B"/><stop offset=".45" stop-color="#C13584"/><stop offset="1" stop-color="#2E3192"/></linearGradient></defs><ellipse cx="32" cy="56" rx="20" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="4" y="10" width="56" height="35" rx="3.5" fill="#131F1B"/><rect x="6.5" y="12.5" width="51" height="30" rx="1.8" fill="url(#cmI1)"/><path d="M6.5 32 57.5 15v9L6.5 42.5z" fill="#fff" opacity=".13"/><path d="M24 45l-4 9h24l-4-9z" fill="#5B6860"/><rect x="18" y="52" width="28" height="3" rx="1.5" fill="#2F443C"/></svg>`,
-  earbuds:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmJ1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CBD3DB"/></linearGradient></defs><ellipse cx="32" cy="57" rx="20" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="12" y="30" width="40" height="24" rx="11" fill="url(#cmJ1)" stroke="#B2BEB7"/><path d="M12 39h40" stroke="#B2BEB7"/><circle cx="32" cy="46" r="1.4" fill="#22C38E"/><g transform="rotate(-18 22 20)"><ellipse cx="22" cy="18" rx="7" ry="7.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><rect x="19.5" y="22" width="5" height="12" rx="2.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><circle cx="22" cy="17" r="3" fill="#2F443C"/></g><g transform="rotate(18 42 20)"><ellipse cx="42" cy="18" rx="7" ry="7.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><rect x="39.5" y="22" width="5" height="12" rx="2.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><circle cx="42" cy="17" r="3" fill="#2F443C"/></g></svg>`,
-  swatch:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmK1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FE7C4"/><stop offset="1" stop-color="#1F9D74"/></linearGradient><linearGradient id="cmK2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5EF0C0"/><stop offset="1" stop-color="#2563EB"/></linearGradient></defs><ellipse cx="32" cy="59" rx="12" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="23" y="3" width="18" height="16" rx="5" fill="url(#cmK1)"/><rect x="23" y="45" width="18" height="13" rx="5" fill="url(#cmK1)"/><rect x="15" y="14" width="34" height="36" rx="11" fill="#D6DDE4"/><rect x="18" y="17" width="28" height="30" rx="8.5" fill="#0D1915"/><rect x="21" y="20" width="22" height="24" rx="6" fill="url(#cmK2)" opacity=".9"/><text x="32" y="35" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="9" fill="#fff">10:08</text></svg>`,
-  ac:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmL1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6DDE4"/></linearGradient></defs><ellipse cx="32" cy="57" rx="24" ry="2.2" fill="#0E1F19" opacity=".12"/><rect x="4" y="12" width="56" height="20" rx="6" fill="url(#cmL1)" stroke="#B2BEB7"/><path d="M8 27h48" stroke="#B2BEB7" stroke-width="1.4"/><circle cx="52" cy="18" r="1.3" fill="#22C38E"/><rect x="10" y="17" width="10" height="2" rx="1" fill="#C6CFD8"/><path d="M16 37c-2 4 2 6 0 10M26 37c-2 4 2 6 0 10M36 37c-2 4 2 6 0 10M46 37c-2 4 2 6 0 10" fill="none" stroke="#5BC0F8" stroke-width="2.2" stroke-linecap="round"/></svg>`,
-  airfryer:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmM1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#101C18"/></linearGradient></defs><ellipse cx="32" cy="59" rx="20" ry="2.4" fill="#0E1F19" opacity=".18"/><path d="M14 14c0-5 4-9 9-9h18c5 0 9 4 9 9v38a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" fill="url(#cmM1)"/><rect x="22" y="9" width="20" height="7" rx="3.5" fill="#0D1915"/><rect x="25" y="11" width="9" height="3" rx="1.5" fill="#5EF0C0"/><rect x="18" y="26" width="28" height="22" rx="5" fill="#1E2E28" stroke="#5B6860"/><rect x="21" y="30" width="22" height="9" rx="3" fill="#FFB547" opacity=".9"/><rect x="26" y="41" width="12" height="4" rx="2" fill="#5B6860"/><path d="M17 16h3v38h-3z" fill="#fff" opacity=".1"/></svg>`,
-  tablet:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmN1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FDE68A"/><stop offset=".5" stop-color="#F472B6"/><stop offset="1" stop-color="#6366F1"/></linearGradient></defs><ellipse cx="30" cy="58" rx="20" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="9" y="6" width="40" height="50" rx="5" fill="#22302B"/><rect x="12" y="9" width="34" height="44" rx="2.5" fill="url(#cmN1)"/><path d="M12 34 46 14v10L12 44z" fill="#fff" opacity=".16"/><g transform="rotate(28 52 34)"><rect x="50" y="12" width="4.2" height="40" rx="2.1" fill="#F4F6F8" stroke="#B2BEB7"/><path d="M50 52l2.1 5 2.1-5z" fill="#5B6860"/></g></svg>`,
-  trimmer:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmO1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2F443C"/><stop offset=".5" stop-color="#506258"/><stop offset="1" stop-color="#14221D"/></linearGradient></defs><ellipse cx="32" cy="59" rx="10" ry="2.2" fill="#0E1F19" opacity=".18"/><rect x="24" y="4" width="16" height="7" rx="2" fill="#C6CFD8"/><path d="M24 6h16" stroke="#7F8F86" stroke-dasharray="1.5 1.5"/><path d="M22 12h20l-2 42a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" fill="url(#cmO1)"/><rect x="29" y="22" width="6" height="12" rx="3" fill="#0D1915"/><circle cx="32" cy="26" r="1.6" fill="#5EF0C0"/><path d="M25 14h3l-1 40h-2z" fill="#fff" opacity=".14"/><rect x="27" y="44" width="10" height="1.4" rx=".7" fill="#E8B954"/></svg>`,
-  gaming:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmP1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#101C18"/></linearGradient></defs><ellipse cx="32" cy="53" rx="24" ry="2.4" fill="#0E1F19" opacity=".16"/><path d="M18 18h28c7 0 11 6 12 14l2 12c1 6-6 9-10 4l-5-6H19l-5 6c-4 5-11 2-10-4l2-12c1-8 5-14 12-14z" fill="url(#cmP1)"/><rect x="15" y="27" width="10" height="3.4" rx="1.2" fill="#C6CFD8"/><rect x="18.3" y="23.7" width="3.4" height="10" rx="1.2" fill="#C6CFD8"/><circle cx="44" cy="25" r="2.4" fill="#5EF0C0"/><circle cx="49.5" cy="30" r="2.4" fill="#FF5A7A"/><circle cx="38.5" cy="30" r="2.4" fill="#5BC0F8"/><circle cx="44" cy="35" r="2.4" fill="#FFB547"/><path d="M20 20h24" stroke="#fff" opacity=".12" stroke-width="2" stroke-linecap="round"/></svg>`,
-  luggage:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmQ1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5EC4F0"/><stop offset="1" stop-color="#1D5FA8"/></linearGradient></defs><ellipse cx="32" cy="60" rx="15" ry="2.2" fill="#0E1F19" opacity=".18"/><path d="M25 14V5h14v9" fill="none" stroke="#5B6860" stroke-width="3" stroke-linejoin="round"/><rect x="16" y="13" width="32" height="42" rx="6" fill="url(#cmQ1)"/><path d="M24 17v34M32 17v34M40 17v34" stroke="#295847" stroke-width="1.6" opacity=".45"/><path d="M19 15h4v38h-4z" fill="#fff" opacity=".22"/><circle cx="21" cy="57.5" r="2.6" fill="#22302B"/><circle cx="43" cy="57.5" r="2.6" fill="#22302B"/></svg>`,
-  fitness:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmR1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3E534B"/><stop offset="1" stop-color="#101C18"/></linearGradient></defs><ellipse cx="32" cy="50" rx="26" ry="2.4" fill="#0E1F19" opacity=".16"/><rect x="18" y="29" width="28" height="6" rx="3" fill="#B2BEB7"/><rect x="9" y="17" width="9" height="30" rx="3" fill="url(#cmR1)"/><rect x="46" y="17" width="9" height="30" rx="3" fill="url(#cmR1)"/><rect x="3" y="22" width="7" height="20" rx="2.5" fill="#22C38E"/><rect x="54" y="22" width="7" height="20" rx="2.5" fill="#22C38E"/><path d="M11 19h2v26h-2z" fill="#fff" opacity=".15"/></svg>`
+  mobiles:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmA1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#10211B"/><stop offset="1" stop-color="#10211B"/></linearGradient><linearGradient id="cmA2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset=".55" stop-color="#148362"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="58" rx="15" ry="2.6" fill="#10211B" opacity=".18"/><rect x="18" y="5" width="28" height="50" rx="7" fill="url(#cmA1)"/><rect x="20.5" y="9" width="23" height="42" rx="4.5" fill="url(#cmA2)"/><circle cx="32" cy="12.2" r="1.3" fill="#10211B"/><path d="M20.5 30 43.5 15v12L20.5 42z" fill="#fff" opacity=".16"/><rect x="27" y="47" width="10" height="1.6" rx=".8" fill="#fff" opacity=".7"/></svg>`,
+  laptops:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmB1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset=".6" stop-color="#148362"/><stop offset="1" stop-color="#10211B"/></linearGradient><linearGradient id="cmB2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E5E9EE"/><stop offset="1" stop-color="#9FADA5"/></linearGradient></defs><ellipse cx="32" cy="56" rx="26" ry="2.6" fill="#10211B" opacity=".16"/><rect x="11" y="12" width="42" height="29" rx="3.5" fill="#10211B"/><rect x="13.5" y="14.5" width="37" height="24" rx="1.8" fill="url(#cmB1)"/><path d="M13.5 30 50.5 18v8l-37 12.5z" fill="#fff" opacity=".14"/><path d="M5 43h54l-4 8H9z" fill="url(#cmB2)"/><rect x="27" y="44" width="10" height="1.8" rx=".9" fill="#7F8F86"/></svg>`,
+  electronics:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmC1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient><linearGradient id="cmC2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="58" rx="20" ry="2.6" fill="#10211B" opacity=".16"/><path d="M12 36V30a20 20 0 0 1 40 0v6" fill="none" stroke="url(#cmC1)" stroke-width="5" stroke-linecap="round"/><rect x="8" y="33" width="13" height="20" rx="6" fill="url(#cmC1)"/><rect x="43" y="33" width="13" height="20" rx="6" fill="url(#cmC1)"/><rect x="17" y="36" width="5" height="14" rx="2.5" fill="url(#cmC2)"/><rect x="42" y="36" width="5" height="14" rx="2.5" fill="url(#cmC2)"/><path d="M11 37h4v12h-4z" fill="#fff" opacity=".12"/></svg>`,
+  home:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmD1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5484D"/><stop offset="1" stop-color="#E5484D"/></linearGradient><linearGradient id="cmD2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="58" rx="22" ry="2.6" fill="#10211B" opacity=".16"/><path d="M27 8c-2 3 2 4 0 7M33 6c-2 3 2 4 0 7M39 8c-2 3 2 4 0 7" fill="none" stroke="#9FADA5" stroke-width="1.8" stroke-linecap="round" opacity=".8"/><path d="M14 27h36v20a8 8 0 0 1-8 8H22a8 8 0 0 1-8-8z" fill="url(#cmD1)"/><rect x="10" y="22" width="44" height="6" rx="3" fill="url(#cmD2)"/><rect x="28" y="17" width="8" height="5" rx="2.5" fill="url(#cmD2)"/><rect x="5" y="31" width="9" height="4" rx="2" fill="url(#cmD2)"/><rect x="50" y="31" width="9" height="4" rx="2" fill="url(#cmD2)"/><path d="M18 31h5v18a4 4 0 0 1-3-3z" fill="#fff" opacity=".22"/></svg>`,
+  fashion:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmE1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6DDE4"/></linearGradient><linearGradient id="cmE2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#18D49D"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="55" rx="27" ry="2.6" fill="#10211B" opacity=".16"/><path d="M6 44c0-6 2-14 6-17 3-2 7 2 11 2 5 0 7-6 10-6 2 0 3 4 7 7 5 4 12 4 16 7 3 2 3 6 2 9z" fill="url(#cmE1)" stroke="#B2BEB7" stroke-width="1"/><path d="M5 44h53c1 2 0 6-2 6H8c-3 0-4-3-3-6z" fill="#10211B"/><path d="M5 47h53" stroke="#E8B954" stroke-width="1.6"/><path d="M19 39c8-1 17-5 24-9" fill="none" stroke="url(#cmE2)" stroke-width="4.5" stroke-linecap="round"/><path d="M27 25l3 4M31 24l3 4M35 24.5l3 4" stroke="#7F8F86" stroke-width="1.4" stroke-linecap="round"/></svg>`,
+  appliances:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmF1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F6F8F7"/><stop offset=".5" stop-color="#D3DAE1"/><stop offset="1" stop-color="#ADBBB3"/></linearGradient></defs><ellipse cx="32" cy="59" rx="16" ry="2.4" fill="#10211B" opacity=".18"/><rect x="17" y="4" width="30" height="53" rx="5" fill="url(#cmF1)" stroke="#9FADA5"/><path d="M17 23h30" stroke="#92A098" stroke-width="1.4"/><rect x="21" y="10" width="2.6" height="9" rx="1.3" fill="#5B655F"/><rect x="21" y="28" width="2.6" height="14" rx="1.3" fill="#5B655F"/><rect x="36" y="8" width="7" height="4" rx="1.5" fill="#148362" opacity=".85"/><path d="M41 4h3a3 3 0 0 1 3 3v47a3 3 0 0 1-3 3h-3z" fill="#fff" opacity=".35"/></svg>`,
+  beauty:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmG1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FADADB"/><stop offset="1" stop-color="#E5484D"/></linearGradient><linearGradient id="cmG2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E8B954"/><stop offset=".5" stop-color="#E8B954"/><stop offset="1" stop-color="#8A6514"/></linearGradient><linearGradient id="cmG3" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E5484D"/><stop offset="1" stop-color="#E5484D"/></linearGradient></defs><ellipse cx="32" cy="58" rx="24" ry="2.6" fill="#10211B" opacity=".16"/><rect x="10" y="22" width="22" height="34" rx="6" fill="url(#cmG1)"/><rect x="15" y="12" width="12" height="11" rx="2" fill="url(#cmG2)"/><rect x="18.5" y="5" width="5" height="8" rx="2.5" fill="#10211B"/><rect x="14" y="32" width="14" height="10" rx="2" fill="#fff" opacity=".65"/><path d="M13 26h3v26h-3z" fill="#fff" opacity=".35"/><rect x="38" y="34" width="14" height="22" rx="2.5" fill="url(#cmG2)"/><path d="M40 34V20l10-5v19z" fill="url(#cmG3)"/><path d="M42 33V21l2-1v13z" fill="#fff" opacity=".3"/></svg>`,
+  watches:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmH1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="59" rx="12" ry="2.4" fill="#10211B" opacity=".16"/><rect x="23" y="3" width="18" height="16" rx="5" fill="url(#cmH1)"/><rect x="23" y="45" width="18" height="13" rx="5" fill="url(#cmH1)"/><rect x="16" y="15" width="32" height="34" rx="9" fill="#10211B"/><rect x="19" y="18" width="26" height="28" rx="6.5" fill="#10211B"/><circle cx="32" cy="32" r="9" fill="none" stroke="#E5484D" stroke-width="2.6" stroke-dasharray="44 60" stroke-linecap="round" transform="rotate(-90 32 32)"/><circle cx="32" cy="32" r="5.5" fill="none" stroke="#18D49D" stroke-width="2.4" stroke-dasharray="25 40" stroke-linecap="round" transform="rotate(-90 32 32)"/><rect x="48" y="26" width="3" height="8" rx="1.5" fill="#5B655F"/></svg>`,
+  tv:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmI1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E5484D"/><stop offset=".45" stop-color="#C13584"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="56" rx="20" ry="2.4" fill="#10211B" opacity=".16"/><rect x="4" y="10" width="56" height="35" rx="3.5" fill="#10211B"/><rect x="6.5" y="12.5" width="51" height="30" rx="1.8" fill="url(#cmI1)"/><path d="M6.5 32 57.5 15v9L6.5 42.5z" fill="#fff" opacity=".13"/><path d="M24 45l-4 9h24l-4-9z" fill="#5B655F"/><rect x="18" y="52" width="28" height="3" rx="1.5" fill="#10211B"/></svg>`,
+  earbuds:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmJ1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D1D4D3"/></linearGradient></defs><ellipse cx="32" cy="57" rx="20" ry="2.4" fill="#10211B" opacity=".16"/><rect x="12" y="30" width="40" height="24" rx="11" fill="url(#cmJ1)" stroke="#B2BEB7"/><path d="M12 39h40" stroke="#B2BEB7"/><circle cx="32" cy="46" r="1.4" fill="#18D49D"/><g transform="rotate(-18 22 20)"><ellipse cx="22" cy="18" rx="7" ry="7.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><rect x="19.5" y="22" width="5" height="12" rx="2.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><circle cx="22" cy="17" r="3" fill="#10211B"/></g><g transform="rotate(18 42 20)"><ellipse cx="42" cy="18" rx="7" ry="7.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><rect x="39.5" y="22" width="5" height="12" rx="2.5" fill="url(#cmJ1)" stroke="#B2BEB7"/><circle cx="42" cy="17" r="3" fill="#10211B"/></g></svg>`,
+  swatch:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmK1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset="1" stop-color="#148362"/></linearGradient><linearGradient id="cmK2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="59" rx="12" ry="2.4" fill="#10211B" opacity=".16"/><rect x="23" y="3" width="18" height="16" rx="5" fill="url(#cmK1)"/><rect x="23" y="45" width="18" height="13" rx="5" fill="url(#cmK1)"/><rect x="15" y="14" width="34" height="36" rx="11" fill="#D6DDE4"/><rect x="18" y="17" width="28" height="30" rx="8.5" fill="#10211B"/><rect x="21" y="20" width="22" height="24" rx="6" fill="url(#cmK2)" opacity=".9"/><text x="32" y="35" text-anchor="middle" font-family="Arial,sans-serif" font-weight="700" font-size="9" fill="#fff">10:08</text></svg>`,
+  ac:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmL1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6DDE4"/></linearGradient></defs><ellipse cx="32" cy="57" rx="24" ry="2.2" fill="#10211B" opacity=".12"/><rect x="4" y="12" width="56" height="20" rx="6" fill="url(#cmL1)" stroke="#B2BEB7"/><path d="M8 27h48" stroke="#B2BEB7" stroke-width="1.4"/><circle cx="52" cy="18" r="1.3" fill="#18D49D"/><rect x="10" y="17" width="10" height="2" rx="1" fill="#CDD1CF"/><path d="M16 37c-2 4 2 6 0 10M26 37c-2 4 2 6 0 10M36 37c-2 4 2 6 0 10M46 37c-2 4 2 6 0 10" fill="none" stroke="#18D49D" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  airfryer:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmM1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="59" rx="20" ry="2.4" fill="#10211B" opacity=".18"/><path d="M14 14c0-5 4-9 9-9h18c5 0 9 4 9 9v38a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5z" fill="url(#cmM1)"/><rect x="22" y="9" width="20" height="7" rx="3.5" fill="#10211B"/><rect x="25" y="11" width="9" height="3" rx="1.5" fill="#18D49D"/><rect x="18" y="26" width="28" height="22" rx="5" fill="#10211B" stroke="#5B655F"/><rect x="21" y="30" width="22" height="9" rx="3" fill="#E8B954" opacity=".9"/><rect x="26" y="41" width="12" height="4" rx="2" fill="#5B655F"/><path d="M17 16h3v38h-3z" fill="#fff" opacity=".1"/></svg>`,
+  tablet:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmN1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E8B954"/><stop offset=".5" stop-color="#F09295"/><stop offset="1" stop-color="#18D49D"/></linearGradient></defs><ellipse cx="30" cy="58" rx="20" ry="2.4" fill="#10211B" opacity=".16"/><rect x="9" y="6" width="40" height="50" rx="5" fill="#10211B"/><rect x="12" y="9" width="34" height="44" rx="2.5" fill="url(#cmN1)"/><path d="M12 34 46 14v10L12 44z" fill="#fff" opacity=".16"/><g transform="rotate(28 52 34)"><rect x="50" y="12" width="4.2" height="40" rx="2.1" fill="#F6F8F7" stroke="#B2BEB7"/><path d="M50 52l2.1 5 2.1-5z" fill="#5B655F"/></g></svg>`,
+  trimmer:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmO1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#10211B"/><stop offset=".5" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="59" rx="10" ry="2.2" fill="#10211B" opacity=".18"/><rect x="24" y="4" width="16" height="7" rx="2" fill="#CDD1CF"/><path d="M24 6h16" stroke="#7F8F86" stroke-dasharray="1.5 1.5"/><path d="M22 12h20l-2 42a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" fill="url(#cmO1)"/><rect x="29" y="22" width="6" height="12" rx="3" fill="#10211B"/><circle cx="32" cy="26" r="1.6" fill="#18D49D"/><path d="M25 14h3l-1 40h-2z" fill="#fff" opacity=".14"/><rect x="27" y="44" width="10" height="1.4" rx=".7" fill="#E8B954"/></svg>`,
+  gaming:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmP1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="53" rx="24" ry="2.4" fill="#10211B" opacity=".16"/><path d="M18 18h28c7 0 11 6 12 14l2 12c1 6-6 9-10 4l-5-6H19l-5 6c-4 5-11 2-10-4l2-12c1-8 5-14 12-14z" fill="url(#cmP1)"/><rect x="15" y="27" width="10" height="3.4" rx="1.2" fill="#CDD1CF"/><rect x="18.3" y="23.7" width="3.4" height="10" rx="1.2" fill="#CDD1CF"/><circle cx="44" cy="25" r="2.4" fill="#18D49D"/><circle cx="49.5" cy="30" r="2.4" fill="#E5484D"/><circle cx="38.5" cy="30" r="2.4" fill="#18D49D"/><circle cx="44" cy="35" r="2.4" fill="#E8B954"/><path d="M20 20h24" stroke="#fff" opacity=".12" stroke-width="2" stroke-linecap="round"/></svg>`,
+  luggage:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmQ1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18D49D"/><stop offset="1" stop-color="#148362"/></linearGradient></defs><ellipse cx="32" cy="60" rx="15" ry="2.2" fill="#10211B" opacity=".18"/><path d="M25 14V5h14v9" fill="none" stroke="#5B655F" stroke-width="3" stroke-linejoin="round"/><rect x="16" y="13" width="32" height="42" rx="6" fill="url(#cmQ1)"/><path d="M24 17v34M32 17v34M40 17v34" stroke="#148362" stroke-width="1.6" opacity=".45"/><path d="M19 15h4v38h-4z" fill="#fff" opacity=".22"/><circle cx="21" cy="57.5" r="2.6" fill="#10211B"/><circle cx="43" cy="57.5" r="2.6" fill="#10211B"/></svg>`,
+  fitness:`<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="cmR1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5B655F"/><stop offset="1" stop-color="#10211B"/></linearGradient></defs><ellipse cx="32" cy="50" rx="26" ry="2.4" fill="#10211B" opacity=".16"/><rect x="18" y="29" width="28" height="6" rx="3" fill="#B2BEB7"/><rect x="9" y="17" width="9" height="30" rx="3" fill="url(#cmR1)"/><rect x="46" y="17" width="9" height="30" rx="3" fill="url(#cmR1)"/><rect x="3" y="22" width="7" height="20" rx="2.5" fill="#18D49D"/><rect x="54" y="22" width="7" height="20" rx="2.5" fill="#18D49D"/><path d="M11 19h2v26h-2z" fill="#fff" opacity=".15"/></svg>`
 };
 const CM_MAIN=[
-  ['mobiles','Mobiles','5G phones, iPhone, Samsung & more','#E6F7F0'],
-  ['laptops','Laptops','Work, student & gaming laptops','#E8F0FE'],
-  ['electronics','Electronics','Earbuds, speakers & gadgets','#EEF2F6'],
-  ['home','Home & Kitchen','Air fryers, mixers & cookware','#FFF0E8'],
-  ['fashion','Fashion','Sneakers, shirts & ethnic wear','#F1F5F3'],
-  ['appliances','Appliances','ACs, fridges & washing machines','#EEF3F7'],
-  ['beauty','Beauty','Skincare, makeup & grooming','#FDEEF2'],
-  ['watches','Smart Watches','Fitness bands & smartwatches','#E9FBF4']
+  ['mobiles','Mobiles','5G phones, iPhone, Samsung & more','#EAFBF6'],
+  ['laptops','Laptops','Work, student & gaming laptops','#EAFBF6'],
+  ['electronics','Electronics','Earbuds, speakers & gadgets','#F6F8F7'],
+  ['home','Home & Kitchen','Air fryers, mixers & cookware','#FCEBEB'],
+  ['fashion','Fashion','Sneakers, shirts & ethnic wear','#F6F8F7'],
+  ['appliances','Appliances','ACs, fridges & washing machines','#F6F8F7'],
+  ['beauty','Beauty','Skincare, makeup & grooming','#FDEFEF'],
+  ['watches','Smart Watches','Fitness bands & smartwatches','#EAFBF6']
 ];
 const CM_POPULAR=[
   ['tv','Smart TVs','smart tv','hot'],
@@ -3318,7 +3145,7 @@ const CM_POPULAR=[
   ['luggage','Bags & Luggage','trolley bag',''],
   ['fitness','Sports & Fitness','dumbbell','new']
 ];
-function cmCount(cat){return document.querySelectorAll(`#dealGrid .deal-card[data-category="${cat}"]`).length;}
+function cmCount(cat){return document.querySelectorAll(`#dealGrid .deal-card[data-category="${cat}"]:not(.pp-not-live)`).length;}
 function cmMainHTML(){
   return CM_MAIN.map(([k,name,sub,bg],i)=>{const n=cmCount(k);return `<button type="button" class="ppx-cm-cat" data-cm-cat="${k}" data-cm-text="${H((name+' '+sub).toLowerCase())}" style="--i:${i}">
     <span class="ppx-cm-art" style="--bg:${bg}">${CM_ART[k]||''}</span>
@@ -3449,7 +3276,7 @@ function navIcons(){
   tabCounts();
 }
 function tabCounts(){
-  const cards=[...document.querySelectorAll('#dealGrid .deal-card')];
+  const cards=[...document.querySelectorAll('#dealGrid .deal-card:not(.pp-not-live)')];
   document.querySelectorAll('.deal-tabs button[data-filter]').forEach(b=>{const k=b.dataset.filter;const n=k==='all'?cards.length:cards.filter(c=>c.dataset.category===k).length;const em=b.querySelector('.ppx-tcount');if(em)em.textContent=n?String(n):'';b.classList.toggle('is-empty',!n);});
 }
 function centerInRow(btn){const row=btn?.parentElement;if(!row||row.scrollWidth<=row.clientWidth+2)return;const r=btn.getBoundingClientRect(),rr=row.getBoundingClientRect();row.scrollTo({left:row.scrollLeft+(r.left-rr.left)-(rr.width-r.width)/2,behavior:'smooth'});}
@@ -3468,16 +3295,16 @@ new MutationObserver(()=>tabCounts()).observe(document.getElementById('dealGrid'
    Built only from data we already keep (verified store prices + price
    history). When the store API fills prices automatically, every section
    here updates by itself. Admin controls (Growth & Links → Deals page):
-   featured picks, Plus early access, hide, headline — saved in
+   featured picks, Pro early access, hide, headline — saved in
    pp_site_settings key "deals" (no new SQL).
    ===================================================================== */
-const PP_DEALS_DEF={featured:[],plus_early:{},hidden:[],headline:'',note:'',insights:{}};
+const PP_DEALS_DEF={featured:[],pro_early:{},hidden:[],headline:'',note:'',insights:{}};
 let ppDealsCfg={...PP_DEALS_DEF,...(window.PP_DEALS_SETTINGS||{})};
 PPData.settings().then(s=>{if(s&&s.deals&&typeof s.deals==='object'){ppDealsCfg={...PP_DEALS_DEF,...s.deals};updateDealsBadge();try{window.ppRenderDecoded&&(document.querySelectorAll('.ppx-dc').forEach(x=>x.__h=''),window.ppRenderDecoded());}catch(_){}if(parseRoute()?.name==='deals')routes.deals();}}).catch(()=>{});
 const DL_SEEN_KEY='pp_deals_seen_v1';
 const dlSeen=()=>{try{return Number(localStorage.getItem(DL_SEEN_KEY))||0}catch(_){return 0}};
 const dlMarkSeen=()=>{try{localStorage.setItem(DL_SEEN_KEY,String(Date.now()))}catch(_){}};
-function dlPlusActive(){try{return typeof ppPlusIsActive==='function'&&ppPlusIsActive()}catch(_){return false}}
+function dlProActive(){try{return typeof ppProIsActive==='function'&&ppProIsActive()}catch(_){return false}}
 function dlOfferUrl(o){return o&&(o.url||o.listingUrl||o.affiliateUrl||o.directUrl)||'';}
 /* one row per product with everything the page needs */
 function dlRows(){
@@ -3502,7 +3329,7 @@ function dlRows(){
     const spreadPct=spread&&price?Math.round(spread*100/(price+spread)):0;
     const pctOff=Math.max(d.sav?.percent||0,drop&&dropFrom?Math.round(drop*100/dropFrom):0,spreadPct);
     const lastT=series.length?series[series.length-1].time:0;
-    const early=ppDealsCfg.plus_early?.[p.id];
+    const early=ppDealsCfg.pro_early?.[p.id];
     const earlyUntil=early?Date.parse(early):0;
     const isEarly=Number.isFinite(earlyUntil)&&earlyUntil>now;
     return {p,d,price,low,store:low?.name||d.store||'',url:dlOfferUrl(low),inStock,stores:(st.offers||[]).length,drop,dropFrom,dropAt,atLow,days:ins.days||0,score:an?.score??null,an,spread,pctOff,lastT,isEarly,earlyUntil,featured:(ppDealsCfg.featured||[]).indexOf(p.id),cat:p.category,photo:photoOf(p)};
@@ -3568,7 +3395,7 @@ function dlPriceOk(r,k){const v=r.price;if(k==='all')return true;if(!Number.isFi
 function dlFilter(rows){return rows.filter(r=>(dlState.cat==='all'||r.cat===dlState.cat)&&(!dlState.store||cbKey(r.store)===cbKey(dlState.store))&&dlPriceOk(r,dlState.price)&&r.pctOff>=Number(dlState.off)&&dlSpecOk(r));}
 function dlSort(rows){const s=dlState.sort;return [...rows].sort((a,b)=>s==='save'?(b.pctOff-a.pctOff)||((b.score??-1)-(a.score??-1)):s==='drop'?(b.drop-a.drop)||(b.pctOff-a.pctOff):s==='low'?((a.price??1e12)-(b.price??1e12)):((b.score??-1)-(a.score??-1))||(b.pctOff-a.pctOff));}
 function dlCard(r,{big=false,locked=false}={}){
-  const lockHTML=locked?`<div class="ppx-dc-lock"><span>${ICON.crown}</span><b>Plus early access</b><small>Opens for everyone ${dlLeft(r.earlyUntil)}</small><a class="ppx-btn ppx-btn-gold" href="#/plus">Unlock with Plus · ₹99/yr</a></div>`:'';
+  const lockHTML=locked?`<div class="ppx-dc-lock"><span>${ICON.star}</span><b>Pro early access</b><small>Opens for everyone ${dlLeft(r.earlyUntil)}</small><a class="ppx-btn ppx-btn-gold" href="#/pro">Unlock with Pro · ${ppPlanKit.hook()}</a></div>`:'';
   return `<article class="ppx-dc-card${locked?' is-locked':''}" data-product-id="${H(r.p.id)}">${typeof dcInnerHTML==='function'?dcInnerHTML(r.p):''}${lockHTML}</article>`;
 }
 function dlLeft(t){const ms=t-Date.now();if(ms<=0)return 'now';const h=Math.floor(ms/3600000),m=Math.max(1,Math.floor(ms%3600000/60000));return h?`in ${h}h ${m}m`:`in ${m}m`;}
@@ -3598,9 +3425,9 @@ function dealsPageHTML(){
   if(dlState.specCat!==dlState.cat){dlState.spec={};dlState.specCat=dlState.cat;}
   if(dlState.cat!=='all')void dlLoadSpecs();
   const all=dlRows().filter(r=>Number.isFinite(r.price)); /* V226: only products with a checked price are deals */
-  const plus=dlPlusActive();
+  const isPro=dlProActive();
   const early=dlFilter(all.filter(r=>r.isEarly));
-  const pub=all.filter(r=>!r.isEarly||plus);
+  const pub=all.filter(r=>!r.isEarly||isPro);
   const rows=dlFilter(pub);
   const used=new Set();
   const take=(list,n)=>{const out=list.filter(r=>!used.has(r.p.id)).slice(0,n);out.forEach(r=>used.add(r.p.id));return out;};
@@ -3616,8 +3443,8 @@ function dealsPageHTML(){
   if(dlState.cat!=='all'&&!cats.some(c=>c[0]===dlState.cat))cats.push([dlState.cat,CAT_LABEL[dlState.cat]||dlState.cat,0]);
   const curCat=cats.find(c=>c[0]===dlState.cat)||cats[0];
   const headline=ppDealsCfg.headline||"Today's best deals";
-  const earlyHTML=early.length?(plus?dlSection('early',ICON.crown,'Plus Early Access','You are seeing these before everyone else',dlSort(early),{}):
-    `<section class="ppx-dl-sec ppx-dl-plus" data-dl-sec="early"><header class="ppx-dl-sechead"><span class="ppx-dl-secicon is-gold">${ICON.crown}</span><div><h2>Plus Early Access</h2><p>Plus members see these deals first. Everyone else gets them a little later.</p></div><em>${early.length} ${early.length===1?'deal':'deals'}</em></header><div class="ppx-dl-grid">${dlSort(early).slice(0,4).map(r=>dlCard(r,{locked:true})).join('')}</div></section>`):'';
+  const earlyHTML=early.length?(isPro?dlSection('early',ICON.star,'Pro Early Access','You are seeing these before everyone else',dlSort(early),{}):
+    `<section class="ppx-dl-sec ppx-dl-pro" data-dl-sec="early"><header class="ppx-dl-sechead"><span class="ppx-dl-secicon is-gold">${ICON.star}</span><div><h2>Pro Early Access</h2><p>Pro members see these deals first. Everyone else gets them a little later.</p></div><em>${early.length} ${early.length===1?'deal':'deals'}</em></header><div class="ppx-dl-grid">${dlSort(early).slice(0,4).map(r=>dlCard(r,{locked:true})).join('')}</div></section>`):'';
   const empty=!rows.length?`<div class="ppx-dl-empty"><b>No deals match these filters</b><p>Try another category or price range.</p><button type="button" class="ppx-btn ppx-btn-ghost" data-dl-reset>Clear filters</button></div>`:'';
   return `<div class="ppx-product ppx-list-page container ppx-deals-page">${crumbs('Live Deals')}
     <header class="ppx-dl-head">
@@ -3667,7 +3494,7 @@ routes.deals=()=>{
   setMetaDescription('Real price drops and lowest prices across Amazon, Flipkart, Croma and more, checked by PricePulse.');
   dlRenderSale();
   dlStickUpdate();
-  dlPlacePlusCard();
+  dlPlaceProCard();
   dlMarkSeen();setTimeout(updateDealsBadge,50);
   document.querySelectorAll('.category-nav .deals-nav').forEach(b=>b.classList.add('is-current'));
   /* V225: the top category bar mirrors the Deals filter (nothing highlighted for All) */
@@ -3722,25 +3549,25 @@ pageView.addEventListener('change',e=>{
   dlState[s.dataset.dlSelect]=s.value;
   dlRerender();
 });
-/* V227: one Plus card in the Deals grid, right after the first row (not on every deal card) */
-function dlPlacePlusCard(){
-  document.querySelectorAll('.ppx-dl-pluscard').forEach(e=>e.remove());
-  try{if(dlPlusActive())return;}catch(_){}
+/* V227: one Pro card in the Deals grid, right after the first row (not on every deal card) */
+function dlPlaceProCard(){
+  document.querySelectorAll('.ppx-dl-procard').forEach(e=>e.remove());
+  try{if(dlProActive())return;}catch(_){}
   const grids=[...document.querySelectorAll('.ppx-deals-page .ppx-dl-sec:not([data-dl-sec="early"]) .ppx-dl-grid')];if(!grids.length)return;
   const colsOf=g=>Math.max(1,getComputedStyle(g).gridTemplateColumns.split(' ').filter(Boolean).length);
   /* the first full row on the page; if no section fills a row, the end of the first section */
   const grid=grids.find(g=>g.children.length>colsOf(g))||grids[0];
   const cols=colsOf(grid);
   const kids=[...grid.children];
-  const a=document.createElement('a');a.className='ppx-dl-pluscard is-story';a.href='#/plus';
-  a.innerHTML=plusStoryHTML();
-  plusStorySale(a);
+  const a=document.createElement('a');a.className='ppx-dl-procard is-story';a.href='#/pro';
+  a.innerHTML=proStoryHTML();
+  proStorySale(a);
   const at=Math.min(cols,kids.length);
   if(at>=kids.length)grid.appendChild(a);else grid.insertBefore(a,kids[at]);
 }
-/* V228: the Plus card tells a 4-scene story (pure CSS animation, real products and prices):
+/* V228: the Pro card tells a 4-scene story (pure CSS animation, real products and prices):
    1 "Is this the lowest price?"  2 lowest-ever price unlocks  3 price-drop alert  4 sale access */
-function plusStoryHTML(){
+function proStoryHTML(){
   let rows=[];try{rows=dlRows().filter(r=>Number.isFinite(r.price));}catch(_){}
   const withLow=rows.map(r=>{const ser=lowestSeries(r.p.id);if(ser.length<3)return null;const m=ser.reduce((x,y)=>y.price<x.price?y:x,ser[0]);return {r,low:Math.min(m.price,r.price),t:m.price<=r.price?m.time:Date.now()};}).filter(Boolean)
     .sort((x,y)=>((y.low<y.r.price)-(x.low<x.r.price))||((y.r.price-y.low)-(x.r.price-x.low))||((y.r.score??0)-(x.r.score??0))); /* best example: lowest-ever below today's price */
@@ -3754,19 +3581,19 @@ function plusStoryHTML(){
   const s2=ex?`<span class="pcs-prod">${img(ex.r)}<span><em>${H(short(ex.r.p.name))}</em><span class="pcs-low">Lowest ever <span class="pcs-swap"><span class="pcs-blur">₹•,•••</span><strong class="pcs-reveal">${M(ex.low)} · ${H(fmtD(ex.t))}</strong></span></span></span></span>`:'';
   const s3=drop?`<span class="pcs-notif"><span class="pcs-bell">${ICON.bell||'🔔'}</span><span><strong>Price dropped!</strong><em>${H(short(drop.p.name))} is now ${M(drop.price)}</em></span></span>`:'';
   return `<span class="pcs-prog" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-    <span class="pcs-top"><span class="pc-crown">${ICON.crown}</span><span class="pcs-brand"><span class="pc-eyebrow">PRICEPULSE PLUS</span><span class="pcs-price">₹99/year · under ₹9/month</span></span></span>
+    <span class="pcs-top"><span class="pc-crown">${ICON.star}</span><span class="pcs-brand"><span class="pc-eyebrow">PRICEPULSE PRO</span><span class="pcs-price">${ppPlanKit.hook()} · or ${ppPlanKit.low()}/month yearly</span></span></span>
     <span class="pcs-stage" aria-hidden="true">
       <span class="pcs-scene s1"><small>Before you buy</small><b>Is this really the lowest price?</b>${s1}</span>
-      <span class="pcs-scene s2"><small>Plus shows you</small><b>See the lowest-ever price</b>${s2}</span>
-      <span class="pcs-scene s3"><small>Never miss a drop</small><b>Get 3× more price alerts</b>${s3}</span>
+      <span class="pcs-scene s2"><small>Pro shows you</small><b>See the lowest-ever price</b>${s2}</span>
+      <span class="pcs-scene s3"><small>Never miss a drop</small><b>Unlimited price alerts</b>${s3}</span>
       <span class="pcs-scene s4"><small>Big sales</small><b>Sale deals, before everyone else</b><span class="pcs-sale"><span class="pcs-bolt">⚡</span><span class="pcs-sale-t">Early access to sale deals</span></span></span>
     </span>
-    <span class="pcs-list"><span>🔓 Lowest-ever price on every product</span><span>🔔 3× more price alerts</span><span>⚡ Sale deals first</span></span>
+    <span class="pcs-list"><span>🔓 Lowest-ever price on every product</span><span>🔔 Unlimited price alerts</span><span>⚡ Sale deals first</span></span>
     ${nLow?`<span class="pcs-stat"><i></i><b>${nLow}</b> ${nLow===1?'product is at its':'products are at their'} lowest price right now</span>`:''}
-    <span class="pc-cta">Get Plus · ₹99/year <span aria-hidden="true">→</span></span>
-    <span class="sr-only">PricePulse Plus, ₹99 a year: lowest-ever price on every product, 3 times more price alerts, early access to sale deals.</span>`;
+    <span class="pc-cta">Get Pro · ${ppPlanKit.hook()} <span aria-hidden="true">→</span></span>
+    <span class="sr-only">PricePulse Pro, ${ppPlanKit.hook()}: lowest-ever price on every product, unlimited price alerts, early access to sale deals.</span>`;
 }
-async function plusStorySale(card){
+async function proStorySale(card){
   try{
     if(typeof PPData==='undefined'||!PPData.saleEvents)return;
     const evs=await PPData.saleEvents();const now=Date.now();
@@ -3776,7 +3603,7 @@ async function plusStorySale(card){
     t.innerHTML=`${H(ev.title)} <em>${live?'Ends in':'Starts in'} ${H(typeof fmtLeft==='function'?fmtLeft((live?ev.e:ev.s)-now):'')}</em>`;
   }catch(_){}
 }
-let dlPlusRz=0;window.addEventListener('resize',()=>{if(document.body.dataset.ppPage!=='deals')return;clearTimeout(dlPlusRz);dlPlusRz=setTimeout(dlPlacePlusCard,200);});
+let dlProRz=0;window.addEventListener('resize',()=>{if(document.body.dataset.ppPage!=='deals')return;clearTimeout(dlProRz);dlProRz=setTimeout(dlPlaceProCard,200);});
 /* V226: prices / history / catalog arrive after the page opens (Supabase, admin edits):
    refresh an open Deals page in place, keeping the reader's spot */
 let dlDataT=0;
@@ -3825,7 +3652,7 @@ window.ppDealsRows=dlRows;window.ppDlIcons=DL_ICO;
    The card is a quick decision tool; the product page keeps the full detail.
    Card only:  verdict (buy / wait / fair) · mini 30-day trend · top-3 store ladder
                · one-tap Buy at the cheapest store · one-tap alert at a smart price
-               · Plus insight (blurred for free users) · Add to compare (up to 3)
+               · Pro insight (blurred for free users) · Add to compare (up to 3)
    Product page: full history chart, every store, offers, details.
    Everything comes from verified prices + history, so the store API fills it later.
    ===================================================================== */
@@ -3855,7 +3682,9 @@ function pcData(p){
   const days=ins.days||0;
   const spread=offers.length>=2?offers[offers.length-1].price-offers[0].price:0;
   let v;
-  if(price==null)v={k:'pending',t:'PRICE BEING VERIFIED'};
+  /* 4 Dec 2026 (Q10): no in-stock store and a store says out of stock (verified or Admin listing) = out of stock, not "being verified" */
+  const oos=price==null&&!(st.inStock||[]).length&&(()=>{try{return (ppCatalogOffersForProduct(p.id,p.btn.dataset)||[]).some(o=>o.availability==='out_of_stock'||(o.availability!=='in_stock'&&o.listingStatus==='out_of_stock'));}catch(_){return false;}})();
+  if(price==null)v=oos?{k:'pending',t:'OUT OF STOCK'}:{k:'pending',t:'PRICE BEING VERIFIED'};
   else if(series.length>=3){
     if(price<=min&&max>min&&days>=7)v={k:'buy',t:`BUY NOW · LOWEST IN ${days} DAYS`};
     else if(drop>0&&(an?.score??0)>=60)v={k:'buy',t:`BUY NOW · JUST DROPPED ${M(drop)}`};
@@ -3875,8 +3704,8 @@ function pcData(p){
   const target=price!=null?(v.k==='wait'&&min<price?min:pcRound(price*.95)):null;
   const tipRaw=String(ppDealsCfg?.tips?.[p.id]||ppDealsCfg?.insights?.[p.id]||'').trim();const tci=tipRaw.indexOf(':');const tip=tci>0?tipRaw.slice(tci+1).trim():tipRaw;const tipLabel=tci>0?tipRaw.slice(0,tci).trim():'PricePulse tip';
   const allMin=series.length>=3?series.reduce((a,s)=>s.price<a.price?s:a,series[0]):null;
-  const plus=tip?{l:tipLabel,v:tip}:allMin?{l:'Lowest ever',v:`${M(Math.min(allMin.price,price??Infinity))} · ${pcDate(allMin.time)}`}:null;
-  return {p,b,price,offers,low,sav,series:(s30.length>=2?s30:series),an,drop,min,max,days,spread,v,chg,target,plus,store:low?.name||'',url:dlOfferUrl(low),stores:Math.max((st.offers||[]).length,b.stores||0),photo:photoOf(p),variant:pcVariant(p)};
+  const pro=tip?{l:tipLabel,v:tip}:allMin?{l:'Lowest ever',v:`${M(Math.min(allMin.price,price??Infinity))} · ${pcDate(allMin.time)}`}:null;
+  return {p,b,price,offers,low,sav,series:(s30.length>=2?s30:series),an,drop,min,max,days,spread,v,chg,target,pro,oos,store:low?.name||'',url:dlOfferUrl(low),stores:Math.max((st.offers||[]).length,b.stores||0),photo:photoOf(p),variant:pcVariant(p)};
 }
 function pcVariant(p){
   try{const c=typeof ppCatalogProduct==='function'?ppCatalogProduct(p.id):null;const parts=[c?.variant,c?.model_code].filter(Boolean);if(parts.length)return parts.join(' · ');}catch(_){}
@@ -3903,8 +3732,8 @@ function pcSpark(d){
   /* V279 (L10): points for the hover tooltip (polish-v279.js) */
   const ptsAttr=H(JSON.stringify({t0,t1,lo,hi,T,B,Hh,p:ser.map(q=>[q.time,q.price])}));
   return `<div class="ppx-pc-chart pp-xc-mini" data-pp-pts="${ptsAttr}" aria-label="Price trend, ${H(lbl)}, average ${H(M(Math.round(avg)))}"><svg viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none" aria-hidden="true"><defs>
-    <linearGradient id="${gid}l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}"><stop offset="0" stop-color="#F06A6E"/><stop offset="${off}" stop-color="#E8B954"/><stop offset="1" stop-color="#3DDC97"/></linearGradient>
-    <linearGradient id="${gid}a" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${Hh}"><stop offset="0" stop-color="#F06A6E" stop-opacity=".2"/><stop offset="${off}" stop-color="#E8B954" stop-opacity=".12"/><stop offset="1" stop-color="#3DDC97" stop-opacity=".02"/></linearGradient></defs>
+    <linearGradient id="${gid}l" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${yBot.toFixed(1)}"><stop offset="0" stop-color="#E5484D"/><stop offset="${off}" stop-color="#E8B954"/><stop offset="1" stop-color="#18D49D"/></linearGradient>
+    <linearGradient id="${gid}a" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${yTop.toFixed(1)}" y2="${Hh}"><stop offset="0" stop-color="#E5484D" stop-opacity=".2"/><stop offset="${off}" stop-color="#E8B954" stop-opacity=".12"/><stop offset="1" stop-color="#18D49D" stop-opacity=".02"/></linearGradient></defs>
     <path d="${line} V${Hh} H0 Z" fill="url(#${gid}a)"/>
     <line x1="0" x2="${W}" y1="${yAvg.toFixed(1)}" y2="${yAvg.toFixed(1)}" class="avg" vector-effect="non-scaling-stroke"/>
     <path d="${line}" fill="none" stroke="url(#${gid}l)" stroke-width="2.2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><i style="left:calc(100% - 5px);top:calc(${(lastY/Hh*100).toFixed(2)}% - 5px)"></i><span>${H(lbl)}</span><em class="pp-xc-avg">avg ${H(M(Math.round(avg)))}</em></div>`;
@@ -3916,7 +3745,7 @@ function pcLadder(d){
 }
 const PC_SVG={bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M10 20h4"/></svg>',
   heart:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3 10.6 19C5.5 14.4 2.5 11.5 2.5 7.8A5.3 5.3 0 0 1 12 4.5a5.3 5.3 0 0 1 9.5 3.3c0 3.7-3 6.6-8.1 11.2Z"/></svg>',
-  crown:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 18 5 7l5 5 2-7 2 7 5-5 2 11z"/></svg>',
+  star:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8l2.72 5.51 6.08.88-4.4 4.29 1.04 6.06L12 16.68l-5.44 2.86 1.04-6.06-4.4-4.29 6.08-.88L12 2.8z"/></svg>',
   cmp:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="4" width="7" height="16" rx="2"/><rect x="13.5" y="4" width="7" height="16" rx="2"/></svg>'};
 var ppCmpIcon=PC_SVG.cmp;
 /* V224: on narrow cards (4 per row) the 'BUY NOW · ' prefix hides via a container query, the rest stays */
@@ -3925,19 +3754,19 @@ function pcHTML(d,opts={}){
   const id=d.p.id,eid=encodeURIComponent(id),saved=pcSaved(id),inCmp=pcCmp.includes(id);
   const cat=[catLabel(d.p.category),d.p.brand].filter(Boolean).join(' · ');
   const score=d.an?`<span class="ppx-pc-score" style="--s:${d.an.score}" role="img" aria-label="Deal score ${d.an.score} of 100"><b>${d.an.score}</b><small>SCORE</small></span>`:'';
-  const plusOn=dlPlusActive();
-  const plus=d.plus?`<a class="ppx-pc-plus${plusOn?' is-open':''}" href="${plusOn?`#/product/${eid}`:'#/plus'}"><span class="c">${PC_SVG.crown}</span><span class="t">${H(d.plus.l)}: <b${plusOn?'':' class="is-lock" aria-hidden="true"'}>${plusOn?H(d.plus.v):'₹••,••• · ••••'}</b></span><span class="u">${plusOn?'Plus':'Unlock · Plus'}</span></a>`:
-    (d.price!=null?`<a class="ppx-pc-plus is-pitch" href="#/plus"><span class="c">${PC_SVG.crown}</span><span class="t"><span class="ppx-pc-long">Plus: 3× more price alerts + early sale deals</span><span class="ppx-pc-short">Plus: 3× alerts + early deals</span></span><span class="u">₹99/yr</span></a>`:'');
+  const proOn=dlProActive();
+  const proLine=d.pro?`<a class="ppx-pc-pro${proOn?' is-open':''}" href="${proOn?`#/product/${eid}`:'#/pro'}"><span class="c">${PC_SVG.star}</span><span class="t">${H(d.pro.l)}: <b${proOn?'':' class="is-lock" aria-hidden="true"'}>${proOn?H(d.pro.v):'₹••,••• · ••••'}</b></span><span class="u">${proOn?'Pro':'Unlock · Pro'}</span></a>`:
+    (d.price!=null?`<a class="ppx-pc-pro is-pitch" href="#/pro"><span class="c">${PC_SVG.star}</span><span class="t"><span class="ppx-pc-long">Pro: unlimited price alerts + early sale deals</span><span class="ppx-pc-short">Pro: unlimited alerts + early deals</span></span><span class="u">${ppPlanKit.hook()}</span></a>`:'');
   const buy=d.url&&d.price!=null&&d.v.k!=='wait'?ppAffiliateUrl(d.url).url:'';
   const main=buy?`<a class="ppx-pc-buy" href="${H(buy)}" target="_blank" rel="sponsored noopener noreferrer" data-product-id="${H(id)}">Buy on ${H(d.store)} <span aria-hidden="true">↗</span></a>`:
     d.target?`<button type="button" class="ppx-pc-buy is-alert" data-pc-alert="${H(id)}" data-pc-target="${d.target}">${PC_SVG.bell}Alert me at ${M(d.target)}</button>`:
     `<a class="ppx-pc-buy is-alert" href="#/product/${eid}">Compare prices →</a>`;
-  const lock=opts.locked?`<div class="ppx-pc-lock"><span>${PC_SVG.crown}</span><b>Plus early access</b><small>Opens for everyone ${dlLeft(opts.earlyUntil||0)}</small><a class="ppx-pc-buy" href="#/plus">Unlock with Plus · ₹99/yr</a></div>`:'';
+  const lock=opts.locked?`<div class="ppx-pc-lock"><span>${PC_SVG.star}</span><b>Pro early access</b><small>Opens for everyone ${dlLeft(opts.earlyUntil||0)}</small><a class="ppx-pc-buy" href="#/pro">Unlock with Pro · ${ppPlanKit.hook()}</a></div>`:'';
   return `<div class="ppx-pc is-${d.v.k}${opts.locked?' is-locked':''}" data-pc-id="${H(id)}"><div class="ppx-pc-in">
     <div class="ppx-pc-top"><span class="ppx-pc-verdict"><i></i>${pcVerdictHTML(d.v.t)}</span><span class="ppx-pc-icons"><button type="button" class="ppx-pc-ib" data-pc-alert="${H(id)}" ${d.target?`data-pc-target="${d.target}"`:''} aria-label="Price alert for ${H(d.p.name)}">${PC_SVG.bell}</button><button type="button" class="ppx-pc-ib is-heart${saved?' is-on':''}" data-pc-heart="${H(id)}" aria-pressed="${saved}" aria-label="${saved?'Remove from':'Add to'} wishlist">${PC_SVG.heart}</button></span></div>
     <a class="ppx-pc-prod" href="#/product/${eid}"><span class="ph ${ppxGlobalImg(d.p.id,d.photo).surface}">${ppxGlobalImg(d.p.id,d.photo).img}</span><span class="nm"><small>${H(cat)}</small><b>${H(d.p.name)}</b>${d.variant?`<em>${H(d.variant)}</em>`:''}</span>${score}</a>
-    ${d.price!=null?`<div class="ppx-pc-price"><div><b>${M(d.price)}</b>${d.sav?.mrp?`<s>${M(d.sav.mrp)}</s>`:''}${cbSpan(d.store,d.price,d.p.category,'tag',d.p.id)}</div>${d.chg?`<div class="chg is-${d.chg.c}">${H(d.chg.a)}<small>${H(d.chg.b)}</small></div>`:''}</div>`:`<div class="ppx-pc-pending"><i></i>We are checking ${d.stores} ${d.stores===1?'store':'stores'} for this product</div>`}
-    ${opts.meter?(()=>{const m=ppMeterHTML(d.price,lowestSeries(d.p.id),d.store,'is-card');return m?`<div class="ppx-pc-meter">${m}</div>`:'';})():pcSpark(d)}${pcLadder(d)}${opts.withPlus?plus:''}
+    ${d.price!=null?`<div class="ppx-pc-price"><div><b>${M(d.price)}</b>${d.sav?.mrp?`<s>${M(d.sav.mrp)}</s>`:''}${cbSpan(d.store,d.price,d.p.category,'tag',d.p.id)}</div>${d.chg?`<div class="chg is-${d.chg.c}">${H(d.chg.a)}<small>${H(d.chg.b)}</small></div>`:''}</div>`:(d.oos?`<div class="ppx-pc-pending is-oos"><i></i>Out of stock at ${d.stores===1?'its store':`all ${d.stores} stores`} right now</div>`:`<div class="ppx-pc-pending"><i></i>We are checking ${d.stores} ${d.stores===1?'store':'stores'} for this product</div>`)}
+    ${opts.meter?(()=>{const m=ppMeterHTML(d.price,lowestSeries(d.p.id),d.store,'is-card');return m?`<div class="ppx-pc-meter">${m}</div>`:'';})():pcSpark(d)}${pcLadder(d)}${opts.withPro?proLine:''}
     <div class="ppx-pc-btns">${main}<a class="ppx-pc-cmp" href="#/product/${eid}">Details</a></div>
     <div class="ppx-pc-meta"><span><i></i>${d.price!=null?(d.stores>d.offers.length&&d.offers.length?`${d.stores} stores · ${d.stores-d.offers.length} out of stock`:`${d.offers.length||d.stores} ${(d.offers.length||d.stores)===1?'store':'stores'} verified`):`${d.stores} ${d.stores===1?'store':'stores'} listed`}${d.offers.length>3?` · <b class="ppx-pc-more">+${d.offers.length-3} more</b>`:''}</span>${d.price!=null?`<button type="button" class="ppx-pc-add${inCmp?' is-on':''}" data-pc-cmp="${H(id)}" aria-pressed="${inCmp}">${PC_SVG.cmp}${inCmp?'Added':'Compare'}</button>`:''}</div>
   </div>${lock}</div>`;
@@ -3945,17 +3774,20 @@ function pcHTML(d,opts={}){
 window.ppPremiumCardHTML=p=>pcHTML(pcData(p));
 /* Home: render inside each existing .deal-card (filters, search and wishlist keep working) */
 function pcMountHome(){
-  const grid=document.getElementById('dealGrid');if(!grid)return;
-  productIndex().forEach(p=>{
+  const grid=document.getElementById('dealGrid');if(!grid)return;let liveChanged=false;
+  productIndex(true).forEach(p=>{
     const card=p.card;if(!card||!grid.contains(card))return;
+    if(typeof ppLivePricesReady!=='undefined'&&ppLivePricesReady&&typeof ppRetailerStripState==='function'){let n=0;try{n=(ppRetailerStripState(p.btn.dataset,p.id).inStock||[]).length;}catch(_){n=2;}if(card.classList.contains('pp-not-live')!==(n<2)){card.classList.toggle('pp-not-live',n<2);liveChanged=true;}}
     card.classList.add('ppx-pc-host');
     let slot=card.querySelector(':scope > .ppx-pc-slot');
     if(!slot){slot=document.createElement('div');slot.className='ppx-pc-slot';card.appendChild(slot);}
     const d=pcData(p);
-    const sig=[d.price,d.v.t,d.an?.score,d.offers.map(o=>o.name+o.price).join(','),pcSaved(p.id),pcCmp.includes(p.id),d.plus?.v,dlPlusActive(),d.photo].join('|');
+    card.classList.toggle('pp-oos',!!d.oos);/* list order: out of stock last (hlApplyCap) */
+    const sig=[d.oos,d.price,d.v.t,d.an?.score,d.offers.map(o=>o.name+o.price).join(','),pcSaved(p.id),pcCmp.includes(p.id),d.pro?.v,dlProActive(),d.photo].join('|');
     if(slot.dataset.sig===sig)return;
     slot.dataset.sig=sig;slot.innerHTML=pcHTML(d,{}); /* V276 (P9): same card as the Deals page, no High/Low slider (it stays on the product page) */
   });
+  if(liveChanged&&typeof tabCounts==='function')tabCounts();/* the category counts leave out products that are not live */
 }
 function pcDecorateSection(){
   const sec=document.getElementById('deals');if(!sec||sec.dataset.pcDone)return;sec.dataset.pcDone='1';
@@ -4046,6 +3878,7 @@ routes.compare=(param)=>{
   const ids=String(param||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,3);
   const ps=ids.map(id=>productIndex().find(p=>p.id===id)).filter(Boolean);
   const ds=ps.map(pcData);
+  if(ps.length>=2&&typeof window.ppMaybeStartTrial==='function')void window.ppMaybeStartTrial();   /* first compare starts the free month of Pro */
   const best=(f,lowWins=true)=>{const vals=ds.map(f).filter(Number.isFinite);if(vals.length<2)return null;return lowWins?Math.min(...vals):Math.max(...vals);};
   const bp=best(d=>d.price),bs=best(d=>d.an?.score,false),bl=best(d=>d.series.length>=3?d.min:NaN);
   const row=(label,cells)=>`<div class="ppx-cmpx-row"><span class="ppx-cmpx-h">${label}</span>${cells.join('')}</div>`;
@@ -4096,7 +3929,7 @@ function ccCard(p,brand,listings){
   art.dataset.brand=String(p.brand_slug||'');art.dataset.category=cat;
   art.dataset.stores=ls.map(l=>ppKey(l.store?.name||l.store_slug)).join(' ');
   art.dataset.search=[p.name,brand?.name,p.model_code,p.variant,cat,catLabel(cat),...ls.map(nm)].filter(Boolean).join(' ').toLowerCase();
-  const img=p.image_url||p.live_image_url||'';
+  const img=ppImgMirror(p.image_url||p.live_image_url||'');
   art.innerHTML=`<div class="card-top"><img alt="${H(brand?.name||'')} logo" class="product-brand-logo pp-card-brand-box" src="${H(brand?.logo_url||'')}"${brand?.logo_url?'':' hidden'}/><span class="discount amazon-badge">COMPARE &amp; SAVE</span><button class="heart" data-id="${H(p.product_id)}" type="button">♡</button></div>
     <div class="product-media product-media-real"><img alt="${H(p.name)}" class="product-photo" decoding="async" loading="lazy" src="${H(img||ccPlaceholder(cat))}"${img?'':' data-pp-placeholder="1"'}/></div>
     <h3>${H(p.name)}</h3><div class="pp-card-rating"></div><div class="pp-card-meta"></div><div class="pp-card-variant">${H([p.variant,p.model_code].filter(Boolean).join(' · '))}</div>
@@ -4219,11 +4052,16 @@ function hlApplyCap(){
   ranked.forEach(({p})=>{if(p.card.parentElement===grid)grid.appendChild(p.card);});
   const reordered=ordBefore!==[...grid.children].map(c=>c.querySelector('.heart')?.dataset.id||'').join('|');
   const quiet=hlFiltersQuiet();
+  /* 4 Dec 2026 (user): not-live products (fewer than 2 stores in stock) stay off the home grid, category tabs, deals and picks,
+     but search / brand / store results show every product: live first, then 1 store in stock, then out of stock (tag on the card) */
+  grid.toggleAttribute('data-pp-all',!quiet);
+  grid.querySelectorAll('.deal-card.pp-not-live[data-pp-cap]').forEach(c=>c.removeAttribute('data-pp-cap'));/* the top-N cap is for live cards only (a card that went not-live kept its old cap) */
+  if(!quiet)[...grid.children].filter(c=>c.classList.contains('pp-not-live')).sort((a,b)=>a.classList.contains('pp-oos')-b.classList.contains('pp-oos')).forEach(c=>grid.appendChild(c));
   if(quiet)window.ppDxPin=null;
   let shown=0;
   const TOP=homeTop();
   ranked.forEach(({p})=>{const c=p.card;if(!c.hidden&&quiet){shown++;c.toggleAttribute('data-pp-cap',shown>TOP);}else c.removeAttribute('data-pp-cap');});
-  const visible=ranked.filter(({p})=>!p.card.hidden).length;
+  const visible=quiet?ranked.filter(({p})=>!p.card.hidden).length:ppShownCards().length;
   let more=document.getElementById('ppxSeeAll');
   if(quiet&&visible>TOP){
     if(!more){more=document.createElement('div');more.id='ppxSeeAll';more.className='ppx-seeall';grid.after(more);}
@@ -4239,7 +4077,7 @@ function hlApplyCap(){
 }
 function hlDots(grid,on){
   let dots=document.getElementById('ppxSwipeDots');
-  const cards=[...grid.children].filter(c=>c.classList.contains('deal-card')&&!c.hidden&&!c.hasAttribute('data-pp-cap'));
+  const cards=ppShownCards().filter(c=>!c.hasAttribute('data-pp-cap'));
   if(!on||cards.length<2){dots?.remove();return;}
   if(!dots){dots=document.createElement('div');dots.id='ppxSwipeDots';dots.className='ppx-swipe-dots';dots.setAttribute('aria-hidden','true');grid.after(dots);}
   const paint=()=>{const w=cards[0].getBoundingClientRect().width+12;const i=Math.min(cards.length-1,Math.max(0,Math.round(grid.scrollLeft/(w||1))));dots.innerHTML=cards.map((_,k)=>`<i class="${k===i?'is-on':''}"></i>`).join('')+`<small>${i+1} / ${cards.length}</small>`;};
@@ -4268,7 +4106,7 @@ function hlRows(){
   let host=document.getElementById('ppxRows');
   if(!host){host=document.createElement('section');host.id='ppxRows';host.className='ppx-rows';deals.after(host);}
   const quiet=hlFiltersQuiet();
-  const top=new Set([...document.querySelectorAll('#dealGrid .deal-card:not([data-pp-cap])')].filter(c=>!c.hidden).map(c=>c.querySelector('.heart')?.dataset.id));
+  const top=new Set([...document.querySelectorAll('#dealGrid .deal-card:not([data-pp-cap]):not(.pp-not-live)')].filter(c=>!c.hidden).map(c=>c.querySelector('.heart')?.dataset.id));
   const all=productIndex().map(p=>{let d=null;try{d=pcData(p);}catch(_){}return {p,d};});
   const rows=[];let grid=null;
   if(quiet&&hlCat==='all'){
@@ -4326,7 +4164,7 @@ function hlRows(){
         const lines=[`<div><span>Price on ${H(t.store||'')}</span><b>${M(t.price)}</b></div>`,t.disc?`<div class="g"><span>Discount from MRP</span><b>${M(t.disc)}</b></div>`:'',t.off?`<div class="g"><span>Coupons + bank offers</span><b>−${M(t.off)}</b></div>`:'',t.cb?`<div class="g"><span>Cashback</span><b>−${M(t.cb)}</b></div>`:''].join('');
         return `<div class="ppx-row pp-lens-feature" data-row="total"><div class="ppx-row-head"><div><h3>${H(r.title)}</h3><small>${H(r.sub)}</small></div>${see}</div>
           <div class="pp-lf-body"><div class="pp-ts">
-            <div class="pp-ts-l"${(()=>{const c=dxColor(String(t.store||'').toLowerCase().replace(/[^a-z0-9]/g,''));return c?` style="--c:${c}"`:' style="--c:#B8862B" data-ppx-autotint="1"';})()}><span class="pp-ts-st">${ic?`<img src="${H(ic)}" alt="" loading="lazy">`:`<b aria-hidden="true">${H(String(t.store||'?').charAt(0))}</b>`}<span><b>${H(t.store||'')}</b><small>Best total price here</small></span></span>
+            <div class="pp-ts-l"${(()=>{const c=dxColor(String(t.store||'').toLowerCase().replace(/[^a-z0-9]/g,''));return c?` style="--c:${c}"`:' style="--c:#8A6514" data-ppx-autotint="1"';})()}><span class="pp-ts-st">${ic?`<img src="${H(ic)}" alt="" loading="lazy">`:`<b aria-hidden="true">${H(String(t.store||'?').charAt(0))}</b>`}<span><b>${H(t.store||'')}</b><small>Best total price here</small></span></span>
               <a class="pp-ts-ph" href="${ph}" aria-label="${H(f.p.name)} details"><span class="ph">${f.d.photo?`<img src="${H(f.d.photo)}" alt="" loading="lazy">`:''}</span></a></div>
             <div class="pp-ts-r"><div class="pp-ts-hd"><span class="pp-ts-tag">★ BIGGEST TOTAL SAVING</span>${f.p.brand?`<span class="pp-ts-br">${H(f.p.brand)}</span>`:''}<a class="pp-ts-nm" href="${ph}" title="${H(f.p.name)}">${H(f.p.name)}</a></div>
               <span class="pp-ts-tot">Save ${t.cb?'up to ':''}${M(t.sum)} in total${mrp?`<small>MRP ${M(mrp)}</small>`:''}</span>
@@ -4628,7 +4466,7 @@ route();
 (function(){
   const KEY='ppx_ext_from_v249';
   const read=()=>{try{const v=JSON.parse(sessionStorage.getItem(KEY)||'null');return v&&Date.now()-v.t<15*60*1000?v:null;}catch(_){return null;}};
-  if(!document.getElementById('ppxFromStyle')){const st=document.createElement('style');st.id='ppxFromStyle';st.textContent=`.ppx-store.ppx-from{outline:2px solid #E8B954;outline-offset:2px;box-shadow:0 0 0 6px rgba(232,185,84,.18)}.ppx-from-note{display:block;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#FFF7E2;color:#5B4612;font-size:13px;font-weight:600}`;document.head.appendChild(st);}
+  if(!document.getElementById('ppxFromStyle')){const st=document.createElement('style');st.id='ppxFromStyle';st.textContent=`.ppx-store.ppx-from{outline:2px solid #E8B954;outline-offset:2px;box-shadow:0 0 0 6px rgba(232,185,84,.18)}.ppx-from-note{display:block;margin:0 0 10px;padding:8px 12px;border-radius:10px;background:#FFF6DF;color:#8A6514;font-size:13px;font-weight:600}`;document.head.appendChild(st);}
   function check(){
     const m=(location.hash||'').match(/^#\/product\/([^?]+)\?(?:.*&)?from=([a-z ]{2,30})(?:&|$)/i);
     if(!m)return;

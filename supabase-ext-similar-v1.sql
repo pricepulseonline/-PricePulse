@@ -32,7 +32,7 @@ as $$
     where length(w) >= 4
   ),
   d as (
-    select c.product_id, p.name, p.image_url, c.retailer, c.price,
+    select c.product_id, p.name, public.pp_photo_of(p) as image_url, c.retailer, c.price,   -- 6 Dec 2026: same photo as the site (supabase-ext-photos-site-v1.sql first)
            (p.category is not null and p.category = (select category from me)) as same_cat,
            (select count(*) from words wd where lower(p.name) like '%' || wd.w || '%') as hits
     from cur c

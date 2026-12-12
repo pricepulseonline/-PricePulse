@@ -15,7 +15,7 @@
       clean:(u,k)=>{try{const x=new URL(u);return `https://www.flipkart.com${x.pathname}?pid=${k}`;}catch(_){return '';}},search:q=>`https://www.flipkart.com/search?q=${encodeURIComponent(q)}`}
   };
   let tab='missing',q='';
-  const msg=(t,bad)=>{const el=$('ppFuMsg');if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e';}};
+  const msg=(t,bad)=>{const el=$('ppFuMsg');if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F';}};
   const prod=id=>(typeof products!=='undefined'&&products.find(p=>p.id===id))||null;
   const keyOf=l=>{const s=STORES[l.store_slug];return s?(s.key(l.direct_url||'')||s.key(l.affiliate_url||'')):'';};
 
@@ -31,7 +31,7 @@
       <div class="pp-deals-guidance"><b>How:</b> press <b>Open product</b>, copy the address from the browser bar (it has <b>/dp/B0…</b> on Amazon or <b>pid=…</b> on Flipkart), paste it and press <b>Save</b>. Saving also marks the link as checked by you, so make sure it is the same model, RAM / storage and colour. Your affiliate link is not changed.</div>`;
     const anchor=$('ppLinkFixAdmin');
     if(anchor&&anchor.parentNode===host)anchor.after(wrap);else host.prepend(wrap);
-    if(!$('ppFuStyle')){const st=document.createElement('style');st.id='ppFuStyle';st.textContent=`.pp-fu-row{flex-wrap:wrap;gap:10px}.pp-fu-row h3{font-size:15px}.pp-fu-url{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#64756e}.pp-fu-edit{flex:1 1 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pp-fu-edit input{flex:1 1 260px;min-width:0;height:36px;padding:0 10px;border:1px solid #dce9e4;border-radius:9px}.pp-fu-actions{display:flex;gap:8px;flex-wrap:wrap}.pp-fu-actions a{font-weight:700;color:#13805A;text-decoration:none;align-self:center}.pp-fu-key{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#e3f5ec;color:#13805A;margin-left:6px}`;document.head.appendChild(st);}
+    if(!$('ppFuStyle')){const st=document.createElement('style');st.id='ppFuStyle';st.textContent=`.pp-fu-row{flex-wrap:wrap;gap:10px}.pp-fu-row h3{font-size:15px}.pp-fu-url{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#5B655F}.pp-fu-edit{flex:1 1 100%;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pp-fu-edit input{flex:1 1 260px;min-width:0;height:36px;padding:0 10px;border:1px solid #E1E6E3;border-radius:9px}.pp-fu-actions{display:flex;gap:8px;flex-wrap:wrap}.pp-fu-actions a{font-weight:700;color:#148362;text-decoration:none;align-self:center}.pp-fu-key{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:#EAFBF6;color:#148362;margin-left:6px}`;document.head.appendChild(st);}
     $('ppFuSearch').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();render();});
     wrap.addEventListener('click',onClick);
     document.querySelector('[data-admin-view="growth"]')?.addEventListener('click',()=>setTimeout(render,0));

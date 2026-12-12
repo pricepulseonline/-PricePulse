@@ -1,11 +1,11 @@
 -- ============================================================================
--- PricePulse V78.8.141 — FINAL Plus + Wallet + Referral + Rewards + Vouchers
+-- PricePulse V78.8.141 — FINAL Pro + Wallet + Referral + Rewards + Vouchers
 -- One-file production backend migration.
 -- Base UI: V78.8.140 (approved/locked).
 --
 -- IMPORTANT
--- 1) Run THIS file only for the Plus/Wallet stack. Do not separately run the
---    older supabase-plus-membership-v*.sql or supabase-wallet-rewards-v*.sql
+-- 1) Run THIS file only for the Pro/Wallet stack. Do not separately run the
+--    older supabase-pro-membership-v*.sql or supabase-wallet-rewards-v*.sql
 --    drafts after this migration.
 -- 2) Existing PricePulse Auth + public.pp_price_admins must already exist.
 -- 3) Browser code must never contain a service_role key.
@@ -348,11 +348,11 @@ begin
   perform public.pp_wallet_refresh_account(r.referrer_user_id);
   if r.referred_user_id is not null then perform public.pp_wallet_refresh_account(r.referred_user_id); end if;
 
-  -- If the Plus backend is installed, the first fully eligible confirmed purchase also activates
-  -- an already-claimed Plus membership for exactly 1 year. Master Plus state is unaffected.
+  -- If the Pro backend is installed, the first fully eligible confirmed purchase also activates
+  -- an already-claimed Pro membership for exactly 1 year. Master Pro state is unaffected.
   if eligible_order is not null and r.referred_user_id is not null
-     and to_regprocedure('public.pp_activate_plus_after_eligible_purchase(uuid,text)') is not null then
-    execute 'select public.pp_activate_plus_after_eligible_purchase($1,$2)' using r.referred_user_id,eligible_order;
+     and to_regprocedure('public.pp_activate_pro_after_eligible_purchase(uuid,text)') is not null then
+    execute 'select public.pp_activate_pro_after_eligible_purchase($1,$2)' using r.referred_user_id,eligible_order;
   end if;
 end;
 $$;
@@ -697,16 +697,16 @@ grant execute on function public.pp_admin_wallet_mark_voucher_used_v138(uuid) to
 
 
 -- --------------------------------------------------------------------------
--- PART B — PricePulse Plus membership + Master override
+-- PART B — PricePulse Pro membership + Master override
 -- --------------------------------------------------------------------------
--- PricePulse V78.8.131 — FINAL Plus membership backend foundation
--- Run later when the Plus UI/workflow is approved. Do NOT expose a service_role key in browser code.
+-- PricePulse V78.8.131 — FINAL Pro membership backend foundation
+-- Run later when the Pro UI/workflow is approved. Do NOT expose a service_role key in browser code.
 -- Recommended order when enabling backend data:
 --   1) existing auth/profiles + admin allowlist
 --   2) supabase-wallet-rewards-v0.1.sql (if Wallet confirmed-shopping events are used)
 --   3) this file
 
-create table if not exists public.pp_plus_memberships (
+create table if not exists public.pp_pro_memberships (
   user_id uuid primary key references auth.users(id) on delete cascade,
   status text not null default 'available' check (status in ('available','pending','active','expired')),
   claimed_at timestamptz,
@@ -718,20 +718,20 @@ create table if not exists public.pp_plus_memberships (
   updated_at timestamptz not null default now()
 );
 
-alter table public.pp_plus_memberships add column if not exists activation_source text;
-alter table public.pp_plus_memberships add column if not exists activation_ref text;
-alter table public.pp_plus_memberships add column if not exists activated_by uuid references auth.users(id) on delete set null;
+alter table public.pp_pro_memberships add column if not exists activation_source text;
+alter table public.pp_pro_memberships add column if not exists activation_ref text;
+alter table public.pp_pro_memberships add column if not exists activated_by uuid references auth.users(id) on delete set null;
 
-alter table public.pp_plus_memberships enable row level security;
+alter table public.pp_pro_memberships enable row level security;
 
-drop policy if exists "Users can read own Plus membership" on public.pp_plus_memberships;
-create policy "Users can read own Plus membership"
-on public.pp_plus_memberships for select
+drop policy if exists "Users can read own Pro membership" on public.pp_pro_memberships;
+create policy "Users can read own Pro membership"
+on public.pp_pro_memberships for select
 using (auth.uid() = user_id);
 
-drop policy if exists "Users can claim own Plus membership" on public.pp_plus_memberships;
-create policy "Users can claim own Plus membership"
-on public.pp_plus_memberships for insert
+drop policy if exists "Users can claim own Pro membership" on public.pp_pro_memberships;
+create policy "Users can claim own Pro membership"
+on public.pp_pro_memberships for insert
 with check (
   auth.uid() = user_id
   and status = 'pending'
@@ -739,9 +739,9 @@ with check (
   and expires_at is null
 );
 
-drop policy if exists "Users can move own Plus claim to pending" on public.pp_plus_memberships;
-create policy "Users can move own Plus claim to pending"
-on public.pp_plus_memberships for update
+drop policy if exists "Users can move own Pro claim to pending" on public.pp_pro_memberships;
+create policy "Users can move own Pro claim to pending"
+on public.pp_pro_memberships for update
 using (auth.uid() = user_id and status = 'available')
 with check (
   auth.uid() = user_id
@@ -751,21 +751,21 @@ with check (
 );
 
 -- Internal trusted activation primitive. It activates ONLY a pending claim and always gives exactly 1 year.
-create or replace function public.pp_activate_plus_after_eligible_purchase(target_user uuid, purchase_ref text default null)
-returns public.pp_plus_memberships
+create or replace function public.pp_activate_pro_after_eligible_purchase(target_user uuid, purchase_ref text default null)
+returns public.pp_pro_memberships
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  result public.pp_plus_memberships;
+  result public.pp_pro_memberships;
   now_ts timestamptz := now();
 begin
-  insert into public.pp_plus_memberships(user_id,status,claimed_at,activated_at,expires_at,activation_source,activation_ref,updated_at)
+  insert into public.pp_pro_memberships(user_id,status,claimed_at,activated_at,expires_at,activation_source,activation_ref,updated_at)
   values(target_user,'available',null,null,null,null,null,now_ts)
   on conflict (user_id) do nothing;
 
-  update public.pp_plus_memberships
+  update public.pp_pro_memberships
      set status='active',
          activated_at=now_ts,
          expires_at=now_ts + interval '1 year',
@@ -778,19 +778,19 @@ begin
   returning * into result;
 
   if result.user_id is null then
-    select * into result from public.pp_plus_memberships where user_id=target_user;
+    select * into result from public.pp_pro_memberships where user_id=target_user;
   end if;
   return result;
 end;
 $$;
 
 -- Customers must never be able to call the trusted activation primitive themselves.
-revoke all on function public.pp_activate_plus_after_eligible_purchase(uuid,text) from public, anon, authenticated;
-grant execute on function public.pp_activate_plus_after_eligible_purchase(uuid,text) to service_role;
+revoke all on function public.pp_activate_pro_after_eligible_purchase(uuid,text) from public, anon, authenticated;
+grant execute on function public.pp_activate_pro_after_eligible_purchase(uuid,text) to service_role;
 
 -- Optional automatic bridge: a confirmed eligible shopping reward = eligible purchase confirmed.
 -- This trigger is installed only if the Wallet transaction table already exists.
-create or replace function public.pp_plus_wallet_confirm_trigger()
+create or replace function public.pp_pro_wallet_confirm_trigger()
 returns trigger
 language plpgsql
 security definer
@@ -801,28 +801,28 @@ begin
      and coalesce(new.entry_type,'')='shopping_reward'
      and coalesce(new.amount,0)>0 then
     if tg_op='INSERT' then
-      perform public.pp_activate_plus_after_eligible_purchase(new.user_id,coalesce(new.source_ref,new.id::text));
+      perform public.pp_activate_pro_after_eligible_purchase(new.user_id,coalesce(new.source_ref,new.id::text));
     elsif old.status is distinct from 'available' then
-      perform public.pp_activate_plus_after_eligible_purchase(new.user_id,coalesce(new.source_ref,new.id::text));
+      perform public.pp_activate_pro_after_eligible_purchase(new.user_id,coalesce(new.source_ref,new.id::text));
     end if;
   end if;
   return new;
 end;
 $$;
 
-revoke all on function public.pp_plus_wallet_confirm_trigger() from public, anon, authenticated;
+revoke all on function public.pp_pro_wallet_confirm_trigger() from public, anon, authenticated;
 
 DO $$
 begin
   if to_regclass('public.pp_wallet_transactions') is not null then
-    execute 'drop trigger if exists pp_plus_activate_on_confirmed_purchase on public.pp_wallet_transactions';
-    execute 'create trigger pp_plus_activate_on_confirmed_purchase after insert or update of status on public.pp_wallet_transactions for each row execute function public.pp_plus_wallet_confirm_trigger()';
+    execute 'drop trigger if exists pp_pro_activate_on_confirmed_purchase on public.pp_wallet_transactions';
+    execute 'create trigger pp_pro_activate_on_confirmed_purchase after insert or update of status on public.pp_wallet_transactions for each row execute function public.pp_pro_wallet_confirm_trigger()';
   end if;
 end $$;
 
 -- Protected admin read helper used by Admin Dashboard.
-create or replace function public.pp_admin_get_plus_membership(target_user uuid)
-returns setof public.pp_plus_memberships
+create or replace function public.pp_admin_get_pro_membership(target_user uuid)
+returns setof public.pp_pro_memberships
 language plpgsql
 security definer
 set search_path = public
@@ -832,34 +832,34 @@ begin
     raise exception 'PricePulse admin access required';
   end if;
   return query
-  select * from public.pp_plus_memberships where user_id=target_user;
+  select * from public.pp_pro_memberships where user_id=target_user;
 end;
 $$;
-revoke all on function public.pp_admin_get_plus_membership(uuid) from public, anon;
-grant execute on function public.pp_admin_get_plus_membership(uuid) to authenticated;
+revoke all on function public.pp_admin_get_pro_membership(uuid) from public, anon;
+grant execute on function public.pp_admin_get_pro_membership(uuid) to authenticated;
 
 -- Protected manual Activate / Deactivate control for testing/support.
 -- Deactivate intentionally returns an existing claim to PENDING, so the normal account UI returns while the claim is preserved.
-create or replace function public.pp_admin_set_plus_membership(target_user uuid, make_active boolean)
-returns public.pp_plus_memberships
+create or replace function public.pp_admin_set_pro_membership(target_user uuid, make_active boolean)
+returns public.pp_pro_memberships
 language plpgsql
 security definer
 set search_path = public
 as $$
 declare
-  result public.pp_plus_memberships;
+  result public.pp_pro_memberships;
   now_ts timestamptz := now();
 begin
   if not exists(select 1 from public.pp_price_admins where user_id=auth.uid()) then
     raise exception 'PricePulse admin access required';
   end if;
 
-  insert into public.pp_plus_memberships(user_id,status,claimed_at,updated_at)
+  insert into public.pp_pro_memberships(user_id,status,claimed_at,updated_at)
   values(target_user,'pending',now_ts,now_ts)
   on conflict (user_id) do nothing;
 
   if make_active then
-    update public.pp_plus_memberships
+    update public.pp_pro_memberships
        set status='active',
            claimed_at=coalesce(claimed_at,now_ts),
            activated_at=now_ts,
@@ -871,7 +871,7 @@ begin
      where user_id=target_user
      returning * into result;
   else
-    update public.pp_plus_memberships
+    update public.pp_pro_memberships
        set status='pending',
            claimed_at=coalesce(claimed_at,now_ts),
            activated_at=null,
@@ -887,20 +887,20 @@ begin
   return result;
 end;
 $$;
-revoke all on function public.pp_admin_set_plus_membership(uuid,boolean) from public, anon;
-grant execute on function public.pp_admin_set_plus_membership(uuid,boolean) to authenticated;
+revoke all on function public.pp_admin_set_pro_membership(uuid,boolean) from public, anon;
+grant execute on function public.pp_admin_set_pro_membership(uuid,boolean) to authenticated;
 
 -- Keep stored active memberships self-consistent if time has passed.
-update public.pp_plus_memberships
+update public.pp_pro_memberships
 set status='expired',updated_at=now()
 where status='active' and expires_at is not null and expires_at<=now();
 
 -- =============================================================
--- V78.8.134 additions — selected-user identity + Master Plus control with explicit Individual Mode
+-- V78.8.134 additions — selected-user identity + Master Pro control with explicit Individual Mode
 -- Keep this file for the FINAL backend install. Do not run until the UI/workflow is approved.
 -- =============================================================
 
-create table if not exists public.pp_plus_master_control (
+create table if not exists public.pp_pro_master_control (
   id boolean primary key default true check (id = true),
   mode text not null default 'individual' check (mode in ('individual','active','inactive')),
   activated_at timestamptz,
@@ -909,14 +909,14 @@ create table if not exists public.pp_plus_master_control (
   updated_at timestamptz not null default now()
 );
 
-insert into public.pp_plus_master_control(id,mode)
+insert into public.pp_pro_master_control(id,mode)
 values(true,'individual')
 on conflict (id) do nothing;
 
-alter table public.pp_plus_master_control enable row level security;
+alter table public.pp_pro_master_control enable row level security;
 
 -- Authenticated users read the safe global mode only through this function.
-create or replace function public.pp_get_plus_master_control()
+create or replace function public.pp_get_pro_master_control()
 returns table(mode text, activated_at timestamptz, expires_at timestamptz)
 language sql
 security definer
@@ -930,14 +930,14 @@ as $$
     end as mode,
     c.activated_at,
     c.expires_at
-  from public.pp_plus_master_control c
+  from public.pp_pro_master_control c
   where c.id=true;
 $$;
-revoke all on function public.pp_get_plus_master_control() from public, anon;
-grant execute on function public.pp_get_plus_master_control() to authenticated;
+revoke all on function public.pp_get_pro_master_control() from public, anon;
+grant execute on function public.pp_get_pro_master_control() to authenticated;
 
 -- Admin-only global read helper.
-create or replace function public.pp_admin_get_plus_master_control()
+create or replace function public.pp_admin_get_pro_master_control()
 returns table(mode text, activated_at timestamptz, expires_at timestamptz)
 language plpgsql
 security definer
@@ -951,17 +951,17 @@ begin
     case when c.mode='active' and c.expires_at is not null and c.expires_at<=now() then 'individual' else c.mode end,
     case when c.mode='active' and c.expires_at is not null and c.expires_at<=now() then null else c.activated_at end,
     case when c.mode='active' and c.expires_at is not null and c.expires_at<=now() then null else c.expires_at end
-  from public.pp_plus_master_control c where c.id=true;
+  from public.pp_pro_master_control c where c.id=true;
 end;
 $$;
-revoke all on function public.pp_admin_get_plus_master_control() from public, anon;
-grant execute on function public.pp_admin_get_plus_master_control() to authenticated;
+revoke all on function public.pp_admin_get_pro_master_control() from public, anon;
+grant execute on function public.pp_admin_get_pro_master_control() to authenticated;
 
 -- Admin-only global master switch with explicit Individual Mode.
--- active = force Plus ON for all signed-in users for exactly 1 year.
--- inactive = temporarily force Plus OFF system-wide WITHOUT mutating any user's own membership.
+-- active = force Pro ON for all signed-in users for exactly 1 year.
+-- inactive = temporarily force Pro OFF system-wide WITHOUT mutating any user's own membership.
 -- individual = remove the global override and restore each user's own Active/Pending/Available state.
-create or replace function public.pp_admin_set_plus_master_mode(target_mode text)
+create or replace function public.pp_admin_set_pro_master_mode(target_mode text)
 returns table(mode text, activated_at timestamptz, expires_at timestamptz)
 language plpgsql
 security definer
@@ -975,10 +975,10 @@ begin
     raise exception 'PricePulse admin access required';
   end if;
   if clean_mode not in ('active','inactive','individual') then
-    raise exception 'Invalid Plus master mode';
+    raise exception 'Invalid Pro master mode';
   end if;
 
-  insert into public.pp_plus_master_control(id,mode,activated_at,expires_at,updated_by,updated_at)
+  insert into public.pp_pro_master_control(id,mode,activated_at,expires_at,updated_by,updated_at)
   values(
     true,
     clean_mode,
@@ -994,26 +994,26 @@ begin
     updated_by=excluded.updated_by,
     updated_at=excluded.updated_at;
 
-  return query select c.mode,c.activated_at,c.expires_at from public.pp_plus_master_control c where c.id=true;
+  return query select c.mode,c.activated_at,c.expires_at from public.pp_pro_master_control c where c.id=true;
 end;
 $$;
-revoke all on function public.pp_admin_set_plus_master_mode(text) from public, anon;
-grant execute on function public.pp_admin_set_plus_master_mode(text) to authenticated;
+revoke all on function public.pp_admin_set_pro_master_mode(text) from public, anon;
+grant execute on function public.pp_admin_set_pro_master_mode(text) to authenticated;
 
 -- Backward-compatible two-state helper retained for older admin builds.
-create or replace function public.pp_admin_set_plus_master_control(make_active boolean)
+create or replace function public.pp_admin_set_pro_master_control(make_active boolean)
 returns table(mode text, activated_at timestamptz, expires_at timestamptz)
 language sql
 security definer
 set search_path = public
 as $$
-  select * from public.pp_admin_set_plus_master_mode(case when make_active then 'active' else 'inactive' end);
+  select * from public.pp_admin_set_pro_master_mode(case when make_active then 'active' else 'inactive' end);
 $$;
-revoke all on function public.pp_admin_set_plus_master_control(boolean) from public, anon;
-grant execute on function public.pp_admin_set_plus_master_control(boolean) to authenticated;
+revoke all on function public.pp_admin_set_pro_master_control(boolean) from public, anon;
+grant execute on function public.pp_admin_set_pro_master_control(boolean) to authenticated;
 
 -- Admin-only identity helper so the dashboard clearly shows which customer is targeted.
-create or replace function public.pp_admin_get_plus_user_identity(target_user uuid)
+create or replace function public.pp_admin_get_pro_user_identity(target_user uuid)
 returns table(user_id uuid, full_name text, email text)
 language plpgsql
 security definer
@@ -1033,8 +1033,8 @@ begin
   where u.id=target_user;
 end;
 $$;
-revoke all on function public.pp_admin_get_plus_user_identity(uuid) from public, anon;
-grant execute on function public.pp_admin_get_plus_user_identity(uuid) to authenticated;
+revoke all on function public.pp_admin_get_pro_user_identity(uuid) from public, anon;
+grant execute on function public.pp_admin_get_pro_user_identity(uuid) to authenticated;
 
 
 -- --------------------------------------------------------------------------
@@ -1048,44 +1048,44 @@ create table if not exists public.pp_backend_meta (
   updated_at timestamptz not null default now()
 );
 insert into public.pp_backend_meta(key,value,updated_at)
-values('plus_wallet_schema_version','78.8.141',now())
+values('pro_wallet_schema_version','78.8.141',now())
 on conflict (key) do update set value=excluded.value,updated_at=excluded.updated_at;
 alter table public.pp_backend_meta enable row level security;
 
-create or replace function public.pp_get_plus_wallet_backend_version()
+create or replace function public.pp_get_pro_wallet_backend_version()
 returns text
 language sql
 security definer
 set search_path = public
 stable
 as $$
-  select coalesce((select value from public.pp_backend_meta where key='plus_wallet_schema_version'),'unknown');
+  select coalesce((select value from public.pp_backend_meta where key='pro_wallet_schema_version'),'unknown');
 $$;
-revoke all on function public.pp_get_plus_wallet_backend_version() from public,anon;
-grant execute on function public.pp_get_plus_wallet_backend_version() to authenticated;
+revoke all on function public.pp_get_pro_wallet_backend_version() from public,anon;
+grant execute on function public.pp_get_pro_wallet_backend_version() to authenticated;
 
 -- Trusted generic purchase-confirmation bridge. This is the canonical hook for
 -- future affiliate/feed ingestion when an eligible purchase is successfully
--- confirmed. It activates an already-claimed Plus membership for exactly 1 year.
+-- confirmed. It activates an already-claimed Pro membership for exactly 1 year.
 create or replace function public.pp_confirm_eligible_purchase(target_user uuid,purchase_ref text default null)
-returns public.pp_plus_memberships
+returns public.pp_pro_memberships
 language plpgsql
 security definer
 set search_path = public
 as $$
 begin
   if target_user is null then raise exception 'User required'; end if;
-  return public.pp_activate_plus_after_eligible_purchase(target_user,purchase_ref);
+  return public.pp_activate_pro_after_eligible_purchase(target_user,purchase_ref);
 end;
 $$;
 revoke all on function public.pp_confirm_eligible_purchase(uuid,text) from public,anon,authenticated;
 grant execute on function public.pp_confirm_eligible_purchase(uuid,text) to service_role;
 
--- Reinstall the Wallet -> Plus bridge now that both sides definitely exist.
-drop trigger if exists pp_plus_activate_on_confirmed_purchase on public.pp_wallet_transactions;
-create trigger pp_plus_activate_on_confirmed_purchase
+-- Reinstall the Wallet -> Pro bridge now that both sides definitely exist.
+drop trigger if exists pp_pro_activate_on_confirmed_purchase on public.pp_wallet_transactions;
+create trigger pp_pro_activate_on_confirmed_purchase
 after insert or update of status on public.pp_wallet_transactions
-for each row execute function public.pp_plus_wallet_confirm_trigger();
+for each row execute function public.pp_pro_wallet_confirm_trigger();
 
 -- Production-safe manual voucher helper. Admin supplies a real authorized
 -- retailer/provider code. If redemption_id is omitted, exactly one latest
@@ -1231,16 +1231,16 @@ values
   ('UNCONFIGURED','AJIO','default',false,false,false,false,0,null,0,false,now())
 on conflict (affiliate_provider,retailer,campaign_key) do nothing;
 
--- Normalize stale Plus rows without ever using Master OFF to expire an
+-- Normalize stale Pro rows without ever using Master OFF to expire an
 -- individual membership. Only the actual individual expires_at date expires it.
-update public.pp_plus_memberships
+update public.pp_pro_memberships
 set status='expired',updated_at=now()
 where status='active' and expires_at is not null and expires_at<=now();
 
 -- End V78.8.141 final backend migration.
 
 -- V78.8.143 authenticated own-membership read helper (safe frontend RPC)
-create or replace function public.pp_get_my_plus_membership()
+create or replace function public.pp_get_my_pro_membership()
 returns table(status text, claimed_at timestamptz, activated_at timestamptz, expires_at timestamptz)
 language sql
 security definer
@@ -1249,8 +1249,8 @@ stable
 as $$
   select coalesce(m.status,'available')::text, m.claimed_at, m.activated_at, m.expires_at
   from (select auth.uid() as user_id) me
-  left join public.pp_plus_memberships m on m.user_id = me.user_id
+  left join public.pp_pro_memberships m on m.user_id = me.user_id
   where me.user_id is not null;
 $$;
-revoke all on function public.pp_get_my_plus_membership() from public, anon;
-grant execute on function public.pp_get_my_plus_membership() to authenticated;
+revoke all on function public.pp_get_my_pro_membership() from public, anon;
+grant execute on function public.pp_get_my_pro_membership() to authenticated;

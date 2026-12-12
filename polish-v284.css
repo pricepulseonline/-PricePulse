@@ -2,9 +2,9 @@
 .pp84-has{display:flex!important;align-items:stretch;gap:10px}
 .pp84-has>#siteSearch{flex:1 1 auto;min-width:0;width:auto}
 .pp84-chrome{flex:none;display:flex;align-items:stretch}
-.pp84-chrome-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;height:auto;min-height:54px;padding:0 16px 0 8px;border-radius:14px;background:#0F2A21;color:#fff;border:1px solid #E6C36A;font:700 14.5px Manrope,sans-serif;white-space:nowrap;text-decoration:none;cursor:pointer;box-shadow:none}
-.pp84-chrome-btn:hover{background:#143528;color:#fff}
-.pp84-chrome-btn:focus-visible{outline:3px solid var(--pp-green-b,#3DDC97);outline-offset:2px}
+.pp84-chrome-btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:8px;height:auto;min-height:54px;padding:0 16px 0 8px;border-radius:14px;background:var(--ppc-dark);color:#fff;border:1px solid var(--ppc-gold);font:700 14.5px Manrope,sans-serif;white-space:nowrap;text-decoration:none;cursor:pointer;box-shadow:none}
+.pp84-chrome-btn:hover{background:var(--ppc-dark);color:#fff}
+.pp84-chrome-btn:focus-visible{outline:3px solid var(--pp-green-b,var(--ppc-green));outline-offset:2px}
 .pp84-chrome-btn svg{flex:none;border-radius:50%;animation:pp84Spin 4s ease-in-out 3}
 @keyframes pp84Spin{0%{transform:rotate(0)}30%,100%{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.pp84-chrome-btn svg{animation:none}}
@@ -15,12 +15,12 @@ html.pp84-bar #pp78ExtTop{display:none!important}
 /* Get app: reuses .pp-mnav; a <button> needs the reset */
 .pp-v276 button.pp-mnav{background:none;border:0;cursor:pointer;font-family:Manrope,sans-serif}
 .pp-v276 button.pp-mnav:hover{background:var(--pp-green-soft)}
-.pp84-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);z-index:9999;background:#0F1F1A;color:#fff;font:600 14px Manrope,sans-serif;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px)}
+.pp84-toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,16px);z-index:9999;background:var(--ppc-dark);color:#fff;font:600 14px Manrope,sans-serif;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px)}
 .pp84-toast.is-on{opacity:1;transform:translate(-50%,0)}
 /* Price check page: the bar sits in a narrower slot; give the bar + button room so the bar keeps its width */
 .ppf-box-slot.pp84-has{max-width:940px;width:100%;margin-left:auto;margin-right:auto}
 /* shine sweeps over the button after the icon has finished turning (3 turns x 4s = 12s), 3 passes */
-.pp84-chrome-btn::after{content:"";position:absolute;top:0;bottom:0;width:44px;left:-70px;background:linear-gradient(100deg,transparent,rgba(230,195,106,.5),transparent);transform:skewX(-20deg);pointer-events:none;animation:pp84Shine 2.4s ease-in-out 12s 3 both}
+.pp84-chrome-btn::after{content:"";position:absolute;top:0;bottom:0;width:44px;left:-70px;background:linear-gradient(100deg,transparent,rgba(232,185,84,.5),transparent);transform:skewX(-20deg);pointer-events:none;animation:pp84Shine 2.4s ease-in-out 12s 3 both}
 @keyframes pp84Shine{0%{left:-70px}60%,100%{left:calc(100% + 30px)}}
 @media (prefers-reduced-motion:reduce){.pp84-chrome-btn::after{animation:none}}
 body.pp-search-open .pp84-chrome-btn::after{animation:none}

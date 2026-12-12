@@ -15,10 +15,11 @@
   const extReady=d=>{if(window.PP_EXT_ALL_SITES!==false)return !!String(d||'').trim();d=String(d||'').toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0];return !!d&&EXT_SITES.some(s=>d===s||d.endsWith('.'+s));};
   const when=t=>{if(!t)return 'never';const d=new Date(t);return d.toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});};
   const inr=v=>v==null?'–':'₹'+Math.round(Number(v)).toLocaleString('en-IN');
-  const setMsg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#a33':'#64756e';}};
+  const setMsg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F';}};
   const sqlMissing=e=>e&&(/function .* does not exist|Could not find the function|pp_ext_store_rules/i.test(e.message||'')||['PGRST202','42883','42P01','PGRST205'].includes(e.code));
   const NEED_SQL='Run the extension SQL files (v2, v3, v4 in the extension zip) in Supabase first.';
 
+  let STW={};
   let dTab='check',details=[],qTab='due',queue={due:[],confirm:[],changed:[],oos:[]},rules=new Map(),keys=[];
 
   function card(id,title,text,badge,body){
@@ -32,7 +33,7 @@
       `<div class="pp-dl-tools"><input id="ppXkLabel" type="text" maxlength="60" placeholder="Name for this browser (e.g. MacBook Chrome)"><button type="button" id="ppXkNew">Create key</button></div>
        <div id="ppXkShow" hidden class="pp-deals-guidance"></div><p id="ppXkMsg" class="muted" role="status"></p><div id="ppXkList" class="pp-deals-list"></div>`);
     const q=card('ppExtQueue','Extension: price checks','Check prices with your extension (Admin mode must be on). <b>Due</b>: no fresh verified price. <b>Price changed</b>: shoppers saw another price after your last check. <b>Out of stock</b>: sold out when last checked. <b>To confirm</b>: listings not confirmed yet; the extension reads the store title and photo, we score the match and you confirm. <b>All listings</b>: every active listing, checkable any time. The extension opens each page in a background tab, saves the price and closes the tab.','⏱ CHECKS',
-      `<div class="pp-growth-tabs" id="ppXqTabs"></div><div class="pp-dl-tools"><input id="ppXqSearch" type="search" placeholder="Search product or store…"><button type="button" id="ppXqReload" class="subtle">Refresh</button><button type="button" id="ppXqGo">Check all shown</button><span id="ppXqCount" class="muted"></span></div><div id="ppXqConf" hidden class="pp-dl-tools"><button type="button" id="ppXqCapAll" class="subtle"></button><button type="button" id="ppXqOkAll"></button><span class="muted" style="font-size:12px">Nothing is confirmed without your click.</span></div><div id="ppXqProg" hidden style="margin:10px 0;padding:10px 12px;background:#f3f7f5;border-radius:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px"><span id="ppXqProgT"></span><button type="button" id="ppXqStop" class="subtle">Stop</button></div><div style="height:6px;border-radius:3px;background:#dce9e4;margin:8px 0 6px;overflow:hidden"><div id="ppXqBar" style="width:0;height:100%;background:#13805A"></div></div><div id="ppXqProgS" class="muted" style="font-size:12px"></div></div><p class="muted" style="margin:10px 0 4px;font-size:12.5px">Check a whole store</p><div id="ppXqStores" class="pp-x-act"></div><p id="ppXqMsg" class="muted" role="status"></p><div id="ppXqList" class="pp-deals-list"></div>`);
+      `<div class="pp-growth-tabs" id="ppXqTabs"></div><div class="pp-dl-tools"><input id="ppXqSearch" type="search" placeholder="Search product or store…"><button type="button" id="ppXqReload" class="subtle">Refresh</button><button type="button" id="ppXqGo">Check all shown</button><span id="ppXqCount" class="muted"></span></div><div id="ppXqConf" hidden class="pp-dl-tools"><button type="button" id="ppXqCapAll" class="subtle"></button><button type="button" id="ppXqOkAll"></button><span class="muted" style="font-size:12px">Nothing is confirmed without your click.</span></div><div id="ppXqProg" hidden style="margin:10px 0;padding:10px 12px;background:#F6F8F7;border-radius:10px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px"><span id="ppXqProgT"></span><button type="button" id="ppXqStop" class="subtle">Stop</button></div><div style="height:6px;border-radius:3px;background:#E1E6E3;margin:8px 0 6px;overflow:hidden"><div id="ppXqBar" style="width:0;height:100%;background:#148362"></div></div><div id="ppXqProgS" class="muted" style="font-size:12px"></div></div><p class="muted" style="margin:10px 0 4px;font-size:12.5px">Check a whole store</p><div id="ppXqStores" class="pp-x-act"></div><p id="ppXqMsg" class="muted" role="status"></p><div id="ppXqList" class="pp-deals-list"></div>`);
     const s=card('ppExtStores','Extension: stores','Stores the extension reads. <b>Ready</b> = the store\'s website is in this extension version, so a store you add in the catalog starts working here without an update. <b>Needs extension update</b> = tell Claude the domain for the next version. The product-code pattern finds the product number in the store\'s product address; selectors are only needed when a store shows the wrong price.','🏬 STORES',
       `<p id="ppXsMsg" class="muted" role="status"></p><div id="ppXsList" class="pp-deals-list"></div>`);
     const dt=card('ppExtDetails','Extension: product details','Details the extension read from store pages (brand, model, RAM, colour, all spec rows). <b>Needs check</b>: a later visit saw a different value, or two places on a page disagreed. Nothing is overwritten automatically. A value you <b>Approve</b> always wins on the site; <b>Remove</b> deletes a wrong one.','Details',
@@ -42,7 +43,7 @@
       `<div class="pp-dl-tools"><button type="button" id="ppXeReload" class="subtle">Refresh</button><span id="ppXeTime" class="muted"></span></div><p id="ppXeMsg" class="muted" role="status"></p><div id="ppXeList"></div>`);
     const anchor=$('ppFullUrlAdmin');
     if(anchor&&anchor.parentNode===host){anchor.after(ev);ev.after(a);a.after(q);q.after(s);s.after(dt);}else{host.prepend(dt);host.prepend(s);host.prepend(q);host.prepend(a);host.prepend(ev);}
-    if(!$('ppXStyle')){const st=document.createElement('style');st.id='ppXStyle';st.textContent=`.pp-x-row{flex-wrap:wrap;gap:10px}.pp-x-row h3{font-size:15px}.pp-x-sub{font-size:12.5px;color:#64756e}.pp-x-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;margin-left:6px;background:#e3f5ec;color:#13805A}.pp-x-chip.warn{background:#fff3d6;color:#7a5a12}.pp-x-chip.off{background:#fde8e8;color:#9b1c1c}.pp-x-key{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all;background:#fff;border:1px dashed #d7c38a;border-radius:8px;padding:8px;margin:6px 0;display:block}.pp-xd-fs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pp-xd-f{font-size:12.5px;border:1px solid #dce9e4;border-radius:999px;padding:3px 8px;background:#fff}.pp-xd-f i{font-style:normal;font-size:10.5px;color:#64756e;margin-left:6px}.pp-xd-f button,.pp-xd-c button{border:0;background:none;cursor:pointer;font-weight:800;margin-left:4px}.pp-xd-c{font-size:13px;margin:4px 0}.pp-xd-c button{border:1px solid #dce9e4;border-radius:8px;padding:2px 8px;background:#fff}.pp-x-chk{flex-direction:row!important;align-items:center;gap:6px!important}.pp-x-grid{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.pp-x-grid label{font-size:11.5px;color:#64756e;display:flex;flex-direction:column;gap:3px}.pp-x-grid input{height:34px;padding:0 9px;border:1px solid #dce9e4;border-radius:9px;font-size:12.5px}.pp-x-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pp-x-act a{font-weight:700;color:#13805A;text-decoration:none}`;document.head.appendChild(st);}
+    if(!$('ppXStyle')){const st=document.createElement('style');st.id='ppXStyle';st.textContent=`.pp-x-row{flex-wrap:wrap;gap:10px}.pp-x-row h3{font-size:15px}.pp-x-sub{font-size:12.5px;color:#5B655F}.pp-x-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;margin-left:6px;background:#EAFBF6;color:#148362}.pp-x-chip.warn{background:#fff3d6;color:#8A6514}.pp-x-chip.off{background:#FCE9EA;color:#E5484D}.pp-x-key{font-family:ui-monospace,Menlo,monospace;font-size:12px;word-break:break-all;background:#fff;border:1px dashed #E8B954;border-radius:8px;padding:8px;margin:6px 0;display:block}.pp-xd-fs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pp-xd-f{font-size:12.5px;border:1px solid #E1E6E3;border-radius:999px;padding:3px 8px;background:#fff}.pp-xd-f i{font-style:normal;font-size:10.5px;color:#5B655F;margin-left:6px}.pp-xd-f button,.pp-xd-c button{border:0;background:none;cursor:pointer;font-weight:800;margin-left:4px}.pp-xd-c{font-size:13px;margin:4px 0}.pp-xd-c button{border:1px solid #E1E6E3;border-radius:8px;padding:2px 8px;background:#fff}.pp-x-chk{flex-direction:row!important;align-items:center;gap:6px!important}.pp-x-grid{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.pp-x-grid label{font-size:11.5px;color:#5B655F;display:flex;flex-direction:column;gap:3px}.pp-x-grid input{height:34px;padding:0 9px;border:1px solid #E1E6E3;border-radius:9px;font-size:12.5px}.pp-x-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.pp-x-act a{font-weight:700;color:#148362;text-decoration:none}`;document.head.appendChild(st);}
     $('ppXeReload').addEventListener('click',loadEvents);
     $('ppXkNew').addEventListener('click',createKey);
     $('ppXkList').addEventListener('click',onKeyClick);
@@ -84,8 +85,8 @@
     if(!data||!data.ok){setMsg('ppXeMsg','Admin only.');box.innerHTML='';return;}
     setMsg('ppXeMsg','');
     const L={buy_click:'Buy clicks',alert_set:'Alerts set',login:'Sign-ins'},by={};(data.rows||[]).forEach(r=>{by[r.event]=r;});
-    const n=v=>Number(v||0).toLocaleString('en-IN'),th='padding:8px 10px;text-align:right;font-size:12px;color:#64756e;font-weight:700',td='padding:9px 10px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums';
-    box.innerHTML=`<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #e3ebe7;border-radius:12px;overflow:hidden"><thead><tr style="background:#f6faf8"><th style="${th};text-align:left">Event</th><th style="${th}">Today</th><th style="${th}">Last 7 days</th><th style="${th}">Last 30 days</th><th style="${th}">All time</th></tr></thead><tbody>${Object.keys(L).map(k=>{const r=by[k]||{};return `<tr style="border-top:1px solid #eef3f0"><td style="${td};text-align:left;font-weight:700">${L[k]}</td><td style="${td}">${n(r.today)}</td><td style="${td}">${n(r.last7)}</td><td style="${td}">${n(r.last30)}</td><td style="${td}">${n(r.total)}</td></tr>`;}).join('')}</tbody></table>`;
+    const n=v=>Number(v||0).toLocaleString('en-IN'),th='padding:8px 10px;text-align:right;font-size:12px;color:#5B655F;font-weight:700',td='padding:9px 10px;text-align:right;font-weight:800;font-variant-numeric:tabular-nums';
+    box.innerHTML=`<table style="width:100%;border-collapse:collapse;background:#fff;border:1px solid #E1E6E3;border-radius:12px;overflow:hidden"><thead><tr style="background:#F6F8F7"><th style="${th};text-align:left">Event</th><th style="${th}">Today</th><th style="${th}">Last 7 days</th><th style="${th}">Last 30 days</th><th style="${th}">All time</th></tr></thead><tbody>${Object.keys(L).map(k=>{const r=by[k]||{};return `<tr style="border-top:1px solid #F6F8F7"><td style="${td};text-align:left;font-weight:700">${L[k]}</td><td style="${td}">${n(r.today)}</td><td style="${td}">${n(r.last7)}</td><td style="${td}">${n(r.last30)}</td><td style="${td}">${n(r.total)}</td></tr>`;}).join('')}</tbody></table>`;
     const t=$('ppXeTime');if(t)t.textContent='Updated '+new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'});
   }
   async function loadKeys(){
@@ -207,6 +208,12 @@
     try{const {data:oo}=await api.rpc('pp_ext_oos_list');oosRows=Array.isArray(oo)?oo:[];}catch(e){oosRows=[];}  /* V7: sold-out checks from the extension (24 h) */
     const isOos=r=>r.url&&oosRows.some(o=>o.store===r.store_slug&&String(r.url).toUpperCase().includes(String(o.code).toUpperCase()));
     anyData=null;await loadAny();
+    /* 4 Dec 2026 (Q10): products shoppers are waiting for (back-in-stock alerts) go first in Due + Out of stock, with a chip */
+    try{const {data:sw}=await api.rpc('pp_admin_stock_waiting');STW=(sw&&sw.products)||{};}catch(_){STW={};}
+    const byWait=a=>a.map((r,i)=>[r,i]).sort((x,y)=>(STW[y[0].product_id]||0)-(STW[x[0].product_id]||0)||x[1]-y[1]).map(x=>x[0]);
+    /* ...and their listings marked out of stock (not in Due by themselves) come back into Due, so they are checked again */
+    (anyData||[]).filter(r=>STW[r.product_id]&&r.url&&!allDue.some(d=>d.product_id===r.product_id&&d.store_slug===r.store_slug)).forEach(r=>allDue.push({...r,_sw:true}));
+    allDue=byWait(allDue);
     queue={all:anyData||[],confirm:(anyData||[]).filter(r=>r.match_status!=='match'),due:allDue.filter(r=>!isOos(r)),changed:(data&&data.changed)||[],oos:allDue.filter(isOos).map(r=>{const o=oosRows.find(o=>o.store===r.store_slug&&String(r.url).toUpperCase().includes(String(o.code).toUpperCase()))||{};return {...r,oos_seen_at:o.seen_at};})};
     setMsg('ppXqMsg','');renderStoreBtns();renderQueue();
   }
@@ -220,13 +227,14 @@
     if(qTab==='all'&&!anyData){list.innerHTML='<div class="pp-deals-row"><div><h3>Loading listings…</h3></div></div>';return;}
     list.innerHTML=rows.length?rows.slice(0,300).map(r=>{
       const dom=r.domain||((typeof stores!=='undefined'&&Array.isArray(stores)&&stores.find(x=>x.slug===r.store_slug))||{}).domain||'';const ready=extReady(dom)||BUILTIN[r.store_slug];
-      const info=qTab==='confirm'?(r.ctitle?`Store page says: <b>${h(r.ctitle.slice(0,140))}</b>${r.why?'<br><span style="color:#7a5a12">'+h(r.why)+'</span>':''}`:'Not captured yet. Press Check now (extension reads the page title and photo).'):qTab==='all'?(r.url?'':'No link'):qTab==='oos'?`Checked as out of stock · ${h(when(r.oos_seen_at))} · no price to save (counts as checked for 24 h)`:qTab==='due'
-        ?(r.last_checked?`Last verified ${inr(r.last_price)} · ${h(when(r.last_checked))}${r.expires_at&&new Date(r.expires_at)>new Date()?' · expires '+h(when(r.expires_at)):' · expired'}`:'Never verified')
+      const info=qTab==='confirm'?(r.ctitle?`Store page says: <b>${h(r.ctitle.slice(0,140))}</b>${r.why?'<br><span style="color:#8A6514">'+h(r.why)+'</span>':''}`:'Not captured yet. Press Check now (extension reads the page title and photo).'):qTab==='all'?(r.url?'':'No link'):qTab==='oos'?`Checked as out of stock · ${h(when(r.oos_seen_at))} · no price to save (counts as checked for 24 h)`:qTab==='due'
+        ?(r._sw?'Shoppers are waiting for it to be back in stock · check it now':r.last_checked?`Last verified ${inr(r.last_price)} · ${h(when(r.last_checked))}${r.expires_at&&new Date(r.expires_at)>new Date()?' · expires '+h(when(r.expires_at)):' · expired'}`:'Never verified')
         :`Verified ${inr(r.verified_price)} (${h(when(r.verified_at))}) → shoppers saw <b>${inr(r.seen_price)}</b> (${h(when(r.seen_at))})${r.seen_in_stock===false?' · out of stock':''}`;
       const lg=r.url?chkLog[normU(r.url)]:null;const mt=qTab==='confirm'&&r.ctitle?`<span class="pp-x-chip${r.level==='high'?'':' warn'}">Match ${r.score}% · ${r.level==='high'?'high':'check'}</span>`:'';
-      const tag=lg?`<span class="pp-x-chip${Date.now()-lg.t<RECENT?'':' off'}" style="${Date.now()-lg.t<RECENT?'':'background:#eef2f0;color:#4d5f58'}">Checked ${h(ago(lg.t))} · ${lg.s==='saved'?'saved'+(lg.p?' '+inr(lg.p):''):lg.s==='fresh'?'already fresh':lg.s==='oos'?'sold out':'needs your confirm'}</span>`:'';
-      return `<article class="pp-deals-row pp-x-row"><div style="flex:1 1 300px;min-width:0"><h3>${h(r.product_name)} · ${h(r.store_name)}${ready?'':'<span class="pp-x-chip warn">Extension cannot read this store yet</span>'}${mt}${tag}</h3><p>${h(r.variant||'')}</p>${info?`<p class="pp-x-sub">${info}</p>`:''}</div>
-        <div class="pp-x-act">${qTab==='confirm'&&r.cimg?`<img src="${h(r.cimg)}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid #dce9e4" loading="lazy" referrerpolicy="no-referrer">`:''}${qTab==='confirm'&&r.ctitle?`<button type="button" data-xq-ok="${h(r.product_id+'|'+r.store_slug)}">Confirm</button> `:''}${r.url?`<button type="button" data-xq-now="${h(r.url)}">Check now</button> <a href="${h(r.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`:'<span class="muted">No link</span>'}</div></article>`;}).join('')
+      const tag=lg?`<span class="pp-x-chip${Date.now()-lg.t<RECENT?'':' off'}" style="${Date.now()-lg.t<RECENT?'':'background:#F6F8F7;color:#4d5f58'}">Checked ${h(ago(lg.t))} · ${lg.s==='saved'?'saved'+(lg.p?' '+inr(lg.p):''):lg.s==='fresh'?'already fresh':lg.s==='oos'?'sold out':'needs your confirm'}</span>`:'';
+      const sw=STW[r.product_id]?`<span class="pp-x-chip">${STW[r.product_id]} waiting for stock</span>`:'';
+      return `<article class="pp-deals-row pp-x-row"><div style="flex:1 1 300px;min-width:0"><h3>${h(r.product_name)} · ${h(r.store_name)}${ready?'':'<span class="pp-x-chip warn">Extension cannot read this store yet</span>'}${sw}${mt}${tag}</h3><p>${h(r.variant||'')}</p>${info?`<p class="pp-x-sub">${info}</p>`:''}</div>
+        <div class="pp-x-act">${qTab==='confirm'&&r.cimg?`<img src="${h(r.cimg)}" alt="" style="width:44px;height:44px;object-fit:contain;border-radius:8px;background:#fff;border:1px solid #E1E6E3" loading="lazy" referrerpolicy="no-referrer">`:''}${qTab==='confirm'&&r.ctitle?`<button type="button" data-xq-ok="${h(r.product_id+'|'+r.store_slug)}">Confirm</button> `:''}${r.url?`<button type="button" data-xq-now="${h(r.url)}">Check now</button> <a href="${h(r.url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>`:'<span class="muted">No link</span>'}</div></article>`;}).join('')
       :`<div class="pp-deals-row"><div><h3>${qTab==='due'?'Nothing due':qTab==='oos'?'No out-of-stock checks yet':qTab==='all'?'No listing found':qTab==='confirm'?'Nothing to confirm':'No price changes seen'}</h3><p>${qTab==='due'?'Every checked listing has a fresh verified price or an out-of-stock check.':qTab==='oos'?'Open a sold-out listing with the extension in Admin mode and it shows here.':qTab==='all'?'Only active listings with a full store link can be checked.':qTab==='confirm'?'Every active listing is confirmed.':'Shoppers saw the same prices as your last checks (last 7 days).'}</p></div></div>`;
   }
 
@@ -247,7 +255,8 @@
       return `<article class="pp-deals-row pp-x-row" data-xs="${h(s.slug)}"><div style="flex:1 1 260px"><h3>${h(s.name)}${chip}</h3><p class="pp-x-sub">${h(s.domain||'no domain set')}${builtin?' · '+h(builtin):''}</p></div>
         <div class="pp-x-act"><label class="pp-x-sub"><input type="checkbox" data-xs-on ${r.enabled===false?'':'checked'}> Read this store</label><button type="button" data-xs-save>Save</button></div>
         ${builtin?'':`<div class="pp-x-grid"><label>Product-code pattern (one ( ) group)<input data-xs-f="key_regex" value="${h(r.key_regex||'')}" placeholder="auto: last number in the address"></label><label>Price selector (optional)<input data-xs-f="price_selector" value="${h(r.price_selector||'')}" placeholder=".pdp-price"></label><label>MRP selector (optional)<input data-xs-f="mrp_selector" value="${h(r.mrp_selector||'')}"></label><label>Title selector (optional)<input data-xs-f="title_selector" value="${h(r.title_selector||'')}"></label></div>`}
-        ${slug0(s)==='amazon'?'':`<div class="pp-x-grid pp-x-live"><label>Search page address (needs {q})<input data-xs-f="search_url" value="${h(r.search_url||'')}" placeholder="https://store.com/search?q={q}  (empty = no live search)"></label><label>Result card selector (optional)<input data-xs-f="search_card" value="${h(r.search_card||'')}"></label><label>Result title selector (optional)<input data-xs-f="search_title" value="${h(r.search_title||'')}"></label><label>Result price selector (optional)<input data-xs-f="search_price" value="${h(r.search_price||'')}"></label><label>Result link selector (optional)<input data-xs-f="search_link" value="${h(r.search_link||'')}"></label><label>Affiliate link template (needs {url})<input data-xs-f="aff_template" value="${h(r.aff_template||'')}" placeholder="https://…?url={url}  (empty = no live search)"></label><label>Spec rows selector (optional)<input data-xs-f="spec_selector" value="${h(r.spec_selector||'')}"></label><label>Sectors (comma list, * = all)<input data-xs-f="sectors" value="${h(r.sectors||'')}" placeholder="mobiles, laptops, fashion, beauty"></label><label class="pp-x-chk"><input type="checkbox" data-xs-live ${r.live===false?'':'checked'}> Use for live compare</label></div>`}</article>`;}).join('')
+        ${slug0(s)==='amazon'?'':`<div class="pp-x-grid pp-x-live"><label>Search page address (needs {q})<input data-xs-f="search_url" value="${h(r.search_url||'')}" placeholder="https://store.com/search?q={q}  (empty = no live search)"></label><label>Result card selector (optional)<input data-xs-f="search_card" value="${h(r.search_card||'')}"></label><label>Result title selector (optional)<input data-xs-f="search_title" value="${h(r.search_title||'')}"></label><label>Result price selector (optional)<input data-xs-f="search_price" value="${h(r.search_price||'')}"></label><label>Result link selector (optional)<input data-xs-f="search_link" value="${h(r.search_link||'')}"></label><label>Affiliate link template (needs {url})<input data-xs-f="aff_template" value="${h(r.aff_template||'')}" placeholder="https://…?url={url}  (empty = no live search)"></label><label>Spec rows selector (optional)<input data-xs-f="spec_selector" value="${h(r.spec_selector||'')}"></label><label>Sectors (comma list, * = all)<input data-xs-f="sectors" value="${h(r.sectors||'')}" placeholder="mobiles, laptops, fashion, beauty"></label><label class="pp-x-chk"><input type="checkbox" data-xs-live ${r.live===false?'':'checked'}> Use for live compare</label></div>`}
+        ${slug0(s)==='amazon'?'':`<div class="pp-x-grid pp-x-cc"><label class="pp-x-chk"><input type="checkbox" data-xs-cc ${r.coupon_on===false?'':'checked'}> Auto coupon at checkout (extension tries our coupons)</label><label>Coupon box selector (optional)<input data-xs-f="coupon_input" value="${h(r.coupon_input||'')}" placeholder="empty = found automatically"></label><label>Apply button selector (optional)<input data-xs-f="coupon_apply" value="${h(r.coupon_apply||'')}"></label><label>Order total selector (optional)<input data-xs-f="coupon_total" value="${h(r.coupon_total||'')}"></label><label>Remove coupon selector (optional)<input data-xs-f="coupon_remove" value="${h(r.coupon_remove||'')}"></label></div>`}</article>`;}).join('')
       :'<div class="pp-deals-row"><div><h3>Sign in with an admin account</h3><p>The store list loads with your catalog.</p></div></div>';
   }
   async function onStoreClick(e){
@@ -256,6 +265,8 @@
     if(typeof user!=='undefined'&&user?.id)val.updated_by=user.id;
     for(const inp of row.querySelectorAll('[data-xs-f]')){const v=inp.value.trim();val[inp.dataset.xsF]=v||null;}
     const lv=row.querySelector('[data-xs-live]');if(lv)val.live=lv.checked;
+    const ccOn=row.querySelector('[data-xs-cc]');if(ccOn)val.coupon_on=ccOn.checked;   // P1 auto coupon (supabase-auto-coupon-v1.sql)
+    for(const k of ['coupon_input','coupon_apply','coupon_total','coupon_remove']){const v=val[k];if(v){try{document.querySelector(v);}catch(err){setMsg('ppXsMsg','Auto coupon: not a valid CSS selector: '+v,true);return;}}}
     if(val.search_url&&!(/^https:\/\//.test(val.search_url)&&val.search_url.includes('{q')&&val.search_url.length<=300)){setMsg('ppXsMsg','Search page address must start with https:// and contain {q}',true);return;}
     if(val.aff_template&&!(/^https:\/\//.test(val.aff_template)&&val.aff_template.includes('{url}')&&val.aff_template.length<=300)){setMsg('ppXsMsg','Affiliate link template must start with https:// and contain {url}',true);return;}
     if(val.sectors&&!/^[a-z*, ]{1,120}$/.test(val.sectors)){setMsg('ppXsMsg','Sectors: small letters, commas and spaces only',true);return;}
@@ -369,7 +380,7 @@
     $('productDialog')?.addEventListener('close',()=>{['brand_slug','category'].forEach(n=>{const s=f.elements[n];if(s)delete s.dataset.ppUser;});});
     // a fresh dialog starts with an empty box
     $('productDialog')?.addEventListener('close',()=>{$('ppXfUrl').value='';setMsg('ppXfMsg','');pend=null;lastCheck=null;const pb=$('ppXpBox');if(pb){pb.hidden=true;pb.innerHTML='';}f.querySelectorAll('.pp-xf-filled').forEach(x=>x.classList.remove('pp-xf-filled'));});
-    if(!$('ppXfStyle')){const st=document.createElement('style');st.id='ppXfStyle';st.textContent='.pp-xf{padding:12px;border:1px dashed #d7c38a;border-radius:12px;background:#fffaf0}.pp-xf-row{display:flex;gap:8px}.pp-xf-row input{flex:1}.pp-xf-filled{outline:2px solid #3DDC97;outline-offset:1px;background:#effcf5!important}';document.head.appendChild(st);}
+    if(!$('ppXfStyle')){const st=document.createElement('style');st.id='ppXfStyle';st.textContent='.pp-xf{padding:12px;border:1px dashed #E8B954;border-radius:12px;background:#FFF6DF}.pp-xf-row{display:flex;gap:8px}.pp-xf-row input{flex:1}.pp-xf-filled{outline:2px solid #18D49D;outline-offset:1px;background:#EAFBF6!important}';document.head.appendChild(st);}
     return true;
   }
   // v268: Brand / Category the page did not give: leave the dropdown EMPTY (it used to show the first item of the list, a wrong one)
@@ -545,7 +556,7 @@
     a.before(c);
     $('ppXpReload').addEventListener('click',loadPending);
     $('ppXpList').addEventListener('click',onPendingListClick);
-    if(!$('ppXpStyle')){const st=document.createElement('style');st.id='ppXpStyle';st.textContent=`.pp-xp-img{width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid #e3ece8;border-radius:10px}.pp-xp-box{margin-top:10px;padding:10px;border:1px solid #dce9e4;border-radius:12px;background:#fff}.pp-xp-box h4{margin:0 0 6px;font-size:14px}.pp-xp-rep{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}.pp-xp-rep li{font-size:12.5px;padding:5px 9px;border-radius:8px}.pp-xp-rep .ok{background:#e3f5ec;color:#13573c}.pp-xp-rep .warn{background:#fff3d6;color:#6b4f0f}.pp-xp-rep .bad{background:#fde8e8;color:#8f1a1a;font-weight:700}.pp-xp-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.pp-xp-act input[type=url]{flex:1 1 240px}.pp-xp-act button[disabled]{opacity:.45;cursor:not-allowed}`;document.head.appendChild(st);}
+    if(!$('ppXpStyle')){const st=document.createElement('style');st.id='ppXpStyle';st.textContent=`.pp-xp-img{width:56px;height:56px;object-fit:contain;background:#fff;border:1px solid #E1E6E3;border-radius:10px}.pp-xp-box{margin-top:10px;padding:10px;border:1px solid #E1E6E3;border-radius:12px;background:#fff}.pp-xp-box h4{margin:0 0 6px;font-size:14px}.pp-xp-rep{list-style:none;padding:0;margin:8px 0;display:grid;gap:4px}.pp-xp-rep li{font-size:12.5px;padding:5px 9px;border-radius:8px}.pp-xp-rep .ok{background:#EAFBF6;color:#148362}.pp-xp-rep .warn{background:#fff3d6;color:#8A6514}.pp-xp-rep .bad{background:#FCE9EA;color:#E5484D;font-weight:700}.pp-xp-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.pp-xp-act input[type=url]{flex:1 1 240px}.pp-xp-act button[disabled]{opacity:.45;cursor:not-allowed}`;document.head.appendChild(st);}
     document.querySelector('[data-admin-view="growth"]')?.addEventListener('click',()=>setTimeout(loadPending,0));
     [900,2600,6200].forEach(t=>setTimeout(loadPending,t));
     return true;
@@ -707,7 +718,7 @@
     const changed=lastCheck.sig!==formSig(),ack=$('ppXpAck')?.checked;
     go.disabled=!!(nb||changed||!ack);
     stx.textContent=changed?'Fields changed: press Check again.':nb?`${nb} problem${nb>1?'s':''} to fix`:`${nw} to look at`+(ack?'':' · tick the box below');
-    stx.style.color=nb||changed?'#a33':'#64756e';
+    stx.style.color=nb||changed?'#E5484D':'#5B655F';
   }
   function onPendingBoxClick(e){
     const b=e.target.closest('[data-xp]');if(!b)return;
@@ -750,17 +761,20 @@
 
   let ftries=0;const fiv=setInterval(()=>{if(installFill()||++ftries>40)clearInterval(fiv);},300);
 
-  /* ===== P4b (30 Nov 2026): "Extension: phone prices" — fills the shared 7-day price cache that phones (no extension) read.
-     Once a day the admin's extension runs the Find check (bridge pp-find) on: new Track requests (links shoppers asked for) first,
-     then one link per catalog product (Flipkart first, else the first non-Amazon store), the ones checked longest ago first.
+  /* ===== P4b (30 Nov 2026) "Daily store check" (was "Extension: phone prices") — fills the shared 7-day "seen" price data that the Find
+     page and phones (no extension) read. Once a day the admin's extension runs the Find check (bridge pp-find) on: back-in-stock link
+     alerts (4 Dec 2026, Q10: products not in the catalog that shoppers wait for) first, then new Track requests, then one link per
+     catalog product (Flipkart first, else the first non-Amazon store), the ones checked longest ago first. One click runs every link
+     not checked in the last 20 h, in groups of 30 with a short pause (stores do not block a fast stream).
      Every store the extension finds is saved by the extension in the shared cache, so phone users see those stores too.
      Works from this page (local file or live). Remembers per link when it was checked (this browser). */
-  const PH_KEY='ppPhoneFill',PH_N=30,PH_GAP=3000,PH_WAIT=50000;
+  const PH_KEY='ppPhoneFill',PH_N=30,PH_GAP=3000,PH_REST=60000,PH_WAIT=50000,PH_DUE=20*3600e3;
   let PH=null;
   const phLog=()=>{try{return JSON.parse(localStorage.getItem(PH_KEY)||'{}')||{};}catch(_){return {};}};
   const phSave=o=>{try{const k=Object.keys(o.links||{});if(k.length>900)k.sort((a,b)=>o.links[a]-o.links[b]).slice(0,k.length-800).forEach(x=>delete o.links[x]);localStorage.setItem(PH_KEY,JSON.stringify(o));}catch(_){}};
   async function phSources(){
     const out=[],seen=new Set(),add=(u,label,kind)=>{u=String(u||'').trim();if(!/^https:\/\//.test(u)||/price-pulse\.in/.test(u)||seen.has(u))return;seen.add(u);out.push({url:u,label,kind});};
+    try{const {data:sw}=await api.rpc('pp_admin_stock_waiting');((sw&&sw.links)||[]).forEach(x=>add(x.url,'Back in stock · '+(x.title||x.store)+' · '+x.n+' waiting','stock'));}catch(_){}
     try{const {data}=await api.from('pp_track_requests').select('url,request_count').eq('status','new').order('request_count',{ascending:false}).limit(60);(data||[]).forEach(r=>add(r.url,'Track request · '+(r.request_count||1)+'×','track'));}catch(_){}
     const prods=(typeof products!=='undefined'&&products||[]).filter(x=>x&&x.status!=='archived');
     const ls=(typeof catalogListings!=='undefined'&&catalogListings||[]).filter(l=>l&&l.active!==false&&!['not_listed','track_only'].includes(l.listing_status));
@@ -770,7 +784,7 @@
   function phPaint(){
     const el=$('ppXpStatus');if(!el)return;const o=phLog();const last=o.last||0;const due=!last||Date.now()-last>20*3600e3;
     el.textContent=PH?`Checking ${PH.done+1} of ${PH.list.length}: ${PH.cur||''} · ${PH.found} store prices saved so far`:
-      (due?`${PH_N} due · daily check not run in the last day`:'')+(last?` Last run ${agoTxt(new Date(last).toISOString())}: ${o.lastSum||''}`:' Never run.');
+      (due?'Daily check not run in the last day. ':'')+(last?` Last run ${agoTxt(new Date(last).toISOString())}: ${o.lastSum||''}`:' Never run.');
     $('ppXpGo').disabled=!!PH;$('ppXpStop').hidden=!PH;
   }
   function phFind(url){
@@ -785,27 +799,64 @@
     const o=phLog();o.links=o.links||{};
     const src=await phSources();if(!src.length){setMsg('ppXpMsg','Nothing to check: no catalog links or track requests yet.',true);return;}
     src.forEach(x=>{x.t=o.links[x.url]||0;});
-    src.sort((a,b)=>(a.kind==='track'&&!a.t?0:1)-(b.kind==='track'&&!b.t?0:1)||a.t-b.t);
-    PH={list:src.slice(0,PH_N),done:0,found:0,none:0,stop:false,cur:''};setMsg('ppXpMsg',`Started: ${PH.list.length} links, about ${Math.ceil(PH.list.length*30/60)} min. Keep this tab open.`);phPaint();
+    const rank=x=>x.kind==='stock'?0:x.kind==='track'&&!x.t?1:2;
+    const list=src.filter(x=>x.kind==='stock'||Date.now()-x.t>PH_DUE).sort((a,b)=>rank(a)-rank(b)||a.t-b.t);
+    if(!list.length){setMsg('ppXpMsg','Nothing due: every link was checked in the last 20 hours.');return;}
+    PH={list,done:0,found:0,none:0,stop:false,cur:''};setMsg('ppXpMsg',`Started: ${list.length} links in groups of ${PH_N}, about ${Math.ceil(list.length*15/60)} min. Keep this tab open.`);phPaint();
     for(const x of PH.list){
       if(PH.stop)break;PH.cur=x.label;phPaint();
       const r=await phFind(x.url);const n=r&&Array.isArray(r.rows)?r.rows.filter(y=>y&&Number(y.price)>0&&y.match==='exact').length:0;
       PH.found+=n;if(!n)PH.none++;o.links[x.url]=Date.now();PH.done++;phSave(o);
-      if(!PH.stop&&PH.done<PH.list.length)await new Promise(z=>setTimeout(z,PH_GAP));
+      if(!PH.stop&&PH.done<PH.list.length)await new Promise(z=>setTimeout(z,PH.done%PH_N?PH_GAP:PH_REST));
     }
     const sum=`${PH.done} links, ${PH.found} store prices saved, ${PH.none} with no other store`;
     o.last=Date.now();o.lastSum=sum;phSave(o);PH=null;setMsg('ppXpMsg','Done: '+sum+'.');phPaint();
   }
   function installPhone(){
     const host=$('ppGrowthAdmin');if(!host)return false;if($('ppExtPhone'))return true;if(!$('ppExtQueue'))return false;
-    const c=card('ppExtPhone','Extension: phone prices','Phones have no extension, so the Find page shows them what extension users saw in the last 7 days. Run this <b>once a day</b>: your extension checks every store for new <b>Track requests</b> and one link of each catalog product (checked longest ago first, '+PH_N+' per run) and saves every price it finds for all shoppers. Nothing is marked Verified.','📱 PHONES',
-      `<div class="pp-dl-tools"><button type="button" id="ppXpGo">Run daily check (${PH_N} links)</button><button type="button" id="ppXpStop" class="subtle" hidden>Stop</button></div><p id="ppXpStatus" class="muted" role="status"></p><p id="ppXpMsg" class="muted"></p>`);
+    const c=card('ppExtPhone','Daily store check','Fills the prices the Find page and phones (no extension) show: what PricePulse saw in the last 7 days. Press it <b>once a day</b>: your extension checks every store for <b>back-in-stock links</b> shoppers wait for, new <b>Track requests</b>, and one link of each catalog product. Every link not checked in the last 20 hours, in groups of '+PH_N+'. Nothing is marked Verified.','🔁 DAILY',
+      `<div class="pp-dl-tools"><button type="button" id="ppXpGo">Run daily check</button><button type="button" id="ppXpStop" class="subtle" hidden>Stop</button></div><p id="ppXpStatus" class="muted" role="status"></p><p id="ppXpMsg" class="muted"></p>`);
     $('ppExtQueue').after(c);
     $('ppXpGo').addEventListener('click',()=>phRun().catch(e=>{PH=null;setMsg('ppXpMsg',e.message,true);phPaint();}));
     $('ppXpStop').addEventListener('click',()=>{if(PH)PH.stop=true;});
     phPaint();return true;
   }
   let phtries=0;const phiv=setInterval(()=>{if(installPhone()||++phtries>60)clearInterval(phiv);},300);
+  /* ===== 4 Dec 2026 (Q10): "Back-in-stock alerts" - every "Tell me when it's back" a shopper pressed (site product page, Find page,
+     extension) and what happened. Mail = Edge Function send-deal-alerts (every 10 min). A PricePulse product mails when YOUR verified
+     check finds it in stock ("Extension: price checks" puts it first); any other product mails when PricePulse sees it in stock
+     ("Daily store check" checks it first). Data: pp_admin_stock_list (supabase-stock-alerts-v2.sql). */
+  let SA={rows:[],tab:'waiting',more:10};
+  async function saLoad(){
+    const st=$('ppSaStatus');if(st)st.textContent='Loading…';
+    const {data,error}=await api.rpc('pp_admin_stock_list',{p_limit:500});
+    if(error){if(st)st.textContent=sqlMissing(error)?'Run supabase-stock-alerts-v2.sql in Supabase first.':error.message;return;}
+    SA.rows=Array.isArray(data)?data:[];saPaint();
+  }
+  function saPaint(){
+    const host=$('ppSaList');if(!host)return;
+    const wk=Date.now()-7*864e5,W=SA.rows.filter(r=>r.status==='waiting'),S=SA.rows.filter(r=>r.status==='sent'&&new Date(r.sent_at).getTime()>wk);
+    $('ppSaStatus').textContent=`${W.length} waiting · ${S.length} mailed in the last 7 days`;
+    $('ppSaTabs').innerHTML=[['waiting','Waiting',W.length],['sent','Mailed (7 days)',S.length]].map(([k,l,n])=>`<button type="button" data-sa="${k}" class="${SA.tab===k?'is-on':''}">${l} <b class="pp-dem-n">${n}</b></button>`).join('');
+    const rows=SA.tab==='waiting'?W:S;
+    const link=r=>r.product_id?`#/product/${encodeURIComponent(r.product_id)}`:`#/find/${encodeURIComponent(r.url||'')}`;
+    host.innerHTML=rows.length?rows.slice(0,SA.more).map(r=>`<article class="pp-deals-row pp-x-row"><div style="flex:1 1 300px;min-width:0"><h3>${h(r.name)}${r.product_id?'<span class="pp-x-chip">PricePulse product</span>':`<span class="pp-x-chip off" style="background:#F6F8F7;color:#4d5f58">Not in catalog · ${h(r.store||'')}</span>`}</h3>
+        <p class="pp-x-sub">${h(r.email_to||'')} · set from ${h(r.source==='extension'?'the extension':'the site')} · ${h(when(r.created_at))}</p>
+        <p class="pp-x-sub">${r.status==='sent'?`<b>Mailed ${h(when(r.sent_at))}</b>: in stock at ${h(r.sent_retailer||'')} ${inr(r.sent_price)}`:r.product_id?'Waiting: mails when your verified check finds it in stock (it is first in Extension: price checks).':'Waiting: mails when PricePulse sees it in stock at any store (it is first in Daily store check).'}</p></div>
+        <div class="pp-x-act"><a href="index.html${h(link(r))}" target="_blank" rel="noopener">Open on site ↗</a></div></article>`).join('')
+      +(rows.length>SA.more?`<button type="button" class="subtle" data-sa-more style="margin-top:10px">View more (${rows.length-SA.more})</button>`:'')
+      :`<div class="pp-deals-row"><div><h3>${SA.tab==='waiting'?'Nobody is waiting':'No mail in the last 7 days'}</h3><p>${SA.tab==='waiting'?'Shoppers press "Tell me when it\'s back" on a sold-out product (site or extension). It shows here.':'A mail goes once when a waited-for product is back in stock.'}</p></div></div>`;
+  }
+  function installStock(){
+    const host=$('ppGrowthAdmin');if(!host)return false;if($('ppStockAlerts'))return true;if(!$('ppExtQueue'))return false;
+    const c=card('ppStockAlerts','Back-in-stock alerts','Shoppers press <b>Tell me when it\'s back</b> on a sold-out product (site product page, Find page or the extension). We email them <b>once</b> when it is back: a PricePulse product when <b>your verified check</b> finds it in stock (it comes first in <b>Extension: price checks</b>), any other product when PricePulse <b>sees</b> it in stock (it comes first in <b>Daily store check</b>). Mails go every 10 minutes.','🔔 ALERTS',
+      `<div class="pp-dl-tools" id="ppSaTabs"></div><p id="ppSaStatus" class="muted" role="status"></p><div id="ppSaList" class="pp-deals-list"></div>`);
+    $('ppExtQueue').after(c);
+    c.addEventListener('click',e=>{const t=e.target.closest('[data-sa]');if(t){SA.tab=t.dataset.sa;SA.more=10;saPaint();return;}if(e.target.closest('[data-sa-more]')){SA.more+=10;saPaint();}});
+    saLoad().catch(e=>{const st=$('ppSaStatus');if(st)st.textContent=e.message;});return true;
+  }
+  let satries=0;const saiv=setInterval(()=>{if(installStock()||++satries>60)clearInterval(saiv);},300);
+
 
   let tries=0;const iv=setInterval(()=>{if(install()||++tries>40)clearInterval(iv);},250);
 })();

@@ -62,11 +62,11 @@ function cardHTML(p, storeNames, photo) {
   const stores = storeNames.slice(0, 4).join(', ');
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   *{box-sizing:border-box;margin:0}body{width:1200px;height:630px;overflow:hidden;font-family:Manrope,"Segoe UI","DejaVu Sans",Arial,sans-serif;
-  background:radial-gradient(circle at 88% 8%,rgba(232,185,84,.22),transparent 42%),radial-gradient(circle at 10% 100%,rgba(61,220,151,.14),transparent 45%),#0F1F1A;color:#fff;display:flex;gap:48px;padding:56px}
+  background:radial-gradient(circle at 88% 8%,rgba(232,185,84,.22),transparent 42%),radial-gradient(circle at 10% 100%,rgba(24,212,157,.14),transparent 45%),#0F1F1A;color:#fff;display:flex;gap:48px;padding:56px}
   .ph{flex:none;width:518px;height:518px;border-radius:36px;background:#fff;display:grid;place-items:center;overflow:hidden;box-shadow:0 30px 60px -30px rgba(0,0,0,.7)}
   .ph img{width:86%;height:86%;object-fit:contain}.ph.none{background:#152A23;border:2px solid rgba(232,185,84,.3)}.ph.none .lg{width:42%;height:42%;opacity:.9}
   .c{flex:1;display:flex;flex-direction:column;min-width:0}
-  .br{display:flex;align-items:center;gap:14px;font-weight:800;font-size:34px}.br img{width:56px;height:56px}.br b{color:#3DDC97}
+  .br{display:flex;align-items:center;gap:14px;font-weight:800;font-size:34px}.br img{width:56px;height:56px}.br b{color:#18D49D}
   .cat{margin-top:34px;font-weight:800;font-size:20px;letter-spacing:.14em;text-transform:uppercase;color:#E8B954}
   h1{margin-top:12px;font-size:50px;line-height:1.12;font-weight:800;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
   .st{margin-top:18px;font-size:24px;line-height:1.35;color:#B7CBC4}
@@ -92,7 +92,7 @@ function pageHTML(p, storeNames) {
 <meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${esc(p.name)}"><meta name="twitter:description" content="${esc(desc)}"><meta name="twitter:image" content="${SITE}/p/${esc(id)}/og.png">
 <meta name="theme-color" content="#0F1F1A"><meta http-equiv="refresh" content="0;url=${esc(href)}">
 <script>location.replace(${JSON.stringify(href)}+(location.search||''));</script>
-<style>body{margin:0;font:600 16px Manrope,Arial,sans-serif;background:#0F1F1A;color:#fff;display:grid;place-items:center;height:100vh}a{color:#3DDC97}</style></head>
+<style>body{margin:0;font:600 16px Manrope,Arial,sans-serif;background:#0F1F1A;color:#fff;display:grid;place-items:center;height:100vh}a{color:#18D49D}</style></head>
 <body><a href="${esc(href)}">Open ${esc(p.name)} on PricePulse</a></body></html>
 `;
 }

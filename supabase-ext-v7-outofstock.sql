@@ -29,6 +29,11 @@ begin
   insert into public.pp_ext_oos_seen(store, code, url, title, seen_at)
   values (p_store, upper(p_code), left(p_url,500), left(p_title,300), now())
   on conflict (store, code) do update set url = excluded.url, title = excluded.title, seen_at = now();
+  -- 4 Dec 2026: a sold-out page with no price of its own (Amazon "Currently unavailable") marks its listing OUT OF STOCK, the same
+  -- state a Flipkart / Myntra sold-out page gets; the next in-stock check puts it back (pp_ext_admin_verify).
+  update public.pp_product_store_listings l set listing_status = 'out_of_stock', updated_at = now()
+   where l.store_slug = p_store and l.active and l.listing_status = 'active'
+     and (public.pp_ext_url_has(l.direct_url, p_code) or public.pp_ext_url_has(l.affiliate_url, p_code));
   return jsonb_build_object('status','saved');
 end;
 $$;

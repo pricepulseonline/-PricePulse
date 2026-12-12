@@ -322,11 +322,11 @@ begin
   perform public.pp_wallet_refresh_account(r.referrer_user_id);
   if r.referred_user_id is not null then perform public.pp_wallet_refresh_account(r.referred_user_id); end if;
 
-  -- If the Plus backend is installed, the first fully eligible confirmed purchase also activates
-  -- an already-claimed Plus membership for exactly 1 year. Master Plus state is unaffected.
+  -- If the Pro backend is installed, the first fully eligible confirmed purchase also activates
+  -- an already-claimed Pro membership for exactly 1 year. Master Pro state is unaffected.
   if eligible_order is not null and r.referred_user_id is not null
-     and to_regprocedure('public.pp_activate_plus_after_eligible_purchase(uuid,text)') is not null then
-    execute 'select public.pp_activate_plus_after_eligible_purchase($1,$2)' using r.referred_user_id,eligible_order;
+     and to_regprocedure('public.pp_activate_pro_after_eligible_purchase(uuid,text)') is not null then
+    execute 'select public.pp_activate_pro_after_eligible_purchase($1,$2)' using r.referred_user_id,eligible_order;
   end if;
 end;
 $$;

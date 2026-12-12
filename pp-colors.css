@@ -1,0 +1,24 @@
+/* PricePulse COLOURS (6 Dec 2026) - the ONE place for the site's colours.
+   Brand = the logo's colours only: green + dark green, with gold (Pro) and white. Grey = text, red = warnings only.
+   Every lighter / darker shade is MADE from these with color-mix (hover lighter, pressed / small text darker),
+   so the site never gets a new colour: change a base here and every shade follows.
+   JS-drawn pictures (canvas posters, share card) cannot read CSS variables: they use the same hex values (listed below). */
+:root{
+  /* base */
+  --ppc-green:#18D49D;      /* logo green (bright): buttons, tags, numbers on dark */
+  --ppc-dark:#10211B;       /* logo dark green: header, dark cards, main text */
+  --ppc-gold:#E8B954;       /* Pro, premium, target hit */
+  --ppc-white:#FFFFFF;
+  --ppc-grey:#5B655F;       /* small text */
+  --ppc-red:#E5484D;        /* errors, remove, price went up */
+
+  /* made from the base (same colour, lighter / darker) */
+  --ppc-green-ink:color-mix(in srgb,var(--ppc-green) 55%,var(--ppc-dark));   /* green text / button on white (readable) = #148362 */
+  --ppc-green-hover:color-mix(in srgb,var(--ppc-green-ink) 88%,#fff);
+  --ppc-green-press:color-mix(in srgb,var(--ppc-green-ink) 82%,var(--ppc-dark));
+  --ppc-green-tint:color-mix(in srgb,var(--ppc-green) 8%,#fff);             /* soft green background (tags, chips) */
+  --ppc-gold-light:color-mix(in srgb,var(--ppc-gold) 62%,#fff);             /* gold gradient end, light gold */
+  --ppc-gold-tint:color-mix(in srgb,var(--ppc-gold) 14%,#fff);              /* soft gold background */
+  --ppc-soft:color-mix(in srgb,var(--ppc-grey) 4%,#fff);                    /* page background */
+    --ppc-red-tint:color-mix(in srgb,var(--ppc-red) 22%,#fff);--ppc-line:color-mix(in srgb,var(--ppc-grey) 18%,#fff);                   /* borders, dividers */
+}

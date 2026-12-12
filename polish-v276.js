@@ -1,5 +1,5 @@
 /* PricePulse V276 - site polish (29 Oct 2026)
-   P1  Header row 1: Logo | Search | Wishlist | Deal Alerts | (space) | Get Plus | Sign in
+   P1  Header row 1: Logo | Search | Wishlist | Deal Alerts | (space) | Get Pro | Sign in
    P2  Menu row 2: Home · All Categories · Sales · Coupons · Gift Cards (Soon) · Price Check · (space) · Live Deals
        + Sales page (#/sales, #/sales/<id>) with the store's theme, + Gift Cards page (#/gift-cards; V292: real brand list from pp_gift_brands)
    P5  Search button opens the one search box as a panel on pages where the box is hidden
@@ -91,12 +91,12 @@ new MutationObserver(()=>{if(document.body.classList.contains('pp-search-open')&
 
 /* ---------------- P2: Sales page ---------------- */
 /* Store colours: Admin can set them per sale (theme colour + dark shade); these are the defaults. */
-const STORE_THEME={amazon:['#F28A1E','#1D1D1D'],flipkart:['#FFD23F','#1D3FA8'],myntra:['#E6256B','#6E1040'],nykaa:['#E80071','#5A0E33'],nykaafashion:['#E80071','#5A0E33'],
-  ajio:['#2C4152','#0E1C26'],tatacliq:['#DA1C5C','#2B0F1C'],croma:['#12DAA8','#0B2A26'],vijaysales:['#E5343A','#3A0C0E'],reliancedigital:['#E42529','#2A0B0C'],meesho:['#9F2089','#3B0C33'],jiomart:['#0078AD','#062B3D'],shopsy:['#7B2FF7','#2A0F55']};
+const STORE_THEME={amazon:['#F28A1E','#10211B'],flipkart:['#FFD23F','#1D3FA8'],myntra:['#E6256B','#6E1040'],nykaa:['#E80071','#5A0E33'],nykaafashion:['#E80071','#5A0E33'],
+  ajio:['#148362','#10211B'],tatacliq:['#E5484D','#E5484D'],croma:['#18D49D','#10211B'],vijaysales:['#E5484D','#E5484D'],reliancedigital:['#E42529','#E5484D'],meesho:['#A45656','#421516'],jiomart:['#148362','#10211B'],shopsy:['#148362','#10211B']};
 const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const okHex=c=>/^#[0-9a-f]{6}$/i.test(String(c||'').trim());
-function themeOf(s){const d=STORE_THEME[norm(s.store)]||['#3DDC97','#0F1F1A'];return [okHex(s.theme_color)?s.theme_color:d[0],okHex(s.theme_dark)?s.theme_dark:d[1]];}
-function ink(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>150?'#14110A':'#FFFFFF';}
+function themeOf(s){const d=STORE_THEME[norm(s.store)]||['#18D49D','#10211B'];return [okHex(s.theme_color)?s.theme_color:d[0],okHex(s.theme_dark)?s.theme_dark:d[1]];}
+function ink(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=n>>8&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>150?'#10211B':'#FFFFFF';}
 const DAY=864e5;
 function stateOf(s,now=Date.now()){const a=Date.parse(s.starts_at),b=Date.parse(s.ends_at);return b<now?'ended':a<=now?'live':'upcoming';}
 function when(s){
@@ -929,7 +929,7 @@ async function renderGift(param){
 }
 /* Gift card data for other pages (Coupons page section, product page Saving stack row). Same list + tile as the Gift cards page. */
 const gcNorm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-window.ppGiftKit={load:gcLoad,tile:gcTile,pct:gcPct,online:gcOnline,list:()=>GC.list||[],
+window.ppGiftKit={load:gcLoad,tile:gcTile,pct:gcPct,list:()=>GC.list||[],
   top(n,store){const L=GC.list||[];let a=L.filter(b=>b.product_type==='Gift cards'&&gcOnline(b)&&b.user_disc>0);
     if(store){const b=this.forStore(store);return b?[b]:[];}
     return a.sort((x,y)=>(y.user_disc-x.user_disc)||(y.sort_boost-x.sort_boost)||x.name.localeCompare(y.name)).slice(0,n);},
@@ -938,7 +938,6 @@ window.ppGiftKit={load:gcLoad,tile:gcTile,pct:gcPct,online:gcOnline,list:()=>GC.
     /* strict: brand must BE this store (exact name, or name minus " shopping"). No prefix guessing, so Fresh/Pay/Luxe/Reseller variants never show on the wrong store. */
     const c=GC.list.filter(b=>b.product_type==='Gift cards'&&gcOnline(b)&&b.user_disc>0&&(gcNorm(b.name)===t||gcNorm(gcStoreName(b))===t));
     c.sort((x,y)=>(y.user_disc-x.user_disc));return c[0]||null;},
-  amounts:gcAmounts,
   /* 3 Dec 2026 (user): the gift card for a product = its price by the partner's own rule for that brand (same rule as the amount box
      on the brand page): fixed-amount brands = the biggest amount they sell up to the price, any-amount brands = the price within min / max */
   amt(b,price){const p=Math.round(Number(price)||0),al=gcAllowed(b);
@@ -946,7 +945,6 @@ window.ppGiftKit={load:gcLoad,tile:gcTile,pct:gcPct,online:gcOnline,list:()=>GC.
     const mn=Number(b.min_value)||0,mx=Number(b.max_value)||0;let a=p;if(mn&&a<mn)a=mn;if(mx&&a>mx)a=mx;return a;},
   fresh:gcFresh,ok:gcAmtOk,err:gcOwnErr,hint:gcOwnHint,walRow:gcWalRow,
   buyHash(b,amt){return '#/gift-cards/'+encodeURIComponent(b.id)+'?amt='+amt;},
-  mode(){return GC.mode;},
   /* amt = the amount typed in the Saving stack box (allowed ones only); none = the product's own amount */
   async quote(b,price,amt){if(GC.mode==='sdk'){try{await gcFresh(b);}catch(_){}}/* the partner's own % / min / max / amounts first, as on the brand page */
     const a=amt&&gcAmtOk(b,amt)?Number(amt):this.amt(b,price);if(!a)return null;if(GC.mode==='sdk')return gcSdkQ(b,a);
