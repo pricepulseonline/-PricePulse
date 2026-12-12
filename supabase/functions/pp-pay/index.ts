@@ -7,7 +7,8 @@
 //   SITE_URL                           optional, default https://price-pulse.in
 // Admin > PricePulse Pro > Payments picks ON/OFF and Test/Live (setting "payments"). Admins can pay while it is OFF (testing).
 //
-// 1) POST {action:"create", offer}  (Authorization: the user's token)
+// 1) POST {action:"create", offer, method}  (Authorization: the user's token). method = upi / card / nb (picked on our
+//      checkout): the Cashfree window shows only that way to pay (order_meta.payment_methods). Unknown = all of them.
 //      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
 //      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
 // 2) POST {action:"status", order}  (Authorization) -> asks Cashfree for the order; PAID + same amount -> Pro added ONCE
@@ -32,6 +33,8 @@ const db = () => createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KE
 const API_VERSION = "2023-08-01";
 const BASE: Record<string, string> = { sandbox: "https://sandbox.cashfree.com/pg", production: "https://api.cashfree.com/pg" };
 const KEYS = (e: string) => e === "production" ? { id: env("CF_LIVE_APP_ID"), secret: env("CF_LIVE_SECRET") } : { id: env("CF_TEST_APP_ID"), secret: env("CF_TEST_SECRET") };
+// our checkout's choice -> Cashfree payment_methods (the window shows only these)
+const METHODS: Record<string, string> = { upi: "upi", card: "cc,dc", nb: "nb" };
 const site = () => (env("SITE_URL") || "https://price-pulse.in").replace(/\/+$/, "");
 const enc = new TextEncoder();
 const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
@@ -93,18 +96,20 @@ async function settle(s: Any, orderId: string, payId: string | null, from: strin
     await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");
     return { ok: true, status: "expired" };
   }
-  // not paid. Failed = our webhook said so, or (webhook late / missed) the order has a FAILED payment and nothing still running
-  let failed = o.status === "failed";
-  if (!failed && st === "ACTIVE") {
-    const pays: Any = await cf(o.env, "GET", "/orders/" + encodeURIComponent(orderId) + "/payments").catch(() => []);
+  // not paid. Failed = our webhook said so, or (webhook late / missed) the order has a FAILED payment and nothing still running.
+  // open = no payment was tried on it (window closed / Back pressed): the site shows the checkout again at once.
+  let failed = o.status === "failed", open = false;
+  if (st === "ACTIVE") {
+    const pays: Any = await cf(o.env, "GET", "/orders/" + encodeURIComponent(orderId) + "/payments").catch(() => null);
     const all: string[] = (Array.isArray(pays) ? pays : []).map((x: Any) => String(x?.payment_status || ""));
-    if (all.includes("FAILED") && !all.some((x) => x === "SUCCESS" || x === "PENDING")) {
+    if (!failed && all.includes("FAILED") && !all.some((x) => x === "SUCCESS" || x === "PENDING")) {
       await s.rpc("pp_pay_mark_failed", { p_order: orderId, p_reason: "payment FAILED (" + from + ")" });
       failed = true;
     }
+    open = !failed && Array.isArray(pays) && all.length === 0;
   }
   if (failed && from === "status") await s.rpc("pp_email_kick").then(() => null, () => null);   // back on the site without Pro: the mail goes now
-  return { ok: true, status: failed ? "failed" : "pending" };
+  return { ok: true, status: failed ? "failed" : open ? "open" : "pending" };
 }
 
 async function webhook(req: Request) {
@@ -156,6 +161,7 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
     if (!adm) return out({ ok: false, error: "payments off" }, 409);   // admins may test while it is off
   }
   const offer = String(body.offer || "");
+  const pm = METHODS[String(body.method || "")] || "";
   const o: Any = mem?.offers?.[offer];
   const amount = Number(o?.price), months = Number(o?.months);
   if (!o || !(amount > 0) || !(months > 0)) return out({ ok: false, error: "unknown offer" }, 400);
@@ -172,7 +178,7 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
       order_amount: amount,
       order_currency: "INR",
       customer_details: { customer_id: u.id.replace(/-/g, "").slice(0, 50), customer_phone: phone, customer_email: prof?.email || u.email || undefined, customer_name: prof?.full_name || undefined },
-      order_meta: { return_url: `${site()}/#/pro/paid?order=${orderId}`, notify_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/webhook` },
+      order_meta: { return_url: `${site()}/#/pro/paid?order=${orderId}`, notify_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/webhook`, ...(pm ? { payment_methods: pm } : {}) },
       order_note: `PricePulse Pro ${months} months`,
       order_tags: { offer },
     });

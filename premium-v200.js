@@ -1164,6 +1164,8 @@ function checkoutHTML(){
   else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}Pay ${P.price} securely</button>`+((window.ppPaySet&&window.ppPaySet.env)!=='production'?'<p class="ppx-pay-note"><b>Test mode:</b> Cashfree test payment, no real money.</p>':(!(window.ppPaySet&&window.ppPaySet.on)?'<p class="ppx-pay-note"><b>Admin test:</b> payments are OFF for shoppers. This is a real payment.</p>':''));
   else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}Pay ${P.price} securely</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
   const methods=[['upi','UPI','GPay, PhonePe, Paytm'],['card','Card','Debit / Credit'],['nb','Netbanking','All major banks']];
+  /* 13 Dec 2026: the picked way to pay goes to Cashfree, its window shows only that one (kept when the plan is switched) */
+  const pmOn=methods.some(m=>m[0]===window.ppCheckoutMethod)?window.ppCheckoutMethod:'upi';
   return `<div class="ppx-product ppx-checkout container">
     <nav class="ppx-crumbs" aria-label="Breadcrumb"><a href="#home" class="ppx-back" data-ppx-action="back">${ICON.back}Back</a><span>/</span><span class="is-current">Checkout</span></nav>
     <div class="ppx-co">
@@ -1190,7 +1192,7 @@ function checkoutHTML(){
         </div>
         <fieldset class="ppx-methods" ${payReady&&signed?'':'disabled'}>
           <legend>PAY WITH</legend>
-          ${methods.map((m,i)=>`<label class="ppx-method"><input type="radio" name="ppxPay" value="${m[0]}" ${i===0?'checked':''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}
+          ${methods.map(m=>`<label class="ppx-method"><input type="radio" name="ppxPay" value="${m[0]}" ${m[0]===pmOn?'checked':''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}
         </fieldset>
         ${cta}
         <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI, cards &amp; netbanking</li></ul>
@@ -1226,7 +1228,8 @@ async function ppPayConfirm(order){
       if(renew||!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('paid')))showToast(renew?'Payment received. Your Pro is renewed.':'Payment received. Welcome to PricePulse Pro!');
       return 'paid';
     }
-    if(r&&(r.status==='failed'||r.status==='expired'))return r.status;
+    if(r&&(r.status==='failed'||r.status==='expired'||r.status==='open'))return r.status;
+    if(r&&r.ok===false&&(r.error==='no order'||r.error==='sign in'))return 'open';   /* not this account's order: nothing to wait for */
     await new Promise(res=>setTimeout(res,i<4?1500:3000));
   }
   return 'pending';
@@ -1240,7 +1243,9 @@ async function ppPayStart(code,btn){
   ppPayBusy=true;const old=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='Opening secure payment…';}
   const done=(t)=>{ppPayBusy=false;if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
   try{
-    const r=await ppPayCall({action:'create',offer:code});
+    const pmEl=document.querySelector('input[name="ppxPay"]:checked');
+    const method=pmEl?pmEl.value:'upi';
+    const r=await ppPayCall({action:'create',offer:code,method});
     if(!r||!r.ok){
       if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
       if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
@@ -1251,19 +1256,42 @@ async function ppPayStart(code,btn){
     const CF=await ppPaySdk();
     const cfx=CF({mode:r.mode==='production'?'production':'sandbox'});
     if(btn)btn.textContent='Waiting for payment…';
+    /* remembered while the Cashfree window is open: if the shopper comes back with the browser Back button
+       (bank page opened in the whole tab), ppPayResume checks this order and the checkout stays on our page */
+    try{sessionStorage.setItem('ppPayOpen',r.order);}catch(_){}
     await cfx.checkout({paymentSessionId:r.session,redirectTarget:'_modal'}).catch(()=>null);
     if(btn)btn.textContent='Confirming your payment…';
     const st=await ppPayConfirm(r.order);
+    try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
     if(st==='paid'){done('');return;}
     if(st==='pending'){done('We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.');return;}
     done('Payment was not completed. You were not charged. You can try again.');
   }catch(_){done('Could not open the payment window. Please try again.');}
 }
+/* Back button from a bank / Cashfree page: the order that was open is checked once, the shopper stays on our checkout.
+   paid = Pro + welcome; failed = message; nothing tried = checkout as it was, short note. */
+let ppPayResuming=false;
+function ppPayResume(){
+  let order='';try{order=sessionStorage.getItem('ppPayOpen')||'';}catch(_){}
+  if(!/^PPP-[A-Z0-9-]{6,60}$/.test(order)||ppPayResuming)return;
+  ppPayResuming=true;ppPayBusy=false;
+  const go=()=>ppPayConfirm(order).then(st=>{
+    try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
+    ppPayResuming=false;
+    if(st==='paid')return;
+    const r=parseRoute();
+    if(!(r&&r.name==='pro'&&r.param==='paid'))routes.pro('checkout');
+    showToast(st==='pending'?'We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.':st==='failed'?'Your payment did not go through. You were not charged. You can try again.':'Payment not completed. You can pay again when you are ready.');
+  },()=>{ppPayResuming=false;});
+  if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)ppPayResume();});
 /* back from a bank / UPI app page (Cashfree return_url): #/pro/paid?order=PPP-... */
 function ppPayReturn(){
   const m=/[?&]order=(PPP-[A-Z0-9-]{6,60})/.exec(location.hash||'');
   showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">Confirming your payment…</h1><p class="muted">Please wait a few seconds. Do not pay again.</p></div>`);
   if(!m){window.ppGoPage('pro');return;}
+  try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
   const go=()=>ppPayConfirm(m[1]).then(st=>{if(st!=='paid'){showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">${st==='pending'?'Payment is being confirmed':'Payment not completed'}</h1><p class="muted">${st==='pending'?'Pro turns on by itself in a few minutes. No need to pay again.':'You were not charged. You can try again.'}</p><p><a class="ppx-btn ppx-btn-primary" href="#/pro">Back to membership</a></p></div>`);}});
   if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
 }
@@ -1276,11 +1304,14 @@ routes.pro=(param)=>{
     showPage('pro',checkoutHTML());
     document.title='Checkout · PricePulse membership';
     setBottomNavActive('account');
+    if(!ppPayBusy)ppPayResume();   /* page loaded fresh after Back from a Cashfree / bank page */
     return;
   }
   proRoute(param);
 };
 pageView.addEventListener('click',e=>{
+  const pmi=e.target.closest('input[name="ppxPay"]');
+  if(pmi){window.ppCheckoutMethod=pmi.value;return;}
   const pk=e.target.closest('[data-ppx-co-plan]');
   if(pk){window.ppCheckoutPlan=pk.dataset.ppxCoPlan;if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
   const b=e.target.closest('[data-ppx-action="signin-pro"]');
