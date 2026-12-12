@@ -1270,6 +1270,9 @@ function ppPayReturn(){
 routes.pro=(param)=>{
   if(param==='paid'){ppPayReturn();document.title='Payment · PricePulse';return;}
   if(param==='checkout'){
+    /* #/pro/checkout?plan=pro_3m (the "Try again" button of the payment failed mail): open with that plan picked */
+    const pm=/[?&]plan=([a-z0-9_]{1,20})/i.exec(location.hash||'');
+    if(pm)window.ppCheckoutPlan=pm[1];
     showPage('pro',checkoutHTML());
     document.title='Checkout · PricePulse membership';
     setBottomNavActive('account');

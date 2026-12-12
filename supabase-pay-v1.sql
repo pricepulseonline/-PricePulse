@@ -7,7 +7,10 @@
 --   2) shopper pays in the Cashfree window.
 --   3) Cashfree webhook -> pp-pay/webhook (signature checked) and/or the site asks pp-pay {action:"status"}:
 --      the function asks Cashfree for the order again, checks amount + currency, then calls pp_pay_mark_paid.
---   4) pp_pay_mark_paid locks the order row: Pro is added ONCE (a 2nd call does nothing), receipt mail queued.
+--   4) pp_pay_mark_paid locks the order row: Pro is added ONCE (a 2nd call does nothing), receipt mail sent at once
+--      (first payment = welcome to Pro + member pass + receipt, later = renewed + receipt).
+--   5) a real try that failed (bank / UPI / card said no): pp_pay_mark_failed -> "payment failed" mail with a Try again
+--      button (opens the checkout, same plan). Once a day per person. Window closed without trying = no mail.
 --
 -- Setting "payments" (public, Admin > PricePulse Pro > Payments):  {"on": false, "env": "sandbox"}
 --   on   false = checkout shows "launching soon" (admins can still test)      env  "sandbox" (test money) / "production"
@@ -51,21 +54,49 @@ returns jsonb language plpgsql security definer set search_path = public as $$
 declare
   o public.pp_pay_orders;
   mem public.pp_pro_memberships;
+  v_first boolean;
 begin
   select * into o from public.pp_pay_orders where order_id = p_order for update;
   if not found then return jsonb_build_object('ok', false, 'why', 'no order'); end if;
   if o.applied then return jsonb_build_object('ok', true, 'already', true); end if;
+  v_first := not exists (select 1 from public.pp_pro_memberships where user_id = o.user_id and member_no is not null);   -- no member number yet = first payment
   mem := public.pp_apply_plan_offer(o.user_id, o.offer, o.order_id);
   update public.pp_pay_orders
      set status = 'paid', applied = true, paid_at = now(), cf_payment_id = coalesce(p_cf_payment_id, cf_payment_id),
          info = info || coalesce(p_info, '{}'::jsonb), updated_at = now()
    where order_id = o.order_id;
-  perform public.pp_email_receipt(o.user_id, 'Pro · ' || o.months || ' months', o.amount, o.order_id, mem.expires_at);
+  -- an earlier try failed and its mail has not gone yet: they have paid now, so it must not go
+  update public.pp_email_queue set status = 'skipped', error_message = 'paid after' where type = 'pay_failed' and user_id = o.user_id and status = 'pending';
+  perform public.pp_email_receipt(o.user_id, 'Pro · ' || o.months || ' months', o.amount, o.order_id, mem.expires_at, v_first);
   return jsonb_build_object('ok', true, 'expires_at', mem.expires_at);
 end;
 $$;
 revoke all on function public.pp_pay_mark_paid(text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.pp_pay_mark_paid(text, text, jsonb) to service_role;
+
+-- a real payment try failed (Cashfree said FAILED: bank / UPI / card). Only the Edge Function (service role) may call it.
+-- The order becomes 'failed' and ONE "payment failed" mail is queued per person per day (5 failed tries = 1 mail).
+-- The mail goes when the shopper is back on the site without Pro (pp-pay calls pp_email_kick) or with the next 10 minute run;
+-- if they pay in between, pp_pay_mark_paid cancels it.
+create or replace function public.pp_pay_mark_failed(p_order text, p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  o public.pp_pay_orders;
+begin
+  select * into o from public.pp_pay_orders where order_id = p_order for update;
+  if not found then return jsonb_build_object('ok', false, 'why', 'no order'); end if;
+  if o.applied or o.status not in ('created', 'failed') then return jsonb_build_object('ok', true, 'status', o.status); end if;
+  update public.pp_pay_orders
+     set status = 'failed', info = info || jsonb_build_object('fail_reason', left(coalesce(p_reason, ''), 200)), updated_at = now()
+   where order_id = o.order_id;
+  perform public.pp_email_enqueue('pay_failed', o.user_id, (select email from auth.users where id = o.user_id),
+    jsonb_build_object('plan', 'Pro · ' || o.months || ' months', 'amount', o.amount, 'offer', o.offer, 'order', o.order_id),
+    'payfail:' || o.user_id || ':' || (now() at time zone 'Asia/Kolkata')::date);
+  return jsonb_build_object('ok', true, 'status', 'failed');
+end;
+$$;
+revoke all on function public.pp_pay_mark_failed(text, text) from public, anon, authenticated;
+grant execute on function public.pp_pay_mark_failed(text, text) to service_role;
 
 -- Admin: last payments (Admin > PricePulse Pro > Payments)
 create or replace function public.pp_admin_pay_orders(p_limit integer default 30)
@@ -98,4 +129,5 @@ grant select on public.profiles to service_role;
 grant select, insert, update on public.pp_pay_orders to service_role;
 grant execute on function public.pp_public_settings() to service_role;
 grant execute on function public.pp_pay_expire_old() to service_role;
+grant execute on function public.pp_email_kick() to service_role;
 grant execute on function public.pp_pay_mark_paid(text, text, jsonb) to service_role;

@@ -198,6 +198,7 @@ declare
   mem public.pp_pro_memberships;
   off jsonb;
   v_ref text;
+  v_first boolean;
 begin
   if not public.pp_is_price_admin() then raise exception 'PricePulse admin access required'; end if;
   if p_uid is null then raise exception 'user required'; end if;
@@ -205,9 +206,10 @@ begin
     off := public.pp_plan_cfg() -> 'offers' -> p_offer;
     if off is null then raise exception 'unknown offer %', p_offer; end if;
     v_ref := 'TEST-' || to_char(now(), 'YYYYMMDDHH24MISS');
+    v_first := not exists (select 1 from public.pp_pro_memberships where user_id = p_uid and member_no is not null);
     mem := public.pp_apply_plan_offer(p_uid, p_offer, v_ref);
     update public.pp_pro_memberships set activated_by = auth.uid() where user_id = p_uid;
-    perform public.pp_email_receipt(p_uid, 'Pro · ' || (off ->> 'months') || ' months', (off ->> 'price')::numeric, v_ref, mem.expires_at);
+    perform public.pp_email_receipt(p_uid, 'Pro · ' || (off ->> 'months') || ' months', (off ->> 'price')::numeric, v_ref, mem.expires_at, v_first);
   elsif p_action = 'trial_soon' then
     update public.pp_pro_memberships set expires_at = now() + interval '2 days', updated_at = now()
      where user_id = p_uid and activation_source = 'trial' and status = 'active';

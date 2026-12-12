@@ -5,7 +5,9 @@
 //   1c) M: triggered price alerts -> Telegram (users who linked Telegram; even when email is off), once per trigger
 //   2) weekly price email on Sunday after 10:00 IST (opt-in; moved here from alerts-extra)
 //   2b) R4 monthly report on the 1st after 10:00 IST (found lower prices + watchlist + right time to buy + ₹100 invite; 1 Jan = the year; supabase-monthly-report-v1.sql)
-//   3) everything in pp_email_queue: welcome, upgrade, support auto-reply, receipt, renew, expired, support reply
+//   3) everything in pp_email_queue: welcome, upgrade, support auto-reply, receipt (welcome to Pro / renewed), payment failed,
+//      renew, expired, support reply. A queue mail is claimed first (pending -> sent), so two runs never send it twice.
+//   ?quick=1 = only step 3, right now (the database calls it after a payment: pp_email_kick, supabase-emails-v1.sql)
 //   GET/POST ?unsub=<token>  -> one-click unsubscribe from marketing mails (weekly + upgrade + report)
 // Needs supabase-emails-v1.sql. Login code (OTP) mail is a Supabase Auth template, not sent from here.
 // Secrets (Supabase > Edge Functions > Secrets). Never put keys in chat or code:
@@ -290,20 +292,69 @@ function renderAutoreply(d: Any, site: string): Mail {
   };
 }
 
-// ---------- 7) receipt ----------
+// ---------- 7) receipt: first payment = welcome to Pro + member pass + receipt (one mail); later payments = renewed + receipt ----------
+const passCard = (no: number, founding: boolean, name: string, validTill: string) => {
+  const soft = "color:#ffffff;color:rgba(255,255,255,.62);";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#10211B;border:2px solid #E8B954;border-radius:14px;margin:0 0 10px"><tr><td style="padding:14px 16px;${FONT}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="font-size:15px;font-weight:700;color:#ffffff;${FONT}">Price<span style="color:#18D49D">Pulse</span> <span style="color:#E8B954">Pro</span></td>
+<td align="right" style="${FONT}"><span style="display:inline-block;border:1px solid #E8B954;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:700;letter-spacing:.5px;white-space:nowrap;color:#E8B954">&#9733; ${founding ? "FOUNDING MEMBER" : "PRO MEMBER"}</span></td>
+</tr></table>
+<p style="margin:16px 0;font-size:17px;font-weight:700;letter-spacing:2px;color:#ffffff;${FONT}"><span style="display:inline-block;width:34px;height:24px;border-radius:5px;background:#E8B954;vertical-align:middle;margin-right:10px"></span><span style="vertical-align:middle">PP &middot; ${String(no).padStart(4, "0")}</span></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">MEMBER</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff">${esc(name.toUpperCase()) || "PRICEPULSE MEMBER"}</span></td>
+<td align="right" style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">VALID TILL</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap">${esc(validTill.toUpperCase())}</span></td>
+</tr></table></td></tr></table>`;
+};
+const label = (t: string) => `<p style="margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:.9px;color:#5B655F">${t}</p>`;
 function renderReceipt(d: Any, site: string, links: Any): Mail {
-  const rows: [string, string][] = [["Plan", esc(d.plan || "PricePulse Pro")], ["Amount paid", inr(d.amount)], ["Date", day(d.paid_at)]];
+  const first = d.first === true;
+  const plan = String(d.plan || "PricePulse Pro");
+  const rows: [string, string][] = [["Plan", esc(plan)], ["Amount paid", inr(d.amount)], ["Date", day(d.paid_at)]];
   if (d.valid_until) rows.push(["Pro valid until", day(d.valid_until)]);
   if (d.ref) rows.push(["Payment ID", esc(d.ref)]);
-  const body = h1("Payment received, thank you!")
-    + p(`Your ${esc(d.plan || "PricePulse Pro")} is now active.`)
+  const name = String(d.name || "").replace(/\s+/g, " ").trim();
+  const fn = name.split(" ")[0] || "";
+  const no = Number(d.member_no);
+  const founding = d.founding === true;
+  const card = no > 0 ? passCard(no, founding, name, day(d.valid_until)) : "";
+  const top = first
+    ? h1(`Welcome to <span style="color:#148362">Pro</span>${fn ? ", " + esc(fn) : ""}`)
+      + p(`Your membership is active.${card ? " Here is your member pass." : ""}`)
+      + card
+      + (card && founding ? `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">You are <b style="color:#10211B">Founding Member #${no}</b>. Only the first ${(Number(PLAN?.founding_limit) || 1000).toLocaleString("en-IN")} get this badge.</p>` : "")
+      + box(label("UNLOCKED FOR YOU") + ticks(["Unlimited Deal alerts, on email and Telegram", "More cashback on eligible orders", "Full price history, EMI cost and your monthly report"]))
+      + button(`${site}/#/alerts`, "Set my first alert")
+    : h1("Your Pro is renewed")
+      + p(`Thank you${fn ? ", " + esc(fn) : ""}. Your PricePulse Pro now runs until <b>${day(d.valid_until)}</b>.`)
+      + card
+      + button(`${site}/#/pro`, "See my membership");
+  const body = top
+    + label("YOUR RECEIPT")
     + box(kv(rows))
-    + button(`${site}/#/account`, "Go to my account")
+    + `<div style="height:10px;line-height:10px;font-size:10px">&nbsp;</div>`
     + note(`Keep this email as your receipt. Questions about this payment? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
   return {
-    subject: `Your PricePulse receipt: ${String(d.plan || "Pro")} ${inr(d.amount)}`,
-    html: layout({ preheader: `Payment of ${inr(d.amount)} received. Your plan is active.`, headSub: "Payment receipt", body, footer: footerHtml(links, "You are receiving this because you made a payment on PricePulse.") }),
-    text: plain("Payment received, thank you!", ...rows.map(([k, v]) => `${k}: ${v.replace(/&amp;/g, "&")}`), "", `My account: ${site}/#/account`),
+    subject: first ? "Welcome to PricePulse Pro: your receipt" : `Your PricePulse Pro is renewed: receipt ${inr(d.amount)}`,
+    html: layout({ preheader: first ? `Payment of ${inr(d.amount)} received. Your Pro is active.` : `Payment of ${inr(d.amount)} received. Pro runs until ${day(d.valid_until)}.`, headSub: "Payment received", body, footer: footerHtml(links, "You are receiving this because you made a payment on PricePulse.") }),
+    text: plain(first ? `Welcome to PricePulse Pro${fn ? ", " + fn : ""}. Your membership is active.` : "Your PricePulse Pro is renewed.", ...(no > 0 ? [`Member number: PP ${String(no).padStart(4, "0")}`] : []), "", "Your receipt", ...rows.map(([k, v]) => `${k}: ${v.replace(/&amp;/g, "&")}`), "", `My membership: ${site}/#/pro`),
+  };
+}
+
+// ---------- 7b) payment failed: a real try (bank / UPI / card) that did not reach us. Once a day per person; never after a paid order ----------
+function renderPayFailed(d: Any, site: string, links: Any): Mail {
+  const plan = String(d.plan || "PricePulse Pro");
+  const offer = /^[a-z0-9_]{1,20}$/.test(String(d.offer || "")) ? String(d.offer) : "";
+  const link = `${site}/#/pro/checkout${offer ? "?plan=" + offer : ""}`;
+  const body = h1("Your payment did not go through")
+    + p(`We did not receive your payment of <b>${inr(d.amount)}</b> for <b>${esc(plan)}</b>, so your Pro is not active yet.`)
+    + p("If money left your account, your bank returns it by itself, usually within 5 to 7 working days.")
+    + button(link, "Try again")
+    + note(`The button opens your checkout with the same plan. Need help? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
+  return {
+    subject: "Your PricePulse Pro payment did not go through",
+    html: layout({ preheader: `We did not receive ${inr(d.amount)}. You can try again in one tap.`, headSub: "Payment not completed", body, footer: footerHtml(links, "You are receiving this because you tried to pay on PricePulse.") }),
+    text: plain("Your payment did not go through.", `We did not receive your payment of ${inr(d.amount)} for ${plan}. Your Pro is not active yet.`, "If money left your account, your bank returns it by itself, usually within 5 to 7 working days.", "", `Try again: ${link}`),
   };
 }
 
@@ -368,6 +419,7 @@ function renderQueued(type: string, d: Any, site: string, links: Any, unsubUrl: 
     case "upgrade": return renderUpgrade(d, site, links, unsubUrl);
     case "support_autoreply": return renderAutoreply(d, site);
     case "receipt": return renderReceipt(d, site, links);
+    case "pay_failed": return renderPayFailed(d, site, links);
     case "renew": return renderRenew(d, site, links);
     case "expired": return renderExpired(d, site, links);
     case "support_reply": return renderSupportReply(d, site, links);
@@ -424,6 +476,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req: Request) => {
   }
 
   const dry = url.searchParams.get("dry") === "1";
+  const quick = url.searchParams.get("quick") === "1";   // only the mail queue (step 3), right now
   const key = Deno.env.get("BREVO_API_KEY");
   const fromAlert = Deno.env.get("ALERT_FROM") || "";
   const fromMkt = Deno.env.get("MARKETING_FROM") || fromAlert;
@@ -450,6 +503,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req: Request) => {
     PLAN = ((await sql`select value as v from public.pp_site_settings where key = 'membership' limit 1`)[0] || {}).v || {};
     const types = Object.fromEntries((await sql`select type, enabled from public.pp_email_types`).map((t: Any) => [t.type, t.enabled]));
 
+    if (!quick) {
     // 1) price alerts
     const rows = await sql`
       select n.id, n.email_to, n.product_id, n.product_name, n.target_price, n.trigger_price, n.retailer,
@@ -567,6 +621,8 @@ if (typeof Deno !== "undefined") Deno.serve(async (req: Request) => {
       }
     }
 
+    }
+
     // 3) the mail queue
     const q = await sql`
       select q.id, q.type, q.email_to, q.data,
@@ -584,15 +640,18 @@ if (typeof Deno !== "undefined") Deno.serve(async (req: Request) => {
         const m = renderQueued(r.type, r.data || {}, site, links, unsubUrl);
         if (!m) { await sql`update public.pp_email_queue set status = 'failed', error_message = 'unknown type' where id = ${r.id}`; out.failed++; continue; }
         if (dry) continue;
+        // claim it first: a run that starts at the same moment (cron + ?quick=1) gets no row here and sends nothing
+        const mine = await sql`update public.pp_email_queue set status = 'sent', sent_at = now() where id = ${r.id} and status = 'pending' returning id`;
+        if (!mine.length) continue;
         const from = MARKETING.has(r.type) ? fromMkt : SUPPORT_TYPES.has(r.type) ? fromSupport : fromAlert;
         const extra: Any = {};
         if (SUPPORT_TYPES.has(r.type)) extra.replyTo = { email: parseFrom(fromSupport).email };
         if (unsubUrl) extra.headers = { "List-Unsubscribe": `<${unsubUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
         const s = await send(from, r.email_to, m, r.type.replace(/_/g, "-"), extra);
-        if (s.ok) { await sql`update public.pp_email_queue set status = 'sent', sent_at = now(), provider_message_id = ${s.id!}, error_message = null where id = ${r.id}`; out.sent++; }
-        else { await sql`update public.pp_email_queue set status = 'failed', error_message = ${s.err!} where id = ${r.id}`; out.failed++; }
+        if (s.ok) { await sql`update public.pp_email_queue set provider_message_id = ${s.id!}, error_message = null where id = ${r.id}`; out.sent++; }
+        else { await sql`update public.pp_email_queue set status = 'failed', sent_at = null, error_message = ${s.err!} where id = ${r.id}`; out.failed++; }
       } catch (e) {
-        await sql`update public.pp_email_queue set status = 'failed', error_message = ${String(e).slice(0, 300)} where id = ${r.id}`; out.failed++;
+        await sql`update public.pp_email_queue set status = 'failed', sent_at = null, error_message = ${String(e).slice(0, 300)} where id = ${r.id}`; out.failed++;
       }
     }
   } finally {

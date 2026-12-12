@@ -14,6 +14,10 @@
 //      (pp_pay_mark_paid) -> {ok, status}. The site calls it when the Cashfree window closes.
 // 3) POST .../pp-pay/webhook  (Cashfree) -> signature checked (x-webhook-timestamp + raw body, HMAC-SHA256, base64)
 //      -> the same check as 2 (order asked again from Cashfree, amount compared) -> Pro added ONCE. Always answers 200 when signed.
+// Mails (supabase-pay-v1.sql + supabase-emails-v1.sql): paid -> receipt at once (the database sends it). A real try that FAILED
+//   (webhook PAYMENT_FAILED, or a FAILED payment on the order when the window closes) -> pp_pay_mark_failed queues the
+//   "payment failed" mail; it goes when the shopper is back on the site without Pro (pp_email_kick) or with the next 10 minute run.
+//   Window closed without trying (USER_DROPPED / nothing) = order 'failed', no mail.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 type Any = any;
@@ -89,7 +93,18 @@ async function settle(s: Any, orderId: string, payId: string | null, from: strin
     await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");
     return { ok: true, status: "expired" };
   }
-  return { ok: true, status: o.status === "failed" ? "failed" : "pending" };
+  // not paid. Failed = our webhook said so, or (webhook late / missed) the order has a FAILED payment and nothing still running
+  let failed = o.status === "failed";
+  if (!failed && st === "ACTIVE") {
+    const pays: Any = await cf(o.env, "GET", "/orders/" + encodeURIComponent(orderId) + "/payments").catch(() => []);
+    const all: string[] = (Array.isArray(pays) ? pays : []).map((x: Any) => String(x?.payment_status || ""));
+    if (all.includes("FAILED") && !all.some((x) => x === "SUCCESS" || x === "PENDING")) {
+      await s.rpc("pp_pay_mark_failed", { p_order: orderId, p_reason: "payment FAILED (" + from + ")" });
+      failed = true;
+    }
+  }
+  if (failed && from === "status") await s.rpc("pp_email_kick").then(() => null, () => null);   // back on the site without Pro: the mail goes now
+  return { ok: true, status: failed ? "failed" : "pending" };
 }
 
 async function webhook(req: Request) {
@@ -107,7 +122,11 @@ async function webhook(req: Request) {
   const s = db();
   try {
     if (/PAYMENT_SUCCESS/.test(type)) await settle(s, orderId, payId, "webhook");
-    else if (/PAYMENT_FAILED|PAYMENT_USER_DROPPED/.test(type)) await s.from("pp_pay_orders").update({ status: "failed", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");
+    else if (/PAYMENT_FAILED/.test(type)) {   // a real try that failed: order 'failed' + the mail (once a day per person)
+      const { error } = await s.rpc("pp_pay_mark_failed", { p_order: orderId, p_reason: String(j?.data?.payment?.payment_message || j?.data?.error_details?.error_description || type).slice(0, 200) });
+      if (error) throw new Error(error.message);
+    }
+    else if (/PAYMENT_USER_DROPPED/.test(type)) await s.from("pp_pay_orders").update({ status: "failed", updated_at: new Date().toISOString() }).eq("order_id", orderId).eq("status", "created");   // closed without paying: no mail
   } catch (e) { console.error("pp-pay webhook", orderId, String(e)); return out({ ok: false }, 500); }   // 500 = Cashfree retries
   return out({ ok: true });
 }
