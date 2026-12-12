@@ -1286,6 +1286,19 @@ function ppPayResume(){
   if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
 }
 window.addEventListener('pageshow',e=>{if(e.persisted)ppPayResume();});
+/* "Try again" from the payment failed mail: when signed in and the Pay button is ready, open the payment by itself.
+   Already Pro (paid in between, not the free month) = it does not open; the checkout just shows. */
+function ppPayAuto(){
+  const go=()=>{let n=0;const t=setInterval(()=>{
+    n++;
+    if(!authed()||ppPayBusy||n>16){clearInterval(t);return;}
+    const r=parseRoute();if(!(r&&r.name==='pro'&&r.param==='checkout')){clearInterval(t);return;}
+    if(typeof ppProIsActive==='function'&&ppProIsActive()&&!(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial)){clearInterval(t);showToast('Your Pro is already active.');return;}
+    const b=document.querySelector('.ppx-pay[data-ppx-action="pay"]');
+    if(b){clearInterval(t);void ppPayStart(window.ppCheckoutPlan||ppPlanKit.best().code,b);}
+  },500);};
+  if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
+}
 /* back from a bank / UPI app page (Cashfree return_url): #/pro/paid?order=PPP-... */
 function ppPayReturn(){
   const m=/[?&]order=(PPP-[A-Z0-9-]{6,60})/.exec(location.hash||'');
@@ -1298,13 +1311,20 @@ function ppPayReturn(){
 routes.pro=(param)=>{
   if(param==='paid'){ppPayReturn();document.title='Payment · PricePulse';return;}
   if(param==='checkout'){
-    /* #/pro/checkout?plan=pro_3m (the "Try again" button of the payment failed mail): open with that plan picked */
-    const pm=/[?&]plan=([a-z0-9_]{1,20})/i.exec(location.hash||'');
+    /* #/pro/checkout?plan=pro_3m&method=card&pay=1 = the "Try again" button of the payment failed mail:
+       same plan + same way to pay, and pay=1 opens the Cashfree window by itself (once: pay=1 is taken out of the link) */
+    const hs=location.hash||'';
+    const pm=/[?&]plan=([a-z0-9_]{1,20})/i.exec(hs);
     if(pm)window.ppCheckoutPlan=pm[1];
+    const mm=/[?&]method=(upi|card|nb)(?:&|$)/.exec(hs);
+    if(mm)window.ppCheckoutMethod=mm[1];
+    const autoPay=/[?&]pay=1(?:&|$)/.test(hs);
+    if(autoPay){try{history.replaceState(null,'',location.pathname+location.search+hs.replace(/[?&]pay=1(?=&|$)/,'').replace(/checkout&/,'checkout?'));}catch(_){}}
     showPage('pro',checkoutHTML());
     document.title='Checkout · PricePulse membership';
     setBottomNavActive('account');
-    if(!ppPayBusy)ppPayResume();   /* page loaded fresh after Back from a Cashfree / bank page */
+    if(autoPay)ppPayAuto();
+    else if(!ppPayBusy)ppPayResume();   /* page loaded fresh after Back from a Cashfree / bank page */
     return;
   }
   proRoute(param);

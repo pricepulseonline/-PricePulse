@@ -344,13 +344,15 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
 // ---------- 7b) payment failed: a real try (bank / UPI / card) that did not reach us. Once a day per person; never after a paid order ----------
 function renderPayFailed(d: Any, site: string, links: Any): Mail {
   const plan = String(d.plan || "PricePulse Pro");
+  // Try again = the payment opens again by itself: same plan, same way to pay (the site reads plan / method / pay=1)
   const offer = /^[a-z0-9_]{1,20}$/.test(String(d.offer || "")) ? String(d.offer) : "";
-  const link = `${site}/#/pro/checkout${offer ? "?plan=" + offer : ""}`;
+  const method = /^(upi|card|nb)$/.test(String(d.method || "")) ? String(d.method) : "";
+  const link = `${site}/#/pro/checkout?${offer ? "plan=" + offer + "&" : ""}${method ? "method=" + method + "&" : ""}pay=1`;
   const body = h1("Your payment did not go through")
     + p(`We did not receive your payment of <b>${inr(d.amount)}</b> for <b>${esc(plan)}</b>, so your Pro is not active yet.`)
     + p("If money left your account, your bank returns it by itself, usually within 5 to 7 working days.")
     + button(link, "Try again")
-    + note(`The button opens your checkout with the same plan. Need help? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
+    + note(`The button opens the payment again with the same plan. Need help? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
   return {
     subject: "Your PricePulse Pro payment did not go through",
     html: layout({ preheader: `We did not receive ${inr(d.amount)}. You can try again in one tap.`, headSub: "Payment not completed", body, footer: footerHtml(links, "You are receiving this because you tried to pay on PricePulse.") }),
@@ -627,7 +629,7 @@ if (typeof Deno !== "undefined") Deno.serve(async (req: Request) => {
     const q = await sql`
       select q.id, q.type, q.email_to, q.data,
              coalesce(q.user_id, (select u.id from auth.users u where lower(u.email) = q.email_to limit 1)) as uid
-      from public.pp_email_queue q where q.status = 'pending' order by q.created_at limit 30`;
+      from public.pp_email_queue q where q.status = 'pending' and (q.send_after is null or q.send_after <= now()) order by q.created_at limit 30`;
     out.queue = q.length;
     for (const r of q) {
       try {

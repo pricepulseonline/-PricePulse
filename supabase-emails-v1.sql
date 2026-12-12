@@ -43,6 +43,8 @@ create table if not exists public.pp_email_queue (
   error_message text
 );
 create index if not exists pp_email_queue_pending on public.pp_email_queue (created_at) where status = 'pending';
+-- 13 Dec 2026: a mail may wait until this time (payment failed = 2 minutes, so a quick second try that is paid cancels it)
+alter table public.pp_email_queue add column if not exists send_after timestamptz;
 alter table public.pp_email_queue enable row level security;
 revoke all on public.pp_email_queue from public, anon, authenticated;
 
