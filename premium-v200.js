@@ -1270,16 +1270,22 @@ function ppCfFit(){
     if(getComputedStyle(e).position==='fixed'){const t=e.getBoundingClientRect().top;if(t>innerHeight/2)bottom=t;break;}
   }
   const cr=co.getBoundingClientRect(),br=box.getBoundingClientRect();
-  const h=Math.min(720,Math.max(340,Math.round(bottom-top-(br.top-cr.top)-(cr.bottom-br.bottom)-10)));   /* never taller than 720: a big screen would only add empty space */
+  const room=Math.round(bottom-top-(br.top-cr.top)-(cr.bottom-br.bottom)-18);   /* 18 px stay free under the card */
+  const h=Math.min(720,Math.max(340,room));   /* never taller than 720: a big screen would only add empty space */
   if(fr.style.height!==h+'px')fr.style.height=h+'px';
   fr.querySelectorAll('div').forEach(d=>{
     if(d.style.width&&d.style.width!=='100%')d.style.setProperty('width','100%','important');
     if(d.style.height&&d.style.height!==h+'px')d.style.setProperty('height',h+'px','important');
   });
   const y=Math.max(0,Math.round(co.getBoundingClientRect().top+scrollY-top));
+  /* the page stays at this place while paying (ppCfPin): the mouse is over Cashfree's box, where the wheel cannot move our
+     page, so the box must never sit half out of view. Only when the whole box fits; on a very low screen the page scrolls freely. */
+  ppCfPin=room>=340?y:null;
   if(Math.abs(scrollY-y)>2)scrollTo(0,y);
 }
+let ppCfPin=null;
 addEventListener('resize',ppCfFit);
+addEventListener('scroll',()=>{if(ppCfPin!==null&&Math.abs(scrollY-ppCfPin)>2){if(document.querySelector('.ppx-co.is-paying'))scrollTo(0,ppCfPin);else ppCfPin=null;}},{passive:true});
 function ppCfOpen(what){
   const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox');
   if(!co||!box)return null;
@@ -1297,6 +1303,7 @@ function ppCfOpen(what){
 function ppCfClose(){
   /* the observer of ppCfOpen stops with the box: innerHTML='' removes everything it watched */
   const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
+  ppCfPin=null;
   if(fr)fr.innerHTML='';if(box){box.hidden=true;box.classList.remove('is-ready');}if(co)co.classList.remove('is-paying');
 }
 async function ppPayStart(code,btn){
