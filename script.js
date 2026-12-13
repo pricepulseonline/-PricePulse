@@ -2362,7 +2362,7 @@ let ppExtWish=[];
 let ppExtWishLoaded=false;
 function ppExtPid(w){const sl=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');return ('ext-'+sl(w.store)+'-'+sl(w.item_key)).slice(0,120).replace(/-+$/,'')}
 async function ppLoadExtWishlist(seq){
-  if(!currentUser||!supabaseClient){ppExtWish=[];return}
+  if(!currentUser||!supabaseClient){ppExtWish=[];ppExtWishLoaded=false;ppExtCountSync();return}
   try{
     const {data,error}=await supabaseClient.from('pp_ext_wishlist').select('store,item_key,url,title,image,store_name,price,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false});
     if(seq!=null&&(seq!==ppEditSeq||error))return;/* tab-return refresh: see syncWishlistForUser */
@@ -4435,7 +4435,7 @@ async function syncAuthSession(session,{fromOAuth=false}={}){
   /* 12 Dec 2026: the profile is read side by side with Pro, wishlist and deal alerts too (it ran first, alone: ~1 s more before the page showed).
      None of those four reads needs the profile; the invite (referral) step still waits for it. */
   const profP=currentUser?loadProfile(currentUser.id):Promise.resolve(null);
-  await Promise.all([profP.then(pr=>{currentProfile=pr;}),ppLoadProMembership(),currentUser?syncWishlistForUser(currentUser):null,currentUser?ppLoadDealAlertsForUser(currentUser):null]);
+  await Promise.all([profP.then(pr=>{currentProfile=pr;}),ppLoadProMembership(),currentUser?syncWishlistForUser(currentUser):null,currentUser?ppLoadDealAlertsForUser(currentUser):null,ppLoadExtWishlist()]);/* 14 Dec 2026: + items saved from the extension, so the header count is right from the start */
   if(currentUser&&profileComplete(currentProfile))await ppAttachPendingReferral();
   ppAccountChanged();
   ppHandleProDeepLink();
