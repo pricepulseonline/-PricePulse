@@ -11,6 +11,8 @@
 //      checkout): the Cashfree window shows only that way to pay (order_meta.payment_methods). Unknown = all of them.
 //      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
 //      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
+// 0) POST {action:"ping"} -> {ok:true} at once (no login, no database): the checkout page calls it when it opens so the
+//      function is awake when Pay is pressed (13 Dec 2026, faster payment start).
 // 2) POST {action:"status", order}  (Authorization) -> asks Cashfree for the order; PAID + same amount -> Pro added ONCE
 //      (pp_pay_mark_paid) -> {ok, status}. The site calls it when the Cashfree window closes.
 // 3) POST .../pp-pay/webhook  (Cashfree) -> signature checked (x-webhook-timestamp + raw body, HMAC-SHA256, base64)
@@ -141,6 +143,7 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
   if (/\/webhook\/?$/.test(new URL(req.url).pathname)) return webhook(req);
   let body: Any = {};
   try { body = await req.json(); } catch { return out({ ok: false, error: "bad json" }, 400); }
+  if (body.action === "ping") return out({ ok: true });
   const u = await userFrom(req);
   if (!u) return out({ ok: false, error: "sign in" }, 401);
   const s = db();
@@ -153,21 +156,25 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
   }
 
   if (body.action !== "create") return out({ ok: false, error: "unknown action" }, 400);
+  // settings, admin check and profile are read at the same time (one wait instead of three)
   let pay: Any, mem: Any;
-  try { ({ pay, mem } = await settings(s)); } catch (e) { return out({ ok: false, error: "setup", detail: String((e as Error).message || e) }, 500); }
-  if (!pay.on) {
-    const { data: adm } = await s.from("pp_price_admins").select("user_id").eq("user_id", u.id).maybeSingle();
-    if (!adm) return out({ ok: false, error: "payments off" }, 409);   // admins may test while it is off
-  }
+  const [st, admR, profR] = await Promise.all([
+    settings(s).then((x) => ({ x }), (e) => ({ e })),
+    s.from("pp_price_admins").select("user_id").eq("user_id", u.id).maybeSingle(),
+    s.from("profiles").select("full_name,email,mobile").eq("id", u.id).maybeSingle(),
+  ]);
+  if ((st as Any).e) return out({ ok: false, error: "setup", detail: String(((st as Any).e as Error).message || (st as Any).e) }, 500);
+  ({ pay, mem } = (st as Any).x);
+  if (!pay.on && !admR.data) return out({ ok: false, error: "payments off" }, 409);   // admins may test while it is off
   const offer = String(body.offer || "");
   const pm = METHODS[String(body.method || "")] || "";
   const o: Any = mem?.offers?.[offer];
   const amount = Number(o?.price), months = Number(o?.months);
   if (!o || !(amount > 0) || !(months > 0)) return out({ ok: false, error: "unknown offer" }, 400);
-  const { data: prof } = await s.from("profiles").select("full_name,email,mobile").eq("id", u.id).maybeSingle();
+  const prof: Any = profR.data;
   const phone = String(prof?.mobile || "").replace(/\D/g, "").slice(-10);
   if (phone.length !== 10) return out({ ok: false, error: "mobile" }, 400);   // Cashfree needs a phone: the site asks to complete the profile
-  await s.rpc("pp_pay_expire_old").then(() => null, () => null);
+  s.rpc("pp_pay_expire_old").then(() => null, () => null);   // old open orders -> expired; not waited for
   const orderId = "PPP-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
   const { error: ie } = await s.from("pp_pay_orders").insert({ order_id: orderId, user_id: u.id, offer, amount, months, env: pay.env, info: pm ? { method: String(body.method) } : {} });
   if (ie) return out({ ok: false, error: "order save failed" }, 500);

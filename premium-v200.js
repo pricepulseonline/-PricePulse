@@ -1212,9 +1212,11 @@ async function ppPayCall(body){
   const r=await fetch(PP_PAY_FN,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+tok,apikey:typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:''},body:JSON.stringify(body)});
   return r.json().catch(()=>({ok:false,error:'network'}));
 }
+let ppPaySdkP=null;   /* one load only (the checkout preloads it, Pay reuses it); a failed load can be tried again */
 function ppPaySdk(){
   if(window.Cashfree)return Promise.resolve(window.Cashfree);
-  return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://sdk.cashfree.com/js/v3/cashfree.js';sc.onload=()=>window.Cashfree?ok(window.Cashfree):no(new Error('sdk'));sc.onerror=()=>no(new Error('sdk'));document.head.appendChild(sc);});
+  if(ppPaySdkP)return ppPaySdkP;
+  return ppPaySdkP=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://sdk.cashfree.com/js/v3/cashfree.js';sc.onload=()=>window.Cashfree?ok(window.Cashfree):no(new Error('sdk'));sc.onerror=()=>no(new Error('sdk'));document.head.appendChild(sc);}).catch(e=>{ppPaySdkP=null;throw e;});
 }
 /* ask our server until Cashfree says PAID (or give up after ~30 s: the webhook still adds Pro, the page tells the user) */
 async function ppPayConfirm(order){
@@ -1230,9 +1232,18 @@ async function ppPayConfirm(order){
     }
     if(r&&(r.status==='failed'||r.status==='expired'||r.status==='open'))return r.status;
     if(r&&r.ok===false&&(r.error==='no order'||r.error==='sign in'))return 'open';   /* not this account's order: nothing to wait for */
-    await new Promise(res=>setTimeout(res,i<4?1500:3000));
+    await new Promise(res=>setTimeout(res,i<6?1000:3000));
   }
   return 'pending';
+}
+/* 13 Dec 2026: the checkout opens -> load the Cashfree script and wake our pay function now, so Pay opens fast.
+   Once a minute at most; nothing is created or charged. */
+let ppPayWarmAt=0;
+function ppPayWarm(){
+  if(Date.now()-ppPayWarmAt<60000||typeof currentUser==='undefined'||!currentUser)return;
+  ppPayWarmAt=Date.now();
+  ppPaySdk().catch(()=>{});
+  fetch(PP_PAY_FN,{method:'POST',headers:{'content-type':'application/json',apikey:typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:''},body:'{"action":"ping"}'}).catch(()=>{});
 }
 let ppPayBusy=false;
 async function ppPayStart(code,btn){
@@ -1325,6 +1336,7 @@ routes.pro=(param)=>{
     setBottomNavActive('account');
     if(autoPay)ppPayAuto();
     else if(!ppPayBusy)ppPayResume();   /* page loaded fresh after Back from a Cashfree / bank page */
+    ppPayWarm();
     return;
   }
   proRoute(param);
