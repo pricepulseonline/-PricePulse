@@ -75,6 +75,7 @@ begin
     insert into public.pp_trial_devices(device, user_id) values (v_dev, uid) on conflict (device) do nothing;
   end if;
   perform public.pp_plan_fit_alerts(uid);
+  perform public.pp_email_trial(uid, mem.expires_at);   -- "your free month has started" mail (supabase-emails-v1.sql)
   return jsonb_build_object('ok', true, 'expires_at', mem.expires_at, 'days', v_days);
 end;
 $$;
@@ -180,6 +181,7 @@ begin
     set status = 'active', activated_at = now(), expires_at = now() + make_interval(days => v_days),
         activation_source = 'trial', activation_ref = 'admin', activated_by = auth.uid(), trial_at = now(), updated_at = now();
   perform public.pp_plan_fit_alerts(p_uid);
+  perform public.pp_email_trial(p_uid, now() + make_interval(days => v_days));
   return public.pp_admin_trial_status(p_uid);
 end;
 $$;

@@ -21,6 +21,7 @@ insert into public.pp_email_types (type, enabled, note) values
   ('support_autoreply', false, '6  someone writes to support@'),
   ('receipt',           true,  '7  after payment, sent at once: first payment = welcome to Pro + member pass + receipt, later = renewed + receipt'),
   ('pay_failed',        true,  '7b a real payment try that did not reach us, once a day per person (supabase-pay-v1.sql)'),
+  ('trial',             true,  '7c free month of Pro started: welcome + guest pass, sent at once (pp_start_trial / pp_admin_give_trial)'),
   ('renew',             true,  '8  30 and 7 days before Pro ends (3 days before the free month ends)'),
   ('expired',           true,  '9  Pro ended'),
   ('support_reply',     true,  '10 your own reply: select pp_email_support_reply(...)')
@@ -205,6 +206,20 @@ begin
 end $$;
 revoke all on function public.pp_email_receipt(uuid, text, numeric, text, timestamptz, boolean) from public, anon, authenticated;
 
+-- 8b) FREE MONTH STARTED (7c): called by pp_start_trial and pp_admin_give_trial (supabase-trial-admin-v1.sql). One mail per free month.
+create or replace function public.pp_email_trial(p_uid uuid, p_until timestamptz)
+returns bigint language plpgsql security definer set search_path = public as $$
+declare v_id bigint;
+begin
+  v_id := public.pp_email_enqueue('trial', p_uid, (select email from auth.users where id = p_uid),
+    jsonb_build_object('free_till', p_until, 'days', greatest(1, round(extract(epoch from p_until - now()) / 86400)::integer),
+      'name', (select nullif(trim(full_name), '') from public.profiles where id = p_uid)),
+    'trial:' || p_uid || ':' || to_char(p_until at time zone 'Asia/Kolkata', 'YYYYMMDD'));
+  if v_id is not null then perform public.pp_email_kick(); end if;
+  return v_id;
+end $$;
+revoke all on function public.pp_email_trial(uuid, timestamptz) from public, anon, authenticated;
+
 -- 9) SUPPORT REPLY (10): your own answer in the PricePulse design, from support@ (run in SQL Editor).
 --    select public.pp_email_support_reply('shopper@gmail.com', 'Your alert question', 'Hi! Your alert is active. ...');
 create or replace function public.pp_email_support_reply(p_email text, p_subject text, p_message text)
@@ -216,7 +231,7 @@ $$;
 revoke all on function public.pp_email_support_reply(text, text, text) from public, anon, authenticated;
 
 -- 10) TEST any mail type to your own inbox, even while that type is OFF (SQL Editor only).
---     types: welcome, weekly, upgrade, support_autoreply, receipt, receipt_renew, pay_failed, renew, expired, support_reply
+--     types: welcome, weekly, upgrade, support_autoreply, receipt, receipt_renew, pay_failed, trial, renew, expired, support_reply
 create or replace function public.pp_email_test(p_type text, p_email text)
 returns text language plpgsql security definer set search_path = public as $$
 declare v_uid uuid; v_data jsonb; v_items jsonb; v_type text := p_type;
@@ -235,6 +250,7 @@ begin
     v_data := jsonb_build_object('plan', 'Pro · 12 months', 'amount', 199, 'ref', 'TEST-0001', 'paid_at', now(), 'valid_until', now() + interval '1 year',
       'first', p_type = 'receipt', 'member_no', 7, 'founding', true, 'name', 'Test Member');
   elsif p_type = 'pay_failed' then v_data := jsonb_build_object('plan', 'Pro · 3 months', 'amount', 99, 'offer', 'pro_3m', 'order', 'TEST-0001');
+  elsif p_type = 'trial' then v_data := jsonb_build_object('free_till', now() + interval '30 days', 'days', 30, 'name', 'Test Member');
   elsif p_type = 'renew' then v_data := jsonb_build_object('expires_at', now() + interval '7 days', 'days_left', 7);
   elsif p_type = 'expired' then v_data := jsonb_build_object('plan', 'Pro', 'ended_at', now());
   elsif p_type = 'support_reply' then v_data := jsonb_build_object('subject', 'Your alert question', 'message', 'Hi! Thanks for writing to us.' || chr(10) || chr(10) || 'Your price alert is active. We will email you as soon as the price reaches your target.' || chr(10) || chr(10) || 'Team PricePulse');

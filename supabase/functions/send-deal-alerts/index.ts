@@ -293,20 +293,21 @@ function renderAutoreply(d: Any, site: string): Mail {
 }
 
 // ---------- 7) receipt: first payment = welcome to Pro + member pass + receipt (one mail); later payments = renewed + receipt ----------
-const passCard = (no: number, founding: boolean, name: string, validTill: string) => {
+const passCard = (badge: string, mid: string, who: string, name: string, tillLabel: string, till: string) => {
   const soft = "color:#ffffff;color:rgba(255,255,255,.62);";
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#10211B;border:2px solid #E8B954;border-radius:14px;margin:0 0 10px"><tr><td style="padding:14px 16px;${FONT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
 <td style="font-size:15px;font-weight:700;color:#ffffff;${FONT}">Price<span style="color:#18D49D">Pulse</span> <span style="color:#E8B954">Pro</span></td>
-<td align="right" style="${FONT}"><span style="display:inline-block;border:1px solid #E8B954;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:700;letter-spacing:.5px;white-space:nowrap;color:#E8B954">&#9733; ${founding ? "FOUNDING MEMBER" : "PRO MEMBER"}</span></td>
+<td align="right" style="${FONT}"><span style="display:inline-block;border:1px solid #E8B954;border-radius:99px;padding:2px 8px;font-size:10px;font-weight:700;letter-spacing:.5px;white-space:nowrap;color:#E8B954">${badge}</span></td>
 </tr></table>
-<p style="margin:16px 0;font-size:17px;font-weight:700;letter-spacing:2px;color:#ffffff;${FONT}"><span style="display:inline-block;width:34px;height:24px;border-radius:5px;background:#E8B954;vertical-align:middle;margin-right:10px"></span><span style="vertical-align:middle">PP &middot; ${String(no).padStart(4, "0")}</span></p>
+<p style="margin:16px 0;font-size:17px;font-weight:700;letter-spacing:2px;color:#ffffff;${FONT}"><span style="display:inline-block;width:34px;height:24px;border-radius:5px;background:#E8B954;vertical-align:middle;margin-right:10px"></span><span style="vertical-align:middle">${mid}</span></p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-<td style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">MEMBER</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff">${esc(name.toUpperCase()) || "PRICEPULSE MEMBER"}</span></td>
-<td align="right" style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">VALID TILL</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap">${esc(validTill.toUpperCase())}</span></td>
+<td style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">${who}</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff">${esc(name.toUpperCase()) || "PRICEPULSE MEMBER"}</span></td>
+<td align="right" style="${FONT}"><span style="display:block;font-size:10px;letter-spacing:.8px;${soft}">${tillLabel}</span><span style="display:block;font-size:13px;font-weight:700;color:#ffffff;white-space:nowrap">${esc(till.toUpperCase())}</span></td>
 </tr></table></td></tr></table>`;
 };
 const label = (t: string) => `<p style="margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:.9px;color:#5B655F">${t}</p>`;
+const unlockedBox = () => box(label("UNLOCKED FOR YOU") + ticks(["Unlimited Deal alerts, on email and Telegram", "More cashback on eligible orders", "Full price history, EMI cost and your monthly report"]));
 function renderReceipt(d: Any, site: string, links: Any): Mail {
   const first = d.first === true;
   const plan = String(d.plan || "PricePulse Pro");
@@ -317,13 +318,13 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
   const fn = name.split(" ")[0] || "";
   const no = Number(d.member_no);
   const founding = d.founding === true;
-  const card = no > 0 ? passCard(no, founding, name, day(d.valid_until)) : "";
+  const card = no > 0 ? passCard(`&#9733; ${founding ? "FOUNDING MEMBER" : "PRO MEMBER"}`, `PP &middot; ${String(no).padStart(4, "0")}`, "MEMBER", name, "VALID TILL", day(d.valid_until)) : "";
   const top = first
     ? h1(`Welcome to <span style="color:#148362">Pro</span>${fn ? ", " + esc(fn) : ""}`)
       + p(`Your membership is active.${card ? " Here is your member pass." : ""}`)
       + card
       + (card && founding ? `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">You are <b style="color:#10211B">Founding Member #${no}</b>. Only the first ${(Number(PLAN?.founding_limit) || 1000).toLocaleString("en-IN")} get this badge.</p>` : "")
-      + box(label("UNLOCKED FOR YOU") + ticks(["Unlimited Deal alerts, on email and Telegram", "More cashback on eligible orders", "Full price history, EMI cost and your monthly report"]))
+      + unlockedBox()
       + button(`${site}/#/alerts`, "Set my first alert")
     : h1("Your Pro is renewed")
       + p(`Thank you${fn ? ", " + esc(fn) : ""}. Your PricePulse Pro now runs until <b>${day(d.valid_until)}</b>.`)
@@ -338,6 +339,28 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
     subject: first ? "Welcome to PricePulse Pro: your receipt" : `Your PricePulse Pro is renewed: receipt ${inr(d.amount)}`,
     html: layout({ preheader: first ? `Payment of ${inr(d.amount)} received. Your Pro is active.` : `Payment of ${inr(d.amount)} received. Pro runs until ${day(d.valid_until)}.`, headSub: "Payment received", body, footer: footerHtml(links, "You are receiving this because you made a payment on PricePulse.") }),
     text: plain(first ? `Welcome to PricePulse Pro${fn ? ", " + fn : ""}. Your membership is active.` : "Your PricePulse Pro is renewed.", ...(no > 0 ? [`Member number: PP ${String(no).padStart(4, "0")}`] : []), "", "Your receipt", ...rows.map(([k, v]) => `${k}: ${v.replace(/&amp;/g, "&")}`), "", `My membership: ${site}/#/pro`),
+  };
+}
+
+// ---------- 7c) free month of Pro started: the same welcome as the popup on the site (guest pass), sent at once. No payment, so no receipt ----------
+function renderTrial(d: Any, site: string, links: Any): Mail {
+  const name = String(d.name || "").replace(/\s+/g, " ").trim();
+  const fn = name.split(" ")[0] || "";
+  const days = Number(d.days) || planTrialDays();
+  const till = day(d.free_till);
+  const low = `₹${Math.min(...["pro_3m", "pro_12m"].map((c) => Math.round((Number(PLAN?.offers?.[c]?.price) || (c === "pro_3m" ? 99 : 199)) / planMonths(c))))}`;
+  const lim = planFreeAlerts();
+  const body = h1(`Welcome to <span style="color:#148362">Pro</span>${fn ? ", " + esc(fn) : ""}`)
+    + p(`Your free month has started. Everything Pro is on for ${days} days.`)
+    + passCard("PRO GUEST", "FREE MONTH", "PRO GUEST", name, "FREE TILL", till)
+    + `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">Keep Pro after your free month for <b style="color:#10211B">${low} a month</b>. No card needed now.</p>`
+    + unlockedBox()
+    + button(`${site}/#/pro`, "See what's included")
+    + note(`You are not charged anything. If you do not get Pro by ${till}, your account moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`);
+  return {
+    subject: "Your free month of PricePulse Pro has started",
+    html: layout({ preheader: `Everything Pro is on for ${days} days. No card needed.`, headSub: "Free month started", body, footer: footerHtml(links, "You are receiving this because your free month of PricePulse Pro has started.") }),
+    text: plain(`Welcome to PricePulse Pro${fn ? ", " + fn : ""}. Your free month has started.`, `Everything Pro is on for ${days} days, free till ${till}. No card needed.`, `Keep Pro after your free month for ${low} a month.`, `My membership: ${site}/#/pro`),
   };
 }
 
@@ -422,6 +445,7 @@ function renderQueued(type: string, d: Any, site: string, links: Any, unsubUrl: 
     case "support_autoreply": return renderAutoreply(d, site);
     case "receipt": return renderReceipt(d, site, links);
     case "pay_failed": return renderPayFailed(d, site, links);
+    case "trial": return renderTrial(d, site, links);
     case "renew": return renderRenew(d, site, links);
     case "expired": return renderExpired(d, site, links);
     case "support_reply": return renderSupportReply(d, site, links);
