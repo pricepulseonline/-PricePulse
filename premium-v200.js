@@ -715,6 +715,7 @@ pageView.addEventListener('click',async e=>{
   if(action==='back'){e.preventDefault();window.ppGoBack?window.ppGoBack():history.back();return;}
   if(action==='pro'){if(typeof renderProPanel==='function')renderProPanel();return;}
   if(action==='pay'){e.preventDefault();void ppPayStart(window.ppCheckoutPlan||ppPlanKit.best().code,btn);return;}
+  if(action==='cf-back'){e.preventDefault();ppPayRun++;ppPayBusy=false;try{sessionStorage.removeItem('ppPayOpen');}catch(_){}if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
   if(action==='alert'){
     const id=btn.dataset.productId;
     if(typeof currentUser==='undefined'||!currentUser||(typeof profileComplete==='function'&&!profileComplete(currentProfile))){
@@ -1195,6 +1196,11 @@ function checkoutHTML(){
           ${methods.map(m=>`<label class="ppx-method"><input type="radio" name="ppxPay" value="${m[0]}" ${m[0]===pmOn?'checked':''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}
         </fieldset>
         ${cta}
+        <div class="ppx-cfbox" id="ppxCfBox" hidden>
+          <div class="ppx-cf-bar"><button type="button" class="ppx-cf-back" data-ppx-action="cf-back">${ICON.back}Change way to pay</button><span>Secured by Cashfree</span></div>
+          <div class="ppx-cf-frame" id="ppxCfFrame"></div>
+          <div class="ppx-cf-load" aria-live="polite"><i class="ppx-cf-spin" aria-hidden="true"></i><b>Opening secure payment…</b><small id="ppxCfWhat"></small></div>
+        </div>
         <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI, cards &amp; netbanking</li></ul>
         <p class="ppx-fine">Rewards follow each store's confirmation and return rules. Not on Amazon orders.</p>
       </section>
@@ -1246,17 +1252,44 @@ function ppPayWarm(){
   fetch(PP_PAY_FN,{method:'POST',headers:{'content-type':'application/json',apikey:typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:''},body:'{"action":"ping"}'}).catch(()=>{});
 }
 let ppPayBusy=false;
+/* 13 Dec 2026: Cashfree opens INSIDE our checkout (inline, redirectTarget = our box), not in a popup. Our own loader covers
+   the box until Cashfree's page has loaded, so its logo loader is not seen. ppPayRun = the payment on screen now; "Change
+   way to pay" or leaving the page ends it (a later answer from that old Cashfree box is then ignored). */
+let ppPayRun=0;
+const ppPayOnScreen=()=>!!document.querySelector('.ppx-co.is-paying');
+function ppCfOpen(what){
+  const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox');
+  if(!co||!box)return null;
+  co.classList.add('is-paying');box.hidden=false;box.classList.remove('is-ready');
+  const w=document.getElementById('ppxCfWhat');if(w)w.textContent=what;
+  const fr=document.getElementById('ppxCfFrame');fr.innerHTML='';
+  /* loader off when Cashfree's page inside has loaded (+0.6 s for its own logo screen), at the latest after 8 s */
+  let off=false;const ready=()=>{if(off)return;off=true;box.classList.add('is-ready');};
+  const mo=new MutationObserver(()=>{const ifr=fr.querySelector('iframe');if(ifr){mo.disconnect();ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
+  mo.observe(fr,{childList:true,subtree:true});
+  setTimeout(()=>{mo.disconnect();ready();},8000);
+  box.scrollIntoView({block:'nearest',behavior:'smooth'});
+  return fr;
+}
+function ppCfClose(){
+  const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
+  if(fr)fr.innerHTML='';if(box){box.hidden=true;box.classList.remove('is-ready');}if(co)co.classList.remove('is-paying');
+}
 async function ppPayStart(code,btn){
-  if(ppPayBusy)return;
+  if(ppPayBusy&&ppPayOnScreen())return;
+  ppPayBusy=false;
   if(typeof currentUser==='undefined'||!currentUser){askSignIn('pro-checkout',{plan:code});return;}
   /* the name goes on the member pass: no name or too long = fix it in the profile first, then back to this checkout */
   if(typeof window.ppNameIssue==='function'&&window.ppNameIssue(currentProfile?.full_name)){window.ppNameFixPrompt({type:'pro-checkout',plan:code});return;}
-  ppPayBusy=true;const old=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='Opening secure payment…';}
-  const done=(t)=>{ppPayBusy=false;if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
+  ppPayBusy=true;const run=++ppPayRun;const old=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='Opening secure payment…';}
+  const done=(t)=>{if(run!==ppPayRun)return;ppPayBusy=false;ppCfClose();if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
   try{
     const pmEl=document.querySelector('input[name="ppxPay"]:checked');
     const method=pmEl?pmEl.value:'upi';
+    const P=coPlan(code);
+    const frame=ppCfOpen(({upi:'UPI',card:'Card',nb:'Netbanking'}[method]||'')+' · '+P.price);
     const r=await ppPayCall({action:'create',offer:code,method});
+    if(run!==ppPayRun)return;
     if(!r||!r.ok){
       if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
       if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
@@ -1265,12 +1298,14 @@ async function ppPayStart(code,btn){
     /* remember before paying: is this the first payment or a renewal (read back after the bank page too) */
     try{const had=(typeof ppProIsActive==='function'&&ppProIsActive()&&!(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial))||!!(typeof ppmMe!=='undefined'&&ppmMe&&ppmMe.card&&ppmMe.card.no);sessionStorage.setItem('ppPayKind:'+r.order,had?'renew':'first');}catch(_){}
     const CF=await ppPaySdk();
+    if(run!==ppPayRun)return;
     const cfx=CF({mode:r.mode==='production'?'production':'sandbox'});
-    if(btn)btn.textContent='Waiting for payment…';
     /* remembered while the Cashfree window is open: if the shopper comes back with the browser Back button
        (bank page opened in the whole tab), ppPayResume checks this order and the checkout stays on our page */
     try{sessionStorage.setItem('ppPayOpen',r.order);}catch(_){}
-    await cfx.checkout({paymentSessionId:r.session,redirectTarget:'_modal'}).catch(()=>null);
+    await cfx.checkout({paymentSessionId:r.session,redirectTarget:frame||'_modal'}).catch(()=>null);
+    if(run!==ppPayRun)return;   /* "Change way to pay" or another page: this payment is no longer on screen */
+    ppCfClose();
     if(btn)btn.textContent='Confirming your payment…';
     const st=await ppPayConfirm(r.order);
     try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
@@ -1322,6 +1357,7 @@ function ppPayReturn(){
 routes.pro=(param)=>{
   if(param==='paid'){ppPayReturn();document.title='Payment · PricePulse';return;}
   if(param==='checkout'){
+    if(ppPayBusy&&ppPayOnScreen())return;   /* Cashfree is open inside the checkout: a redraw would close it */
     /* #/pro/checkout?plan=pro_3m&method=card&pay=1 = the "Try again" button of the payment failed mail:
        same plan + same way to pay, and pay=1 opens the Cashfree window by itself (once: pay=1 is taken out of the link) */
     const hs=location.hash||'';

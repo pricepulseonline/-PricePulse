@@ -389,6 +389,22 @@ body.pp-page-mode.pp-wishlist-open,body.pp-page-mode.pp-deal-open{overflow:auto!
 .ppx-methods[disabled] .ppx-method{cursor:not-allowed;opacity:.6}
 .ppx-pay{min-height:50px;font-size:17px;border-radius:16px}
 .ppx-pay[disabled]{background:#A7AEAB;box-shadow:none;cursor:not-allowed;transform:none}
+/* 13 Dec 2026: Cashfree inline inside the checkout + our loader over it until its page has loaded */
+.ppx-co.is-paying .ppx-methods,.ppx-co.is-paying .ppx-pay,.ppx-co.is-paying .ppx-pay-note,.ppx-co.is-paying .ppx-co-pick{display:none}
+.ppx-cfbox{position:relative;border:2px solid var(--ppc-green-ink,#148362);border-radius:16px;overflow:hidden;background:#fff}
+.ppx-cfbox[hidden]{display:none}
+.ppx-cf-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid var(--ppc-line);font-size:12px;color:var(--ppc-grey,#5B655F)}
+.ppx-cf-back{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:4px 0;font:inherit;font-weight:800;color:var(--ppc-green-ink,#148362);cursor:pointer}
+.ppx-cf-back svg{width:14px;height:14px}
+.ppx-cf-frame{min-height:540px}
+.ppx-cf-frame iframe{display:block;width:100%!important;min-height:540px;border:0}
+.ppx-cf-load{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--ppc-dark,#10211B);color:#fff;transition:opacity .25s ease}
+.ppx-cf-load b{font-size:15px}
+.ppx-cf-load small{font-size:12.5px;color:var(--ppc-gold,#E8B954)}
+.ppx-cf-spin{width:30px;height:30px;border-radius:50%;border:3px solid color-mix(in srgb,#fff 20%,transparent);border-top-color:var(--ppc-green,#18D49D);animation:ppxCfSpin .8s linear infinite}
+@keyframes ppxCfSpin{to{transform:rotate(360deg)}}
+.ppx-cfbox.is-ready .ppx-cf-load{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.ppx-cf-spin{animation-duration:2s}}
 .ppx-pay-note{margin:-4px 0 0;text-align:center;font-size:12.5px;color:var(--ppx-gold-text)}
 .ppx-co-trust{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px}
 .ppx-co-trust li{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;font-weight:700;color:var(--ppx-ink-2)}
