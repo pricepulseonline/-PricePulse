@@ -63,6 +63,8 @@ const IMG_BASE = "https://akdrydxbvdtadmcphhxj.supabase.co/functions/v1/send-dea
 const img = (k: string) => `https://price-pulse.in/mail/${k}.png?v=7`; // static files on the site (fast, own domain); ?img= endpoint below stays as a fallback
 
 // ---------- shared pieces ----------
+// small text on the dark footer (14 Dec 2026): soft white. It was the body grey (#5B655F), too faint to read on the dark green.
+const ON_DARK = "color:#ffffff;color:rgba(255,255,255,.72)";
 function footerHtml(links: Any, reason: string, unsubUrl = "") {
   const ext = okUrl(links.extension_url) ? links.extension_url.trim() : "";
   const app = okUrl(links.app_url) ? links.app_url.trim() : "";
@@ -78,15 +80,15 @@ function footerHtml(links: Any, reason: string, unsubUrl = "") {
     + (app ? cell(app, "#ffffff", "#10211B", "#ffffff", "App", "GET THE APP", "#148362") : cell("", "#10211B", "#ffffff", "#2c4a3d", "App", "COMING SOON", "#E8B954"));
   const btn2 = (href: string, bg: string, color: string, label: string) => `<td style="padding:0 4px" width="50%"><a href="${href}" style="display:block;text-decoration:none;background:${bg};color:${color};border-radius:10px;padding:10px 4px;text-align:center;font-size:13px;font-weight:700;${FONT}">${label}</a></td>`;
   const row2 = btn2(LINKS.instagram, "#C13584", "#ffffff", "Instagram") + btn2(LINKS.whatsapp, "#25D366", "#10211B", "WhatsApp");
-  const unsub = unsubUrl ? ` <a href="${esc(unsubUrl)}" style="color:#5B655F;text-decoration:underline">Unsubscribe</a>` : "";
+  const unsub = unsubUrl ? ` <a href="${esc(unsubUrl)}" style="${ON_DARK};text-decoration:underline">Unsubscribe</a>` : "";
   return `<tr><td style="background:#10211B;padding:18px 18px 16px;border-radius:0 0 14px 14px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>${row1}</tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px"><tr>${row2}</tr></table>
-<p style="margin:14px 0 0;text-align:center;font-size:11px;line-height:1.6;color:#5B655F;${FONT}"><a href="https://price-pulse.in" style="color:#5B655F;text-decoration:none">price-pulse.in</a> : <a href="mailto:${SUPPORT}" style="color:#5B655F;text-decoration:none">${SUPPORT}</a><br>${reason}${unsub}</p>
+<p style="margin:14px 0 0;text-align:center;font-size:11px;line-height:1.6;${ON_DARK};${FONT}"><a href="https://price-pulse.in" style="${ON_DARK};text-decoration:none">price-pulse.in</a> : <a href="mailto:${SUPPORT}" style="${ON_DARK};text-decoration:none">${SUPPORT}</a><br>${reason}${unsub}</p>
 </td></tr>`;
 }
 function smallFooter(reason: string) {
-  return `<tr><td style="background:#10211B;padding:14px 18px;border-radius:0 0 14px 14px"><p style="margin:0;text-align:center;font-size:11px;line-height:1.6;color:#5B655F;${FONT}"><a href="https://price-pulse.in" style="color:#5B655F;text-decoration:none">price-pulse.in</a> : <a href="mailto:${SUPPORT}" style="color:#5B655F;text-decoration:none">${SUPPORT}</a><br>${reason}</p></td></tr>`;
+  return `<tr><td style="background:#10211B;padding:14px 18px;border-radius:0 0 14px 14px"><p style="margin:0;text-align:center;font-size:11px;line-height:1.6;${ON_DARK};${FONT}"><a href="https://price-pulse.in" style="${ON_DARK};text-decoration:none">price-pulse.in</a> : <a href="mailto:${SUPPORT}" style="${ON_DARK};text-decoration:none">${SUPPORT}</a><br>${reason}</p></td></tr>`;
 }
 function layout({ preheader, headSub, body, footer }: { preheader: string; headSub: string; body: string; footer: string }) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>PricePulse</title></head>
