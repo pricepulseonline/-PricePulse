@@ -397,7 +397,7 @@ body.pp-page-mode.pp-wishlist-open,body.pp-page-mode.pp-deal-open{overflow:auto!
 .ppx-cf-back{display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:4px 0;font:inherit;font-weight:800;color:var(--ppc-green-ink,#148362);cursor:pointer}
 .ppx-cf-back svg{width:14px;height:14px}
 .ppx-cf-frame{min-height:540px}
-.ppx-cf-frame iframe{display:block;width:100%!important;min-height:540px;border:0}
+.ppx-cf-frame iframe{display:block;border:0}
 .ppx-cf-load{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:var(--ppc-dark,#10211B);color:#fff;transition:opacity .25s ease}
 .ppx-cf-load b{font-size:15px}
 .ppx-cf-load small{font-size:12.5px;color:var(--ppc-gold,#E8B954)}

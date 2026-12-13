@@ -1264,14 +1264,17 @@ function ppCfOpen(what){
   const w=document.getElementById('ppxCfWhat');if(w)w.textContent=what;
   const fr=document.getElementById('ppxCfFrame');fr.innerHTML='';
   /* loader off when Cashfree's page inside has loaded (+0.6 s for its own logo screen), at the latest after 8 s */
-  let off=false;const ready=()=>{if(off)return;off=true;box.classList.add('is-ready');};
-  const mo=new MutationObserver(()=>{const ifr=fr.querySelector('iframe');if(ifr){mo.disconnect();ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
-  mo.observe(fr,{childList:true,subtree:true});
-  setTimeout(()=>{mo.disconnect();ready();},8000);
+  let off=false,hooked=false;const ready=()=>{if(off)return;off=true;box.classList.add('is-ready');};
+  /* Cashfree's box comes with a fixed 768 px width (inline !important): set it to our box width, and again if it resets it */
+  const fit=()=>fr.querySelectorAll('div').forEach(d=>{if(d.style.width&&d.style.width!=='100%')d.style.setProperty('width','100%','important');});
+  const mo=new MutationObserver(()=>{fit();const ifr=fr.querySelector('iframe');if(ifr&&!hooked){hooked=true;ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
+  mo.observe(fr,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
+  setTimeout(ready,8000);
   box.scrollIntoView({block:'nearest',behavior:'smooth'});
   return fr;
 }
 function ppCfClose(){
+  /* the observer of ppCfOpen stops with the box: innerHTML='' removes everything it watched */
   const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
   if(fr)fr.innerHTML='';if(box){box.hidden=true;box.classList.remove('is-ready');}if(co)co.classList.remove('is-paying');
 }
