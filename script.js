@@ -493,7 +493,7 @@ function ppRefreshWishCount(){
 }
 function ppExtCountSync(){window.__ppExtN=ppExtWish.length;ppRefreshWishCount()}
 
-async function syncWishlistForUser(user){
+async function syncWishlistForUser(user,seq){
   if(!user || !supabaseClient){
     setSavedItems(readWishlistKey(GUEST_WISHLIST_KEY));
     return;
@@ -505,6 +505,7 @@ async function syncWishlistForUser(user){
     .from(WISHLIST_TABLE)
     .select("product_id,created_at")
     .eq("user_id",user.id);
+  if(seq!=null&&(seq!==ppEditSeq||error))return;/* tab-return refresh: the person changed something meanwhile, or the read failed: keep what is on screen */
 
   if(error){
     console.warn("Wishlist sync unavailable",error);
@@ -543,6 +544,7 @@ function activateGuestWishlist(){
 async function toggleWishlistItem(btn){
   const id=btn?.dataset.id;
   if(!id) return;
+  ppEditSeq++;
   const wasSaved=saved.has(id);
   const willSave=!wasSaved;
   const previousMeta=ppWishlistMetaEntry(id);
@@ -585,6 +587,7 @@ async function toggleWishlistItem(btn){
   }
 
   btn.classList.remove("syncing");
+  ppAccountNote();
   showToast(willSave?"Added to wishlist":"Removed from wishlist");
 }
 
@@ -2579,12 +2582,13 @@ function ppPositionWishlistPanel(){
 let ppExtWish=[];
 let ppExtWishLoaded=false;
 function ppExtPid(w){const sl=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');return ('ext-'+sl(w.store)+'-'+sl(w.item_key)).slice(0,120).replace(/-+$/,'')}
-async function ppLoadExtWishlist(){
+async function ppLoadExtWishlist(seq){
   if(!currentUser||!supabaseClient){ppExtWish=[];return}
   try{
     const {data,error}=await supabaseClient.from('pp_ext_wishlist').select('store,item_key,url,title,image,store_name,price,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:false});
+    if(seq!=null&&(seq!==ppEditSeq||error))return;/* tab-return refresh: see syncWishlistForUser */
     ppExtWish=error?[]:(data||[]);
-  }catch(e){ppExtWish=[]}
+  }catch(e){if(seq!=null)return;ppExtWish=[]}
   ppExtWishLoaded=true;
   ppExtCountSync();
 }
@@ -2615,11 +2619,13 @@ document.addEventListener('click',async e=>{
   if(!b||!currentUser||!supabaseClient)return;
   e.preventDefault();
   const [st,k]=String(b.dataset.extWishRemove).split('|');
+  ppEditSeq++;
   const {error}=await supabaseClient.from('pp_ext_wishlist').delete().eq('user_id',currentUser.id).eq('store',st).eq('item_key',k);
   if(error){showToast('Could not remove this item');return}
   ppExtWish=ppExtWish.filter(x=>!(x.store===st&&x.item_key===k));
   ppExtCountSync();
   ppRenderWishlistPanel();
+  ppAccountNote();
 });
 function wishlistPanelHTML(){
   return wishlistPanelHTMLBase();
@@ -2978,38 +2984,59 @@ async function ppLoadProMembership(){
   return ppProMembership;
 }
 
-let ppProBackendRefreshBusy=false;
-async function ppRefreshProFromBackend(){
-  if(ppProBackendRefreshBusy||!currentUser||!supabaseClient)return;
-  ppProBackendRefreshBusy=true;
-  try{
-    await ppLoadProMembership();
-    ppSyncProUI();
-  }finally{ppProBackendRefreshBusy=false}
+/* ONE "account changed" system (14 Dec 2026). Whatever changes the signed-in account (plan, free month, payment, profile, alerts, wishlist: here,
+   in another tab or from the extension) ends in ppAccountChanged(): header, counts, the open list and the open page are drawn again by themselves,
+   and only when something really changed (no redraw, no blink, on a plain tab switch). Pages listen to the 'pp-account' event.
+   ppEditSeq goes up with every change made on this page: a refresh that was already on its way is then dropped instead of undoing it. */
+let ppEditSeq=0;
+let ppAccountSigLast=null,ppAccountWaitT=0;
+function ppAccountSig(){
+  const m=ppProMembership||{},p=ppPlan||{};
+  return JSON.stringify([currentUser?currentUser.id:'',currentProfile?currentProfile.full_name:'',ppProIsActive(),m.status,m.expires_at,m.activation_source,ppNormalizeProMaster(ppProMaster.mode),
+    p.plan,p.offer,p.trial,p.trial_available,p.renewal_window,p.alert_limit,p.alerts_paused,
+    ppDealAlerts.map(a=>[a.id,a.status,a.target_price,a.triggered_at]),[...saved].sort(),ppExtWish.map(w=>w.store+'|'+w.item_key)]);
 }
-window.addEventListener('focus',()=>{ppRefreshProFromBackend()});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')ppRefreshProFromBackend()});
+/* a change this page made and has already drawn itself (heart, alert saved / removed): only remember the new state */
+function ppAccountNote(){ppAccountSigLast=ppAccountSig()}
+function ppAccountChanged(){
+  updateAccountHeader();ppUpdateDealHeader();ppRefreshWishCount();
+  if(accountPopover&&!accountPopover.hidden)accountPopover.innerHTML=accountPopoverHTML();
+  const a=document.activeElement;
+  clearTimeout(ppAccountWaitT);
+  if(a&&a.isConnected&&a.offsetParent!==null&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&!a.closest('.site-header')){ppAccountWaitT=setTimeout(ppAccountChanged,1500);return;}/* someone is typing: lists and pages are drawn when they stop */
+  const sig=ppAccountSig();
+  if(sig===ppAccountSigLast)return;
+  ppAccountSigLast=sig;
+  if(ppDealAlertsIsOpen())ppRenderDealAlertsPanel();
+  if(ppWishlistIsOpen())ppRenderWishlistPanel();
+  try{window.dispatchEvent(new Event('pp-account'));}catch(_){}
+}
+/* back on this tab: read plan, alerts and wishlist again (they may have changed in another tab or in the extension) */
+let ppAccountRefreshBusy=false,ppAccountRefreshAt=0;
+async function ppRefreshAccountFromBackend(){
+  if(ppAccountRefreshBusy||!currentUser||!supabaseClient||document.visibilityState!=='visible'||Date.now()-ppAccountRefreshAt<8000)return;
+  ppAccountRefreshBusy=true;ppAccountRefreshAt=Date.now();
+  const seq=ppEditSeq,u=currentUser;
+  try{
+    await Promise.all([ppLoadProMembership(),syncWishlistForUser(u,seq),ppLoadDealAlertsForUser(u,seq),ppExtWishLoaded?ppLoadExtWishlist(seq):null]);
+    if(currentUser&&currentUser.id===u.id)ppAccountChanged();
+  }catch(_){}finally{ppAccountRefreshBusy=false}
+}
+window.addEventListener('focus',()=>{ppRefreshAccountFromBackend()});
+document.addEventListener('visibilitychange',()=>{ppRefreshAccountFromBackend()});
 function ppFormatProDate(value){
   if(!value)return '';
   try{return new Date(value).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}catch(_){return ''}
 }
-function ppSyncProUI(){
-  updateAccountHeader();
-  /* plan can load after the Deal Alerts page is drawn: redraw so footer + header show the same plan */
-  if(typeof ppDealAlertsIsOpen==='function'&&ppDealAlertsIsOpen()&&typeof ppRenderDealAlertsPanel==='function'){
-    ppRenderDealAlertsPanel();
-  }
-  if(accountPopover&&!accountPopover.hidden)accountPopover.innerHTML=accountPopoverHTML();
-}
 window.addEventListener('storage',e=>{
-  if(e.key===PP_PRO_MASTER_KEY){const master=ppReadLocalProMaster();if(master){ppProMaster={...ppProMaster,...master,mode:ppNormalizeProMaster(master.mode)};ppSyncProUI()}return}
+  if(e.key===PP_PRO_MASTER_KEY){const master=ppReadLocalProMaster();if(master){ppProMaster={...ppProMaster,...master,mode:ppNormalizeProMaster(master.mode)};ppAccountChanged()}return}
   const key=ppProLocalKey();
   if(!currentUser||!key||e.key!==key)return;
   const local=ppReadLocalPro();
   if(!local)return;
   ppProMembership={...ppProMembership,...local,status:ppNormalizeProStatus(local.status)};
   if(ppIndividualProExpired())ppProMembership.status='expired';
-  ppSyncProUI();
+  ppAccountChanged();
 });
 
 /* Future account-only features can reuse the same pending-action auth flow. */
@@ -3372,8 +3399,8 @@ function renderProfileForm(email,existing=null){
     }
     currentProfile=data||profile;
     await ppAttachPendingReferral();
-    updateAccountHeader();
     closeModal();
+    ppAccountChanged();
     showToast("Profile saved successfully");
     await continuePendingAuthAction();
   });
@@ -3694,6 +3721,7 @@ async function ppMaybeStartTrial(){
     const q=await supabaseClient.rpc('pp_start_trial',{p_device:ppDeviceId()});
     if(q.error||!q.data||!q.data.ok){ppPlan.trial_available=false;return false;}
     await ppLoadProMembership();
+    ppAccountChanged();
     /* the "Welcome to Pro" card (PRO GUEST), a moment after the alert / compare is done; toast if it was shown before */
     setTimeout(()=>{if(!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('trial')))showToast(`Your free month of PricePulse Pro has started: unlimited alerts and more cashback for ${ppPlanKit.trialDays()} days.`);},700);
     return true;
@@ -3770,13 +3798,14 @@ function ppWriteLocalDealAlerts(rows,userId=currentUser?.id){
 }
 function ppIsDealAlertsTableMissing(error){return Boolean(error&&(error.code==='PGRST205'||/pp_deal_alerts|schema cache|could not find the table/i.test(String(error.message||''))))}
 function ppNormalizeDealAlertRows(rows){return (rows||[]).map(row=>({...row,target_price:Number(row.target_price),last_seen_price:row.last_seen_price==null?null:Number(row.last_seen_price),triggered_price:row.triggered_price==null?null:Number(row.triggered_price)}))}
-async function ppLoadDealAlertsForUser(user=currentUser){
+async function ppLoadDealAlertsForUser(user=currentUser,seq){
   if(!user||!supabaseClient){ppResetDealAlertsState();return []}
   const {data,error}=await supabaseClient
     .from(DEAL_ALERTS_TABLE)
     .select('id,user_id,product_id,product_name,product_image,target_price,retailer_scope,status,last_seen_price,last_seen_retailer,last_checked_at,triggered_price,triggered_retailer,triggered_at,email_to,created_at,updated_at,ext_url')
     .eq('user_id',user.id)
     .order('created_at',{ascending:false});
+  if(seq!=null&&(seq!==ppEditSeq||error))return ppDealAlerts;/* tab-return refresh: see syncWishlistForUser */
   if(error){
     console.warn('Deal Alerts sync unavailable',error);
     if(ppIsDealAlertsTableMissing(error)){
@@ -3811,8 +3840,9 @@ async function ppSaveDealAlertPayload(payload){
   }
   const createdAt=existing?.created_at||new Date().toISOString();
   if(!supabaseClient||!currentUser)return {error:new Error('Sign in required')};
+  ppEditSeq++;
   const {error}=await supabaseClient.from(DEAL_ALERTS_TABLE).upsert(payload,{onConflict:'user_id,product_id'});
-  if(!error){await ppLoadDealAlertsForUser(currentUser);if(!existing)void ppMaybeStartTrial();return {error:null,preview:false}}
+  if(!error){await ppLoadDealAlertsForUser(currentUser);ppAccountNote();if(!existing)void ppMaybeStartTrial();return {error:null,preview:false}}
   if(String(error.message||'').includes('PP_ALERT_LIMIT')){const e=new Error(ppDealAlertLimitMsg());e.code='PP_DEAL_ALERT_LIMIT';return {error:e}}
   if(!ppIsDealAlertsTableMissing(error))return {error};
   const rows=ppReadLocalDealAlerts(currentUser.id);
@@ -3831,8 +3861,9 @@ async function ppRemoveDealAlert(alert){
     const rows=ppReadLocalDealAlerts(currentUser.id).filter(a=>String(a.product_id)!==String(alert.product_id));
     ppWriteLocalDealAlerts(rows,currentUser.id);ppDealAlerts=ppNormalizeDealAlertRows(rows);ppUpdateDealHeader();return {error:null,preview:true};
   }
+  ppEditSeq++;
   const result=await supabaseClient.from(DEAL_ALERTS_TABLE).delete().eq('id',alert.id).eq('user_id',currentUser.id);
-  if(!result.error)await ppLoadDealAlertsForUser(currentUser);
+  if(!result.error){await ppLoadDealAlertsForUser(currentUser);ppAccountNote();}
   return {error:result.error||null,preview:false};
 }
 function ppDealAlertProduct(productId,alert=null){
@@ -4110,6 +4141,7 @@ async function ppHandleDealAlertsDashboardClick(e){
     const pid=String(b.dataset.id||'');const al=ppDealAlerts.find(a=>String(a.product_id)===pid);
     if(!pid||!al||!currentUser||!supabaseClient)return;
     const have=ppExtWish.find(x=>ppExtPid(x)===pid);
+    ppEditSeq++;
     if(have){
       const {error}=await supabaseClient.from('pp_ext_wishlist').delete().eq('user_id',currentUser.id).eq('store',have.store).eq('item_key',have.item_key);
       if(error){showToast('Could not update your wishlist');return}
@@ -4126,6 +4158,7 @@ async function ppHandleDealAlertsDashboardClick(e){
       ppExtWish=[{...row,created_at:new Date().toISOString()},...ppExtWish];ppExtCountSync();showToast('Saved to Wishlist');
     }
     ppRenderDealAlertsPanel();
+    ppAccountNote();
     return;
   }
   if(action==='remove'){
@@ -4625,7 +4658,7 @@ async function syncAuthSession(session,{fromOAuth=false}={}){
   const profP=currentUser?loadProfile(currentUser.id):Promise.resolve(null);
   await Promise.all([profP.then(pr=>{currentProfile=pr;}),ppLoadProMembership(),currentUser?syncWishlistForUser(currentUser):null,currentUser?ppLoadDealAlertsForUser(currentUser):null]);
   if(currentUser&&profileComplete(currentProfile))await ppAttachPendingReferral();
-  ppSyncProUI();
+  ppAccountChanged();
   ppHandleProDeepLink();
   if(!currentUser){
     ppResetDealAlertsState();

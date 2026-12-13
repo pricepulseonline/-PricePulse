@@ -1227,7 +1227,7 @@ async function ppPayConfirm(order){
   for(let i=0;i<12;i++){
     const r=await ppPayCall({action:'status',order}).catch(()=>null);
     if(r&&r.status==='paid'){
-      try{if(typeof ppLoadProMembership==='function')await ppLoadProMembership();if(typeof updateAccountHeader==='function')updateAccountHeader();}catch(_){}
+      try{await ppLoadProMembership();ppAccountChanged();}catch(_){}
       /* first payment = "Welcome to Pro" card (once per account); a renewal = a short toast */
       let renew=false;try{renew=sessionStorage.getItem('ppPayKind:'+order)==='renew';sessionStorage.removeItem('ppPayKind:'+order);}catch(_){}
       window.ppGoPage('pro');
@@ -1602,7 +1602,7 @@ const baseShowHome=showHome;
 showHome=function(opts){baseShowHome(opts);renderRecent();};
 syncHomeProBand();
 /* plan data changed (fresh setting or Admin edit): redraw the Home Pro line + band, and the cashback amounts */
-window.addEventListener('pp-plans',()=>{try{const pl=document.getElementById('ppxHeroPro');if(pl)pl.innerHTML=ppxHeroProHTML();document.getElementById('ppxProBand')?.remove();syncHomeProBand();if(typeof cbFill==='function'&&cbRates)cbFill(true);}catch(_){}});
+['pp-plans','pp-account'].forEach(ev=>window.addEventListener(ev,()=>{try{const pl=document.getElementById('ppxHeroPro');if(pl)pl.innerHTML=ppxHeroProHTML();document.getElementById('ppxProBand')?.remove();syncHomeProBand();if(typeof cbFill==='function'&&cbRates)cbFill(true);}catch(_){}}));
 setTimeout(renderRecent,0);
 
 /* =====================================================================
@@ -1733,6 +1733,8 @@ routes.account=()=>{
   showPage('account',accountHTML());
   document.title='My Account | PricePulse';
 };
+/* the account changed (plan, name: see ppAccountChanged in script.js): the open My Account page is drawn again */
+window.addEventListener('pp-account',()=>{if(!window.__ppAuthResolved)return;const r=parseRoute();if(r&&r.name==='account')route();});
 pageView.addEventListener('click',async e=>{
   const b=e.target.closest('[data-ppx-acc]');
   if(!b)return;

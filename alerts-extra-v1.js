@@ -139,7 +139,12 @@
     tg.addEventListener('click',async()=>{if(!signed()){signIn();return;}
       if(tg.dataset.on){const r=await rpc('pp_tg_unlink');if(r)paintTg(false);return;}
       const w=window.open('about:blank','_blank');const r=await rpc('pp_tg_link_code');
-      if(r&&r.ok&&r.url){if(w)w.location=r.url;else location.href=r.url;tg.textContent='Press START in Telegram, then come back';setTimeout(async()=>{const s=await rpc('pp_tg_link_status');if(s)paintTg(s.linked);},20000);}
+      if(r&&r.ok&&r.url){if(w)w.location=r.url;else location.href=r.url;tg.textContent='Press START in Telegram, then come back';
+        /* 14 Dec 2026: checked every 5 s while this tab is in view and the moment the person comes back to it, for 3 minutes (it was one check after 20 s: a later START left the button stuck) */
+        const until=Date.now()+180000;let iv=0;
+        const end=on=>{clearInterval(iv);document.removeEventListener('visibilitychange',look);if(tg.isConnected&&on!=null)paintTg(on);};
+        async function look(){if(!tg.isConnected){end(null);return;}if(document.hidden)return;const s=await rpc('pp_tg_link_status');if(s&&s.linked)end(true);else if(Date.now()>until)end(false);}
+        iv=setInterval(look,5000);document.addEventListener('visibilitychange',look);}
       else{if(w)w.close();tg.textContent='Could not start. Try again.';}});
     dg.addEventListener('click',async()=>{if(!signed()){signIn();return;}const r=await rpc('pp_digest_set',{p_on:!dg.dataset.on});if(r&&r.ok)paintDg(r.on);});
   }

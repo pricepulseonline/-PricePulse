@@ -343,18 +343,12 @@ function ppRenderPremiumProPage(){
   window.scrollTo({top:0});ppBindPremiumProPage();ppmMemberAfter();
 }
 window.renderProPanel=ppRenderPremiumProPage;
-/* Plan changed while the page is open (sign in, Admin gives a plan): draw it again at the same scroll position. */
-if(typeof ppSyncProUI==='function'){const ppOriginalSyncProUI=ppSyncProUI;window.ppSyncProUI=function(){
-  ppOriginalSyncProUI();
-  try{if(ppProIsActive())ppmLoadMe();}catch(_){}
-  if(document.body.classList.contains('pp-pro-page-open')&&ppProPageView){
-    const oldY=window.scrollY;
-    ppRenderPremiumProPage();
-    if(oldY>0)requestAnimationFrame(()=>window.scrollTo({top:oldY}));
-  }
-};}
-/* plan data changed (fresh setting loaded or Admin changed it): draw the open page again */
-window.addEventListener('pp-plans',()=>{if(document.body.classList.contains('pp-pro-page-open')&&ppProPageView){const y=window.scrollY;ppRenderPremiumProPage();if(y>0)requestAnimationFrame(()=>window.scrollTo({top:y}));}});
+/* The account changed (sign in, free month, payment, Admin gives a plan: 'pp-account', see ppAccountChanged in script.js) or the plan data changed
+   (fresh setting loaded or Admin changed it: 'pp-plans'): the open page is drawn again at the same scroll position. */
+['pp-account','pp-plans'].forEach(ev=>window.addEventListener(ev,()=>{
+  if(ev==='pp-account'){try{if(ppProIsActive())ppmLoadMe();}catch(_){}}
+  if(document.body.classList.contains('pp-pro-page-open')&&ppProPageView){const y=window.scrollY;ppRenderPremiumProPage();if(y>0)requestAnimationFrame(()=>window.scrollTo({top:y}));}
+}));
 document.addEventListener('click',e=>{if(!document.body.classList.contains('pp-pro-page-open'))return;if(e.target.closest('.category-nav button,.brand,[data-scroll],#footerCategoriesLink,[data-account-action="signout"],.footer .info-link,a.ppm-go'))ppClosePremiumProPage();},true);
 document.querySelector('#siteSearch')?.addEventListener('submit',ppClosePremiumProPage,true);
 document.querySelector('#searchInput')?.addEventListener('input',ppClosePremiumProPage,true);
