@@ -776,7 +776,7 @@ function openModal(html,wide=false,options={}){
 function ppFinalizeCloseModal(){
   clearOtpResendTimer();
   modal.hidden=true;
-  modalPanel?.classList.remove("modal-wide","pp-comparison-panel","pp-wishlist-panel","pp-deal-alerts-panel","pp-deal-alert-editor-panel","pp-preferences-panel","pp-support-panel","pp-discovery-panel","pp-subscription-panel");
+  modalPanel?.classList.remove("modal-wide","pp-comparison-panel","pp-wishlist-panel","pp-deal-alerts-panel","pp-deal-alert-editor-panel","pp-preferences-panel","pp-support-panel","pp-discovery-panel");
   document.body.style.overflow="";
   ppResetComparisonMotion();
 }
@@ -1015,12 +1015,6 @@ function ppUpdateHomeCardIdentity(card,productId,data){
     variant.textContent=values.variant;variant.hidden=false;
   }else if(variant){variant.hidden=true;}
 }
-function ppHomeGalleryItems(card,productId){
-  const catalog=ppCatalogProduct(productId);
-  const img=card?.querySelector('.product-photo');
-  const fallback=img?.dataset.ppFallbackSrc||img?.getAttribute('src')||'';
-  return ppResolvedProductGallery(catalog,productId,fallback);
-}
 function ppUpdateHomeCardGallery(card,productId){
   const main=card?.querySelector('.product-photo');
   if(!main)return;
@@ -1072,16 +1066,7 @@ function ppSiteImageConfig(product){
   return {mode:raw.mode==='curated'?'curated':'auto',primary:ppNormalizeSiteImageSlot(raw.primary),secondary:ppNormalizeSiteImageSlot(raw.secondary)};
 }
 function ppImagePositionCSS(position){return ({center:'center center',top:'center top',bottom:'center bottom',left:'left center',right:'right center'})[position]||'center center';}
-function ppImageTransformCSS(item={}){const c=ppNormalizeSiteImageSlot(item);return `translate(${Number(c.x)}%, ${Number(c.y)}%) rotate(${Number(c.rotate)}deg) scale(${Number(c.scale)/100})`; }
 
-function ppImageSafePercent(item={}){
-  const c=ppNormalizeSiteImageSlot(item);
-  const rad=Math.abs(Number(c.rotate))*Math.PI/180;
-  const rotation=Math.abs(Math.cos(rad))+Math.abs(Math.sin(rad));
-  const scale=Math.max(.7,Number(c.scale)/100||1);
-  const movePenalty=Math.min(22,(Math.abs(Number(c.x))+Math.abs(Number(c.y)))*.28);
-  return Math.max(42,Math.min(92,(92-movePenalty)/(scale*Math.max(1,rotation))));
-}
 function ppGlobalImageStyle(item={}){
   const c=ppNormalizeSiteImageSlot(item);
   return `--pp-img-fit:${c.fit};--pp-img-position:${ppImagePositionCSS(c.position)};--pp-img-transform:none;--pp-img-safe:92%;`;
@@ -1434,10 +1419,6 @@ async function ppPreloadCatalogImages(force=false){
 let ppHistoryReady=false;
 let ppHistoryPromise=null;
 window.PRICEPULSE_PRICE_HISTORY=window.PRICEPULSE_PRICE_HISTORY||{};
-function ppProductIdForName(productName){
-  const card=cards.find(c=>c.querySelector(".compare-btn")?.dataset.product===productName);
-  return card?.querySelector(".heart")?.dataset.id||"";
-}
 function ppButtonForProductId(productId){
   return $(`.deal-card .heart[data-id="${CSS.escape(String(productId))}"]`)?.closest('.deal-card')?.querySelector('.compare-btn')||null;
 }
@@ -2298,214 +2279,12 @@ function ppWishlistCardHTML(product,status,view='all'){
     go:`<a class="pp-at-go" href="#/product/${encodeURIComponent(pid)}">Find best price ›</a>`});
 }
 function ppWishlistUpdatesReadKey(){return `pp_wishlist_updates_read_v1_${currentUser?.id||'guest'}`}
-function ppWishlistUpdatesLastRead(){
-  try{return Number(localStorage.getItem(ppWishlistUpdatesReadKey())||0)||0}catch{return 0}
-}
 function ppMarkWishlistUpdatesRead(){
   try{localStorage.setItem(ppWishlistUpdatesReadKey(),String(Date.now()))}catch{}
 }
-function ppWishlistAlertActivityEvents(products){
-  const allowed=new Set(products.map(p=>String(p.id)));
-  const now=Date.now();
-  const cutoff=now-30*24*60*60*1000;
-  const events=[];
-  for(const alert of ppDealAlerts){
-    if(!allowed.has(String(alert.product_id)))continue;
-    const product=products.find(p=>String(p.id)===String(alert.product_id))||ppDealAlertProduct(alert.product_id,alert);
-    const created=Date.parse(alert.created_at||'')||0;
-    const updated=Date.parse(alert.updated_at||'')||0;
-    const triggered=Date.parse(alert.triggered_at||'')||0;
-    if(created>=cutoff)events.push({kind:'alert-created',stamp:created,product,alert,headline:`Deal alert created · Target ${money(Number(alert.target_price))}`,detail:`Watching ${ppDealAlertStoreLabel(alert.retailer_scope)}`,tone:'update',icon:'♧'});
-    if(updated>=cutoff && updated>created+5000 && Math.abs(updated-triggered)>5000)events.push({kind:'alert-updated',stamp:updated,product,alert,headline:`Deal alert updated · Target ${money(Number(alert.target_price))}`,detail:`Tracking ${ppDealAlertStoreLabel(alert.retailer_scope)}`,tone:'update',icon:'✎'});
-    if(triggered>=cutoff)events.push({kind:'alert-triggered',stamp:triggered,product,alert,headline:`Target reached · ${money(Number(alert.triggered_price||alert.last_seen_price||alert.target_price))}`,detail:`Target was ${money(Number(alert.target_price))} or below`,tone:'positive',icon:'✓'});
-    else if(ppDealAlertStatus(alert).tone==='triggered'){
-      const stateStamp=Date.parse(ppWishlistProductState(alert.product_id)?.checkedAt||'')||0;
-      if(stateStamp>=cutoff)events.push({kind:'alert-triggered-live',stamp:stateStamp,product,alert,headline:`Target reached · ${money(Number(ppDealAlertCurrentState(alert).price||alert.last_seen_price||alert.target_price))}`,detail:`Target was ${money(Number(alert.target_price))} or below`,tone:'positive',icon:'✓'});
-    }
-  }
-  return events;
-}
-function ppWishlistAlertActivityRowHTML(event){
-  const when=new Date(event.stamp).toISOString();
-  return `<div class="pp-wish-admin-activity is-${escapeHTML(event.tone)}"><span class="pp-wish-admin-icon" aria-hidden="true">${escapeHTML(event.icon)}</span><div class="pp-wish-admin-copy"><strong>${escapeHTML(event.product?.name||'Saved product')}</strong><span>${escapeHTML(event.headline)} · ${escapeHTML(event.detail||'')}</span></div><time datetime="${escapeHTML(when)}">${escapeHTML(ppRelativeTime(when))}</time></div>`;
-}
-function ppWishlistCustomerActivityEvents(products){
-  const now=Date.now();
-  const cutoff=now-30*24*60*60*1000;
-  const events=[];
 
-  for(const product of products){
-    const meta=ppWishlistMetaEntry(product.id)||{};
-    const savedStamp=Date.parse(meta.savedAt||'')||0;
-
-    if(savedStamp>=cutoff && savedStamp<=now+600000){
-      events.push({
-        kind:'wishlist-saved',
-        stamp:savedStamp,
-        product,
-        headline:'Added to Wishlist',
-        detail:'Saved for price and deal tracking',
-        tone:'update',
-        icon:'♥'
-      });
-    }
-
-    const status=ppWishlistStatus(product.id);
-    const event=status?.historyEvent;
-
-    if(
-      event &&
-      Number.isFinite(Number(event.stamp)) &&
-      Number(event.stamp)>=cutoff
-    ){
-      const label=String(event.label||'');
-
-      // Customer-facing activity only. Keep internal verification/admin events
-      // out of New Updates even though they can still power the price engine.
-      const customerVisible=
-        /^Price dropped/i.test(label) ||
-        /^Price increased/i.test(label) ||
-        /^Back in stock/i.test(label) ||
-        /^Out of stock/i.test(label) ||
-        /^Best store changed/i.test(label) ||
-        /^↓\s*₹?/i.test(label) ||
-        /^↑\s*₹?/i.test(label);
-
-      if(customerVisible){
-        let headline=label||'Wishlist item updated';
-        let detail=String(event.detail||'');
-
-        if(/best store changed/i.test(headline)){
-          headline='Better store option found';
-          detail='A better verified store is now available for this saved product';
-        }
-
-        events.push({
-          kind:'wishlist-price',
-          stamp:Number(event.stamp),
-          product,
-          headline,
-          detail,
-          tone:event.tone||'update',
-          icon:
-            event.tone==='drop' ? '↓' :
-            event.tone==='increase' ? '↑' :
-            event.tone==='positive' ? '✓' :
-            event.tone==='warning' ? '!' : '↗'
-        });
-      }
-    }
-  }
-
-  return events;
-}
-
-function ppWishlistCustomerActivityRowHTML(event){
-  const when=new Date(event.stamp).toISOString();
-
-  return `<div class="pp-wish-admin-activity is-${escapeHTML(event.tone)}"><span class="pp-wish-admin-icon" aria-hidden="true">${escapeHTML(event.icon)}</span><div class="pp-wish-admin-copy"><strong>${escapeHTML(event.product?.name||'Saved product')}</strong><span>${escapeHTML(event.headline)}${event.detail ? ` · ${escapeHTML(event.detail)}` : ''}</span></div><time datetime="${escapeHTML(when)}">${escapeHTML(ppRelativeTime(when))}</time></div>`;
-}
-
-function ppWishlistActivityFeed(products){
-  const customerEvents=ppWishlistCustomerActivityEvents(products).map(item=>({...item,html:ppWishlistCustomerActivityRowHTML(item)}));
-  const alertEvents=ppWishlistAlertActivityEvents(products).map(item=>({...item,html:ppWishlistAlertActivityRowHTML(item)}));
-  const seen=new Set();
-
-  return [...customerEvents,...alertEvents]
-    .filter(x=>Number.isFinite(x.stamp))
-    .sort((a,b)=>b.stamp-a.stamp)
-    .filter(x=>{
-      const key=`${x.kind}|${x.product?.id||''}|${Math.round(x.stamp/1000)}|${x.headline||''}`;
-      if(seen.has(key))return false;
-      seen.add(key);
-      return true;
-    });
-}
 let ppWishlistFilter='all';
 
-// V73.3: New Updates = genuine PricePulse/admin verification activity.
-// One recent admin verification session is counted once per saved product,
-// so customer wishlist add/remove actions and multiple retailer rows cannot
-// inflate the New Updates counter.
-function ppWishlistAdminActivities(products){
-  const cutoff=Date.now()-24*60*60*1000;
-  const now=Date.now();
-  const activities=[];
-
-  for(const product of products){
-    const productId=String(product.id||'');
-    const history=[...(window.PRICEPULSE_PRICE_HISTORY?.[productId]||[])]
-      .map(row=>({...row,stamp:Date.parse(row.checkedAt||'')||0}))
-      .filter(row=>row.stamp>=cutoff && row.stamp<=now+600000 && PP_APPROVED_SOURCES.has(row.source))
-      .sort((a,b)=>a.stamp-b.stamp);
-    if(!history.length)continue;
-
-    // Build verification sessions using the same one-hour window used by
-    // PricePulse history. The latest session becomes this product's one update.
-    const sessions=[];
-    let session=[];
-    let sessionStart=0;
-    let lastStamp=0;
-    for(const row of history){
-      if(!session.length || (row.stamp-lastStamp<=45*60*1000 && row.stamp-sessionStart<=60*60*1000)){
-        if(!session.length)sessionStart=row.stamp;
-        session.push(row);
-      }else{
-        sessions.push(session);
-        session=[row];
-        sessionStart=row.stamp;
-      }
-      lastStamp=row.stamp;
-    }
-    if(session.length)sessions.push(session);
-
-    const latestSession=sessions.at(-1)||[];
-    const latestStamp=Math.max(...latestSession.map(r=>r.stamp));
-    const previousRows=history.filter(r=>r.stamp<Math.min(...latestSession.map(x=>x.stamp)));
-    activities.push({productId,product,rows:latestSession,previousRows,stamp:latestStamp,checkedAt:new Date(latestStamp).toISOString()});
-  }
-
-  return activities.sort((a,b)=>b.stamp-a.stamp);
-}
-function ppWishlistActivityRowHTML(item){
-  const {product,rows,previousRows}=item;
-  let icon='↻',tone='neutral',headline='Prices re-verified';
-  let detail=rows.length===1
-    ? `${rows[0].retailer} verified at ${money(Number(rows[0].price))}`
-    : `${rows.length} retailer prices verified`;
-
-  const changes=[];
-  let newRetailer=null;
-  for(const row of rows){
-    const older=[...previousRows].reverse().find(x=>x.retailer===row.retailer);
-    if(!older){newRetailer=newRetailer||row;continue;}
-    const oldPrice=Number(older.price),price=Number(row.price);
-    const oldAvail=String(older.availability||''),avail=String(row.availability||'');
-    if(oldAvail==='out_of_stock' && avail==='in_stock'){
-      changes.push({priority:4,icon:'✓',tone:'positive',headline:'Back in stock',detail:`${row.retailer} is available again`});
-    }else if(oldAvail==='in_stock' && avail==='out_of_stock'){
-      changes.push({priority:4,icon:'!',tone:'warning',headline:'Out of stock',detail:`${row.retailer} availability updated`});
-    }else if(Number.isFinite(oldPrice)&&oldPrice>0&&Number.isFinite(price)&&price>0&&Math.round(oldPrice)!==Math.round(price)){
-      const diff=Math.round(Math.abs(price-oldPrice));
-      changes.push(price<oldPrice
-        ? {priority:3,icon:'↓',tone:'drop',headline:`Price dropped ${money(diff)}`,detail:`${row.retailer}: ${money(oldPrice)} → ${money(price)}`}
-        : {priority:3,icon:'↑',tone:'increase',headline:`Price increased ${money(diff)}`,detail:`${row.retailer}: ${money(oldPrice)} → ${money(price)}`});
-    }
-  }
-  if(changes.length){
-    changes.sort((a,b)=>b.priority-a.priority);
-    ({icon,tone,headline,detail}=changes[0]);
-  }else if(newRetailer){
-    icon='＋';tone='update';headline='New retailer verified';
-    detail=`${newRetailer.retailer} verified at ${money(Number(newRetailer.price))}`;
-  }
-
-  return `<div class="pp-wish-admin-activity is-${escapeHTML(tone)}">
-    <span class="pp-wish-admin-icon" aria-hidden="true">${escapeHTML(icon)}</span>
-    <div class="pp-wish-admin-copy"><strong>${escapeHTML(product.name)}</strong><span>${escapeHTML(headline)} · ${escapeHTML(detail)}</span></div>
-    <time datetime="${escapeHTML(item.checkedAt||'')}">${escapeHTML(ppRelativeTime(item.checkedAt))}</time>
-  </div>`;
-}
 function wishlistPanelHTMLBase(){
   const products=[...saved].map(getWishlistProduct).filter(Boolean).sort((a,b)=>(Date.parse(ppWishlistMetaEntry(b.id)?.savedAt||'')||0)-(Date.parse(ppWishlistMetaEntry(a.id)?.savedAt||'')||0));
   const statuses=products.map(p=>[p,ppWishlistStatus(p.id)]);

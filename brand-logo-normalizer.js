@@ -467,10 +467,6 @@ window.ppKit=(()=>{
     c.fillStyle='#fff';c.font=`900 ${Math.round(r*.85)}px ${DISP}`;c.textAlign='center';c.fillText(String(score),x,y+r*.3);c.textAlign='left';}
   /* glass card */
   function glass(c,x,y,w,h,r){const gg=c.createLinearGradient(x,0,x+w,0);gg.addColorStop(0,'rgba(255,255,255,.10)');gg.addColorStop(1,'rgba(255,255,255,.04)');c.fillStyle=gg;rr(c,x,y,w,h,r);c.fill();c.strokeStyle='rgba(255,255,255,.16)';c.lineWidth=1;c.stroke();}
-  /* gold pill with dark text */
-  function goldPill(c,x,y,t,size,align){c.font=`900 ${size}px ${BODY}`;const w=c.measureText(t).width+size*1.3,h=size*1.9,x0=align==='right'?x-w:align==='center'?x-w/2:x;
-    c.fillStyle=foil(c,x0,y,x0+w,y+h);rr(c,x0,y,w,h,h/2);c.fill();c.fillStyle=GINK;c.fillText(t,x0+size*.65,y+h*.68);return w;}
-  function mintPill(c,x,y,t,size){c.font=`800 ${size}px ${BODY}`;const w=c.measureText(t).width+size*1.2,h=size*1.8;c.fillStyle='rgba(24,212,157,.14)';rr(c,x,y,w,h,h/2);c.fill();c.strokeStyle='rgba(24,212,157,.45)';c.lineWidth=1.5;c.stroke();c.fillStyle=MINT;c.fillText(t,x+size*.6,y+h*.68);return w;}
   /* start a canvas with the frame painted; returns {cv,c,end()} */
   async function frame(HH,cx,cy,k){
     await fonts();const logo=await load('logo-icon.png?v=22');
