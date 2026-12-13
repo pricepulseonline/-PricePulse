@@ -715,7 +715,6 @@ pageView.addEventListener('click',async e=>{
   if(action==='back'){e.preventDefault();window.ppGoBack?window.ppGoBack():history.back();return;}
   if(action==='pro'){if(typeof renderProPanel==='function')renderProPanel();return;}
   if(action==='pay'){e.preventDefault();void ppPayStart(window.ppCheckoutPlan||ppPlanKit.best().code,btn);return;}
-  if(action==='cf-back'){e.preventDefault();ppPayRun++;ppPayBusy=false;try{sessionStorage.removeItem('ppPayOpen');}catch(_){}if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
   if(action==='alert'){
     const id=btn.dataset.productId;
     if(typeof currentUser==='undefined'||!currentUser||(typeof profileComplete==='function'&&!profileComplete(currentProfile))){
@@ -1197,7 +1196,6 @@ function checkoutHTML(){
         </fieldset>
         ${cta}
         <div class="ppx-cfbox" id="ppxCfBox" hidden>
-          <div class="ppx-cf-bar"><button type="button" class="ppx-cf-back" data-ppx-action="cf-back">${ICON.back}Change way to pay</button><span>Secured by Cashfree</span></div>
           <div class="ppx-cf-frame" id="ppxCfFrame"></div>
           <div class="ppx-cf-load" aria-live="polite"><i class="ppx-cf-spin" aria-hidden="true"></i><b>Opening secure payment…</b><small id="ppxCfWhat"></small></div>
         </div>
@@ -1253,8 +1251,9 @@ function ppPayWarm(){
 }
 let ppPayBusy=false;
 /* 13 Dec 2026: Cashfree opens INSIDE our checkout (inline, redirectTarget = our box), not in a popup. Our own loader covers
-   the box until Cashfree's page has loaded, so its logo loader is not seen. ppPayRun = the payment on screen now; "Change
-   way to pay" or leaving the page ends it (a later answer from that old Cashfree box is then ignored). */
+   the box until Cashfree's page has loaded, so its logo loader is not seen. Back = Cashfree's own arrow in its box (it asks
+   "leave?", then its promise ends and we show our checkout again). ppPayRun = the payment on screen now; a later answer
+   from an old Cashfree box is ignored. */
 let ppPayRun=0;
 const ppPayOnScreen=()=>!!document.querySelector('.ppx-co.is-paying');
 function ppCfOpen(what){
@@ -1307,7 +1306,7 @@ async function ppPayStart(code,btn){
        (bank page opened in the whole tab), ppPayResume checks this order and the checkout stays on our page */
     try{sessionStorage.setItem('ppPayOpen',r.order);}catch(_){}
     await cfx.checkout({paymentSessionId:r.session,redirectTarget:frame||'_modal'}).catch(()=>null);
-    if(run!==ppPayRun)return;   /* "Change way to pay" or another page: this payment is no longer on screen */
+    if(run!==ppPayRun)return;   /* a newer payment or another page: this payment is no longer on screen */
     ppCfClose();
     if(btn)btn.textContent='Confirming your payment…';
     const st=await ppPayConfirm(r.order);
