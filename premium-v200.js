@@ -1163,7 +1163,7 @@ function checkoutHTML(){
   else if(!signed)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="signin-pro">Sign in to continue</button>`;
   else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}Pay ${P.price} securely</button>`+((window.ppPaySet&&window.ppPaySet.env)!=='production'?'<p class="ppx-pay-note"><b>Test mode:</b> Cashfree test payment, no real money.</p>':(!(window.ppPaySet&&window.ppPaySet.on)?'<p class="ppx-pay-note"><b>Admin test:</b> payments are OFF for shoppers. This is a real payment.</p>':''));
   else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}Pay ${P.price} securely</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
-  const methods=[['upi','UPI','GPay, PhonePe, Paytm'],['card','Card','Debit / Credit'],['nb','Netbanking','All major banks']];
+  const methods=[['upi','UPI','GPay, PhonePe, Paytm'],['card','Card','Debit / Credit']];   /* 13 Dec 2026: no netbanking (nobody types a bank login for this amount) */
   /* 13 Dec 2026: the picked way to pay goes to Cashfree, its window shows only that one (kept when the plan is switched) */
   const pmOn=methods.some(m=>m[0]===window.ppCheckoutMethod)?window.ppCheckoutMethod:'upi';
   return `<div class="ppx-product ppx-checkout container">
@@ -1199,7 +1199,7 @@ function checkoutHTML(){
           <div class="ppx-cf-frame" id="ppxCfFrame"></div>
           <div class="ppx-cf-load" aria-live="polite"><i class="ppx-cf-spin" aria-hidden="true"></i><b>Opening secure payment…</b><small id="ppxCfWhat"></small></div>
         </div>
-        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI, cards &amp; netbanking</li></ul>
+        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI &amp; cards</li></ul>
         <p class="ppx-fine">Rewards follow each store's confirmation and return rules. Not on Amazon orders.</p>
       </section>
     </div>
@@ -1256,6 +1256,30 @@ let ppPayBusy=false;
    from an old Cashfree box is ignored. */
 let ppPayRun=0;
 const ppPayOnScreen=()=>!!document.querySelector('.ppx-co.is-paying');
+/* ONE fit for every screen (desktop, laptop, phone): while paying, the checkout card sits right under the site header and the
+   Cashfree box gets exactly the height that is left on screen (above a fixed bottom bar, if any), so the whole payment is
+   in the first view and the page does not scroll. Cashfree sets its own box to 768 x 646 px (inline !important): both are
+   set to our box, and again whenever it resets them. Runs again when the window size changes. */
+function ppCfFit(){
+  const co=document.querySelector('.ppx-co.is-paying'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
+  if(!co||!box||box.hidden||!fr)return;
+  const hd=document.querySelector('.site-header');
+  const top=(hd&&/sticky|fixed/.test(getComputedStyle(hd).position)?hd.getBoundingClientRect().height:0)+8;
+  let bottom=innerHeight;
+  for(let e=document.elementFromPoint(innerWidth/2,innerHeight-2);e&&e!==document.body;e=e.parentElement){
+    if(getComputedStyle(e).position==='fixed'){const t=e.getBoundingClientRect().top;if(t>innerHeight/2)bottom=t;break;}
+  }
+  const cr=co.getBoundingClientRect(),br=box.getBoundingClientRect();
+  const h=Math.min(720,Math.max(340,Math.round(bottom-top-(br.top-cr.top)-(cr.bottom-br.bottom)-10)));   /* never taller than 720: a big screen would only add empty space */
+  if(fr.style.height!==h+'px')fr.style.height=h+'px';
+  fr.querySelectorAll('div').forEach(d=>{
+    if(d.style.width&&d.style.width!=='100%')d.style.setProperty('width','100%','important');
+    if(d.style.height&&d.style.height!==h+'px')d.style.setProperty('height',h+'px','important');
+  });
+  const y=Math.max(0,Math.round(co.getBoundingClientRect().top+scrollY-top));
+  if(Math.abs(scrollY-y)>2)scrollTo(0,y);
+}
+addEventListener('resize',ppCfFit);
 function ppCfOpen(what){
   const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox');
   if(!co||!box)return null;
@@ -1264,12 +1288,10 @@ function ppCfOpen(what){
   const fr=document.getElementById('ppxCfFrame');fr.innerHTML='';
   /* loader off when Cashfree's page inside has loaded (+0.6 s for its own logo screen), at the latest after 8 s */
   let off=false,hooked=false;const ready=()=>{if(off)return;off=true;box.classList.add('is-ready');};
-  /* Cashfree's box comes with a fixed 768 px width (inline !important): set it to our box width, and again if it resets it */
-  const fit=()=>fr.querySelectorAll('div').forEach(d=>{if(d.style.width&&d.style.width!=='100%')d.style.setProperty('width','100%','important');});
-  const mo=new MutationObserver(()=>{fit();const ifr=fr.querySelector('iframe');if(ifr&&!hooked){hooked=true;ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
+  const mo=new MutationObserver(()=>{ppCfFit();const ifr=fr.querySelector('iframe');if(ifr&&!hooked){hooked=true;ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
   mo.observe(fr,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
   setTimeout(ready,8000);
-  box.scrollIntoView({block:'nearest',behavior:'smooth'});
+  ppCfFit();
   return fr;
 }
 function ppCfClose(){
@@ -1289,7 +1311,7 @@ async function ppPayStart(code,btn){
     const pmEl=document.querySelector('input[name="ppxPay"]:checked');
     const method=pmEl?pmEl.value:'upi';
     const P=coPlan(code);
-    const frame=ppCfOpen(({upi:'UPI',card:'Card',nb:'Netbanking'}[method]||'')+' · '+P.price);
+    const frame=ppCfOpen(({upi:'UPI',card:'Card'}[method]||'')+' · '+P.price);
     const r=await ppPayCall({action:'create',offer:code,method});
     if(run!==ppPayRun)return;
     if(!r||!r.ok){
@@ -1365,7 +1387,7 @@ routes.pro=(param)=>{
     const hs=location.hash||'';
     const pm=/[?&]plan=([a-z0-9_]{1,20})/i.exec(hs);
     if(pm)window.ppCheckoutPlan=pm[1];
-    const mm=/[?&]method=(upi|card|nb)(?:&|$)/.exec(hs);
+    const mm=/[?&]method=(upi|card)(?:&|$)/.exec(hs);
     if(mm)window.ppCheckoutMethod=mm[1];
     const autoPay=/[?&]pay=1(?:&|$)/.test(hs);
     if(autoPay){try{history.replaceState(null,'',location.pathname+location.search+hs.replace(/[?&]pay=1(?=&|$)/,'').replace(/checkout&/,'checkout?'));}catch(_){}}

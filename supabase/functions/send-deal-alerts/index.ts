@@ -346,7 +346,7 @@ function renderPayFailed(d: Any, site: string, links: Any): Mail {
   const plan = String(d.plan || "PricePulse Pro");
   // Try again = the payment opens again by itself: same plan, same way to pay (the site reads plan / method / pay=1)
   const offer = /^[a-z0-9_]{1,20}$/.test(String(d.offer || "")) ? String(d.offer) : "";
-  const method = /^(upi|card|nb)$/.test(String(d.method || "")) ? String(d.method) : "";
+  const method = /^(upi|card)$/.test(String(d.method || "")) ? String(d.method) : "";
   const link = `${site}/#/pro/checkout?${offer ? "plan=" + offer + "&" : ""}${method ? "method=" + method + "&" : ""}pay=1`;
   const body = h1("Your payment did not go through")
     + p(`We did not receive your payment of <b>${inr(d.amount)}</b> for <b>${esc(plan)}</b>, so your Pro is not active yet.`)

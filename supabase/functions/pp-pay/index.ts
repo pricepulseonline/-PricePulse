@@ -7,7 +7,7 @@
 //   SITE_URL                           optional, default https://price-pulse.in
 // Admin > PricePulse Pro > Payments picks ON/OFF and Test/Live (setting "payments"). Admins can pay while it is OFF (testing).
 //
-// 1) POST {action:"create", offer, method}  (Authorization: the user's token). method = upi / card / nb (picked on our
+// 1) POST {action:"create", offer, method}  (Authorization: the user's token). method = upi / card (picked on our
 //      checkout): the Cashfree window shows only that way to pay (order_meta.payment_methods). Unknown = all of them.
 //      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
 //      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
@@ -36,7 +36,7 @@ const API_VERSION = "2023-08-01";
 const BASE: Record<string, string> = { sandbox: "https://sandbox.cashfree.com/pg", production: "https://api.cashfree.com/pg" };
 const KEYS = (e: string) => e === "production" ? { id: env("CF_LIVE_APP_ID"), secret: env("CF_LIVE_SECRET") } : { id: env("CF_TEST_APP_ID"), secret: env("CF_TEST_SECRET") };
 // our checkout's choice -> Cashfree payment_methods (the window shows only these)
-const METHODS: Record<string, string> = { upi: "upi", card: "cc,dc", nb: "nb" };
+const METHODS: Record<string, string> = { upi: "upi", card: "cc,dc" };
 const site = () => (env("SITE_URL") || "https://price-pulse.in").replace(/\/+$/, "");
 const enc = new TextEncoder();
 const same = (a: string, b: string) => { if (!a || !b || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
