@@ -174,6 +174,17 @@ end $$;
 revoke all on function public.pp_email_kick() from public, anon, authenticated;
 grant execute on function public.pp_email_kick() to service_role;
 
+-- pp_email_due_kick: every minute (job pp-email-due below). Only when a waiting mail's time has come (send_after, e.g. payment
+-- failed + 2 minutes) it wakes the mailer; otherwise it does nothing (no web call).
+create or replace function public.pp_email_due_kick()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.pp_email_queue where status = 'pending' and send_after is not null and send_after <= now()) then
+    perform public.pp_email_kick();
+  end if;
+end $$;
+revoke all on function public.pp_email_due_kick() from public, anon, authenticated;
+
 -- receipt: called by pp_pay_mark_paid (supabase-pay-v1.sql) and the Admin test payment. p_first = this person's first payment
 -- (mail = welcome to Pro + member pass + receipt); false = a renewal (mail = renewed + receipt). Sent at once.
 drop function if exists public.pp_email_receipt(uuid, text, numeric, text, timestamptz, timestamptz);
@@ -242,6 +253,8 @@ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     if exists (select 1 from cron.job where jobname = 'pp-email-daily') then perform cron.unschedule('pp-email-daily'); end if;
     perform cron.schedule('pp-email-daily', '30 4 * * *', 'select public.pp_email_daily()');
+    if exists (select 1 from cron.job where jobname = 'pp-email-due') then perform cron.unschedule('pp-email-due'); end if;
+    perform cron.schedule('pp-email-due', '* * * * *', 'select public.pp_email_due_kick()');
   else
     raise notice 'pg_cron not enabled: add a daily job in Supabase > Integrations > Cron: select public.pp_email_daily()';
   end if;

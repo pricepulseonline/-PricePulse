@@ -77,7 +77,7 @@ grant execute on function public.pp_pay_mark_paid(text, text, jsonb) to service_
 
 -- a real payment try failed (Cashfree said FAILED: bank / UPI / card). Only the Edge Function (service role) may call it.
 -- The order becomes 'failed' and ONE "payment failed" mail is queued per person per day (5 failed tries = 1 mail).
--- The mail waits 2 minutes (send_after); pp-pay asks the mailer to send it then. If they pay in between, pp_pay_mark_paid cancels it.
+-- The mail waits 2 minutes (send_after); the 1 minute job pp_email_due_kick (supabase-emails-v1.sql) sends it then. If they pay in between, pp_pay_mark_paid cancels it.
 create or replace function public.pp_pay_mark_failed(p_order text, p_reason text default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare
