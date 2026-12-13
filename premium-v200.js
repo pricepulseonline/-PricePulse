@@ -2434,7 +2434,7 @@ const PP_AFF_DEFAULT={amazon_tag:'pricepulsein-21',cuelinks_enabled:false,cuelin
 let ppAff={...PP_AFF_DEFAULT};
 PPData.settings=async function(){const r=await this.rpc('pp_public_settings');return r.error?null:(r.data||null);};
 PPData.logClick=function(productId,store,source,affiliate){return this.rpc('pp_log_click',{click_product:productId||null,click_store:store||'Unknown',click_source:source||'site',click_affiliate:!!affiliate});};
-const ppSettingsP=PPData.settings().then(s=>{if(s&&s.affiliate&&typeof s.affiliate==='object')ppAff={...PP_AFF_DEFAULT,...s.affiliate};if(s&&s.membership&&typeof ppSetPlanCfg==='function')ppSetPlanCfg(s.membership);if(s&&s.payments&&typeof s.payments==='object')window.ppPaySet=s.payments;return s;}).catch(()=>null); /* V278: cashback waits for these (share + Cuelinks stores) */
+const ppSettingsP=PPData.settings().then(s=>{if(s&&s.affiliate&&typeof s.affiliate==='object')ppAff={...PP_AFF_DEFAULT,...s.affiliate};if(s&&s.membership&&typeof ppSetPlanCfg==='function')ppSetPlanCfg(s.membership);if(s&&s.payments&&typeof s.payments==='object'){window.ppPaySet=s.payments;/* 13 Dec 2026: the checkout may already be drawn with 'launching soon': draw it again now that Payments ON/OFF is known */const rr=parseRoute();if(rr&&rr.name==='pro'&&rr.param==='checkout'&&typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');}return s;}).catch(()=>null); /* V278: cashback waits for these (share + Cuelinks stores) */
 /* V2.1 Affiliate AUTO: per store Auto (Cuelinks says approved) / ON / OFF, set in Admin > Affiliate links.
    store_mode missing (mode_v < 2) = the old tick list (cuelinks_stores). pp_affiliate_auto() = catalog stores + domain + Cuelinks status. */
 let ppAutoMap=[];
