@@ -1324,6 +1324,8 @@ async function ppPayStart(code,btn){
     if(!r||!r.ok){
       if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
       if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
+      if(r&&r.error==='paid'&&r.order){done('');ppPayConfirm(r.order);return;}   /* an earlier payment already went through: same confirm path (welcome / live update) */
+      if(r&&r.error==='pending'){done('Your last payment is still being confirmed by the bank. Please wait a few minutes, no need to pay again.');return;}
       done('Could not start the payment. Please try again.');return;
     }
     /* remember before paying: is this the first payment or a renewal (read back after the bank page too) */
@@ -1578,7 +1580,7 @@ function ensureHomeProBand(){
     <div class="ppx-pro-band-copy">
       <span class="ppx-eyebrow is-gold">PRICEPULSE MEMBERSHIP</span>
       <h2>Pay less. <span class="ppx-gold">Get more back.</span></h2>
-      <p>Pro watches prices for you: unlimited Deal Alerts on email and Telegram, more cashback, and price drop protection after you buy.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
+      <p>Pro watches prices for you: unlimited Deal Alerts on email and Telegram, and more cashback on eligible orders.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
       <div class="ppx-pro-band-actions"><a class="ppx-btn ppx-btn-gold" href="#/pro">See Pro ${ICON.ext}</a><span class="ppx-pro-band-fine">${ppPlanKit.hook()} · or ${ppPlanKit.low()}/month yearly</span></div>
     </div>
     <div class="ppx-pro-band-visual" aria-hidden="true">
@@ -1658,12 +1660,12 @@ document.addEventListener('click',e=>{
 },true);
 
 /* ---------- Info / legal pages (#/info/<key>) ---------- */
-const INFO_KEYS=['about','contact','privacy','terms','affiliate','howcheck'];
 routes.info=(key)=>{
   const all=typeof infoContent!=='undefined'?infoContent:{};
   const item=all[key];
   if(!item){showPage('info',notFoundHTML());return;}
-  const nav=INFO_KEYS.filter(k=>all[k]).map(k=>`<a href="#/info/${k}" class="${k===key?'is-active':''}" ${k===key?'aria-current="page"':''}>${H(all[k].title)}</a>`).join('');
+  /* every page in infoContent (script.js + howcheck from trust-v1.js) is in the list: a new page needs no list edit */
+  const nav=Object.keys(all).filter(k=>all[k]&&all[k].title).map(k=>`<a href="#/info/${k}" class="${k===key?'is-active':''}" ${k===key?'aria-current="page"':''}>${H(all[k].title)}</a>`).join('');
   showPage('info',`<div class="ppx-product ppx-list-page container">${crumbs(item.title)}
     ${pageHead({eyebrow:'PRICEPULSE',title:H(item.title),sub:'',icon:ICON.shield})}
     <div class="ppx-info"><nav class="ppx-panel ppx-info-nav" aria-label="Information pages">${nav}</nav><article class="ppx-panel ppx-info-body legal-copy">${item.body}</article></div></div>`);

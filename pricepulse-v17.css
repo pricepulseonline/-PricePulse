@@ -1396,10 +1396,10 @@ body.categories-open .category-nav [data-cat].nav-selected::after{
 
 /* ===== APPROVED V13: auth/profile/legal polish ===== */
 .modal-panel.modal-wide{width:min(760px,94vw)}
-.auth-shell,.account-panel,.legal-shell{color:var(--ppc-dark)}
+.auth-shell,.account-panel{color:var(--ppc-dark)}
 .auth-heading{display:flex;align-items:center;gap:14px;margin:2px 42px 20px 0}
 .auth-brand-logo{width:48px;height:48px;object-fit:contain;flex:0 0 48px}
-.auth-heading h2,.account-panel h2,.legal-shell h2{margin:0;font-size:25px;letter-spacing:-.025em}
+.auth-heading h2,.account-panel h2{margin:0;font-size:25px;letter-spacing:-.025em}
 .auth-heading p{margin:5px 0 0;color:var(--ppc-grey);font-size:13px;line-height:1.45}
 .auth-google,.auth-primary,.auth-secondary,.auth-back{border:0;font:inherit}
 .auth-google{width:100%;min-height:48px;border:1px solid #dfe6e9;border-radius:12px;background:#fff;color:var(--ppc-dark);font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px;position:relative;transition:.18s ease}
@@ -1438,8 +1438,6 @@ body.categories-open .category-nav [data-cat].nav-selected::after{
 .account-details span{display:block;color:#87948C;font-size:10px;margin-bottom:4px}
 .account-details strong{font-size:12px;overflow-wrap:anywhere}
 .account-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.legal-brand{display:flex;align-items:center;gap:9px;color:var(--ppc-dark);font-weight:900;margin-bottom:16px}
-.legal-brand img{width:32px;height:32px;object-fit:contain}
 .legal-copy{color:var(--ppc-grey);line-height:1.65;font-size:14px}
 .legal-copy p{margin:0 0 13px}
 .legal-copy a,.contact-email{color:var(--ppc-green-ink);font-weight:850;text-decoration:none}
@@ -1459,7 +1457,7 @@ body.categories-open .category-nav [data-cat].nav-selected::after{
 }
 
 /* ===== V14: approved account greeting, logo tiles & autofill polish ===== */
-.auth-brand-logo,.account-logo,.legal-brand img{
+.auth-brand-logo,.account-logo{
   background:var(--ppc-dark);
   border-radius:12px;
   padding:7px;
@@ -1468,7 +1466,6 @@ body.categories-open .category-nav [data-cat].nav-selected::after{
 }
 .auth-brand-logo{border-radius:13px}
 .account-logo{border-radius:15px;padding:8px}
-.legal-brand img{border-radius:9px;padding:4px}
 .profile-form input:-webkit-autofill,
 .profile-form input:-webkit-autofill:hover,
 .profile-form input:-webkit-autofill:focus{

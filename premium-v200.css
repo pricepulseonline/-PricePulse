@@ -2362,7 +2362,7 @@ body .pp-v787-comparison .pp-v78-gallery-thumb.pp-img-bg-soft{background:#fff!im
 
 /* 7 Dec 2026: logo never clipped + wordmark always Price (white/dark) + Pulse (green) */
 .pp-dae-brand img,.pp-wap-brand img,.pp-v54-summary-logo,.auth-brand-logo,.account-logo{border-radius:0!important;box-shadow:none!important;object-fit:contain!important;background:transparent!important}
-.pp-da-brand em,.pp-wap-brand em,.pp-dae-brand em,.pp-ph-brand em,.legal-brand em{font-style:normal;color:var(--ppc-green-ink)}
+.pp-da-brand em,.pp-wap-brand em,.pp-dae-brand em,.pp-ph-brand em{font-style:normal;color:var(--ppc-green-ink)}
 .pp-dae-brand em,.pp-wap-brand em{color:var(--ppc-green)!important}
 .pp-wap-brand span{color:#fff!important}
 

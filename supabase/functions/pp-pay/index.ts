@@ -11,6 +11,8 @@
 //      checkout): the Cashfree window shows only that way to pay (order_meta.payment_methods). Unknown = all of them.
 //      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
 //      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
+//      One payment at a time (oneAtATime): an earlier order paid -> {error:"paid"}, still running -> {error:"pending"},
+//      untouched -> closed at Cashfree first. A 2nd paid order is never lost: it adds its months to Pro.
 // 0) POST {action:"ping"} -> {ok:true} at once (no login, no database): the checkout page calls it when it opens so the
 //      function is awake when Pay is pressed (13 Dec 2026, faster payment start).
 // 2) POST {action:"status", order}  (Authorization) -> asks Cashfree for the order; PAID + same amount -> Pro added ONCE
@@ -113,6 +115,28 @@ async function settle(s: Any, orderId: string, payId: string | null, from: strin
   return { ok: true, status: failed ? "failed" : open ? "open" : "pending" };
 }
 
+// ONE payment at a time per account (14 Dec): before a new order, every earlier open order of this account (last 30 min)
+// is looked at Cashfree. Paid = Pro added, no new order. A payment still running = wait, no new order (no double charge).
+// Nothing paid = the old order is closed at Cashfree, so an old tab / old window can no longer take money on it.
+async function oneAtATime(s: Any, uid: string) {
+  const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const { data: prev } = await s.from("pp_pay_orders").select("order_id,env").eq("user_id", uid).eq("status", "created").gte("created_at", since);
+  for (const p of prev || []) {
+    const id = encodeURIComponent(p.order_id);
+    const c: Any = await cf(p.env, "GET", "/orders/" + id).catch(() => null);
+    if (!c) continue;
+    if (String(c.order_status) === "PAID") { await settle(s, p.order_id, null, "create"); return { block: "paid", order: p.order_id }; }
+    if (String(c.order_status) !== "ACTIVE") continue;
+    const pays: Any = await cf(p.env, "GET", "/orders/" + id + "/payments").catch(() => null);
+    const st: string[] = (Array.isArray(pays) ? pays : []).map((x: Any) => String(x?.payment_status || ""));
+    if (st.includes("SUCCESS")) { await settle(s, p.order_id, null, "create"); return { block: "paid", order: p.order_id }; }
+    if (st.includes("PENDING")) return { block: "pending", order: p.order_id };
+    await cf(p.env, "PATCH", "/orders/" + id, { order_status: "TERMINATED" }).catch(() => null);
+    await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", p.order_id).eq("status", "created");
+  }
+  return null;
+}
+
 async function webhook(req: Request) {
   const raw = await req.text();
   const ts = req.headers.get("x-webhook-timestamp") || "", sig = req.headers.get("x-webhook-signature") || "";
@@ -174,6 +198,8 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
   const prof: Any = profR.data;
   const phone = String(prof?.mobile || "").replace(/\D/g, "").slice(-10);
   if (phone.length !== 10) return out({ ok: false, error: "mobile" }, 400);   // Cashfree needs a phone: the site asks to complete the profile
+  const busy = await oneAtATime(s, u.id).catch(() => null);
+  if (busy) return out({ ok: false, error: busy.block, order: busy.order }, 409);   // paid already / a payment still running
   s.rpc("pp_pay_expire_old").then(() => null, () => null);   // old open orders -> expired; not waited for
   const orderId = "PPP-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase();
   const { error: ie } = await s.from("pp_pay_orders").insert({ order_id: orderId, user_id: u.id, offer, amount, months, env: pay.env, info: pm ? { method: String(body.method) } : {} });

@@ -3437,7 +3437,7 @@ function ppUpgradePopup(kind,productId){
         go:[s3.code,'green',`Get Pro · ${K.hook()}`],alt:[b.code,`Or ${K.low()} a month with ${b.dur}`],mine:true};
     }else{
       v={ic:star,title:'This is a Pro feature',sub:'Pro works to get your money back',
-        why:'Pro gives more cashback, price drop protection after you buy and the best gift card + card + coupon combo.',use:'',
+        why:'Pro gives more cashback on eligible orders and unlimited Deal Alerts on email and Telegram.',use:'',
         now:['Free','Cashback','Your plan now'],next:[`Pro · ${s3.rs} / ${s3.dur}`,'More cashback','And every Pro tool'],
         go:[s3.code,'green',`Get Pro · ${K.hook()}`],alt:['plans','See all plans'],mine:false};
     }
@@ -4529,13 +4529,14 @@ async function initAuth(){
 initAuth();
 
 /* ---------- Information / legal ---------- */
-const LEGAL_LAST_UPDATED="October 2026";
+const LEGAL_LAST_UPDATED="December 2026";
 const infoContent={
   about:{title:"About PricePulse",body:`
     <p>PricePulse is a product and price-comparison platform designed to help shoppers compare supported retailer offers, discover better prices and make clearer buying decisions.</p>
     <p>PricePulse does not sell or fulfil products directly. Purchases, payments, delivery, warranty, returns and after-sales service are handled by the retailer or seller you choose.</p>
     <p>Prices and availability can change quickly, so the final merchant page should always be checked before purchase.</p>`},
   contact:{title:"Contact PricePulse",body:`
+    <p><strong>PricePulse</strong> · India</p>
     <p><strong>Support, feedback, partnerships and business enquiries</strong></p>
     <p>You can reach PricePulse at:</p>
     <p><a class="contact-email" href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Support')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>
@@ -4544,7 +4545,8 @@ const infoContent={
     <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>
     <p>When you use account features, PricePulse may process profile information such as your name, email address, mobile number, city, state, country and PIN code. Account authentication and profile storage are provided through Supabase.</p>
     <p>Wishlist items, Deal Alerts, saved Preferences and support requests may be stored with your PricePulse account so these features can continue across signed-in sessions. This browser may also use local storage for lightweight interface and saved-price tracking data.</p>
-    <p>PricePulse does not collect payment-card details because checkout and payment take place on merchant websites. When you follow a retailer link, that retailer's own privacy policy and terms apply.</p>
+    <p>PricePulse Pro payments are handled by Cashfree Payments. Your card, UPI or bank details go to Cashfree, never to PricePulse, and PricePulse does not store them.</p>
+    <p>PricePulse does not sell your data. When you follow a retailer link, that retailer's own privacy policy and terms apply.</p>
     <p>For privacy, account-data or deletion-related questions, email <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Privacy Request')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a>.</p>`},
   terms:{title:"Terms of Use",body:`
     <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>
@@ -4552,7 +4554,12 @@ const infoContent={
     <p>PricePulse is not the seller. Before purchasing, verify the final checkout price, product variant, seller, availability, shipping charges, warranty, return policy and other purchase terms on the retailer website.</p>
     <p>Deal Alerts and Wishlist updates are informational tools and do not guarantee that a price, offer or product will remain available.</p>
     <p>By using retailer links you may leave PricePulse and become subject to the retailer's own terms and policies.</p>
+    <p><strong>PricePulse Pro</strong> is a paid membership. Its plans and prices are shown on the Pro page. Each payment is a one-time payment for the months shown; nothing is charged again on its own. Cashback is given as PricePulse rewards, not as cash, and only on orders the store confirms.</p>
     <p>Questions: <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Terms Question')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>`},
+  refund:{title:"Refund policy",get body(){return `
+    <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>
+    <p>Payments for PricePulse Pro are non-refundable.${typeof ppPlanKit!=='undefined'&&ppPlanKit.trialShown()?' Try Pro free for a month first.':''}</p>
+    <p>Questions: <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Payment Question')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>`;}},
   affiliate:{title:"Affiliate Disclosure",body:`
     <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>
     <p>PricePulse may use affiliate or referral links to supported retailers. If you visit a retailer through an eligible link and make a qualifying purchase, PricePulse may receive a commission from that retailer or affiliate network.</p>
@@ -4560,19 +4567,6 @@ const infoContent={
     <p>Always compare the current retailer offers and choose the option that suits you.</p>
     <p>Questions: <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Affiliate Question')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>`}
 };
-
-$$(".info-link").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    const item=infoContent[btn.dataset.info];
-    if(!item) return;
-    openModal(`
-      <div class="legal-shell">
-        <div class="legal-brand"><img src="logo-icon.png?v=22" alt=""><span>Price<em>Pulse</em></span></div>
-        <h2>${item.title}</h2>
-        <div class="legal-copy">${item.body}</div>
-      </div>`);
-  });
-});
 
 /* ---------- All Categories dropdown ---------- */
 const allCategoriesBtn=$("#allCategoriesBtn");
