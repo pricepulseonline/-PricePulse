@@ -12,7 +12,8 @@
 //      price + months come from the plan data "membership" (never from the browser) -> order saved (pp_pay_orders)
 //      -> Cashfree order -> {ok, order, session, mode}. The site opens the Cashfree window with "session".
 //      One payment at a time (oneAtATime): an earlier order paid -> {error:"paid"}, still running -> {error:"pending"},
-//      untouched -> closed at Cashfree first. A 2nd paid order is never lost: it adds its months to Pro.
+//      untouched (or our row says failed) -> closed at Cashfree first. Every order ends at Cashfree after 20 minutes.
+//      A 2nd paid order is never lost: it adds its months to Pro.
 // 0) POST {action:"ping"} -> {ok:true} at once (no login, no database): the checkout page calls it when it opens so the
 //      function is awake when Pay is pressed (13 Dec 2026, faster payment start).
 // 2) POST {action:"status", order}  (Authorization) -> asks Cashfree for the order; PAID + same amount -> Pro added ONCE
@@ -120,7 +121,8 @@ async function settle(s: Any, orderId: string, payId: string | null, from: strin
 // Nothing paid = the old order is closed at Cashfree, so an old tab / old window can no longer take money on it.
 async function oneAtATime(s: Any, uid: string) {
   const since = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-  const { data: prev } = await s.from("pp_pay_orders").select("order_id,env").eq("user_id", uid).eq("status", "created").gte("created_at", since);
+  // 'failed' too: a closed window / run-out QR marks our row failed, but at Cashfree the same order can still be paid
+  const { data: prev } = await s.from("pp_pay_orders").select("order_id,env").eq("user_id", uid).in("status", ["created", "failed"]).eq("applied", false).gte("created_at", since);
   for (const p of prev || []) {
     const id = encodeURIComponent(p.order_id);
     const c: Any = await cf(p.env, "GET", "/orders/" + id).catch(() => null);
@@ -128,11 +130,15 @@ async function oneAtATime(s: Any, uid: string) {
     if (String(c.order_status) === "PAID") { await settle(s, p.order_id, null, "create"); return { block: "paid", order: p.order_id }; }
     if (String(c.order_status) !== "ACTIVE") continue;
     const pays: Any = await cf(p.env, "GET", "/orders/" + id + "/payments").catch(() => null);
-    const st: string[] = (Array.isArray(pays) ? pays : []).map((x: Any) => String(x?.payment_status || ""));
+    const list: Any[] = Array.isArray(pays) ? pays : [];
+    const st: string[] = list.map((x: Any) => String(x?.payment_status || ""));
     if (st.includes("SUCCESS")) { await settle(s, p.order_id, null, "create"); return { block: "paid", order: p.order_id }; }
-    if (st.includes("PENDING")) return { block: "pending", order: p.order_id };
+    // a QR on screen is already "PENDING" at Cashfree. Started in the last 6 minutes = still open: wait (no double charge).
+    // Older = left behind (a QR ends in 5 minutes): closed below, a new payment may start.
+    const open = list.some((x: Any) => String(x?.payment_status) === "PENDING" && Date.now() - (Date.parse(x?.payment_time || "") || Date.now()) < 6 * 60 * 1000);
+    if (open) return { block: "pending", order: p.order_id };
     await cf(p.env, "PATCH", "/orders/" + id, { order_status: "TERMINATED" }).catch(() => null);
-    await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", p.order_id).eq("status", "created");
+    await s.from("pp_pay_orders").update({ status: "expired", updated_at: new Date().toISOString() }).eq("order_id", p.order_id).in("status", ["created", "failed"]);
   }
   return null;
 }
@@ -209,6 +215,7 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
       order_id: orderId,
       order_amount: amount,
       order_currency: "INR",
+      order_expiry_time: new Date(Date.now() + 20 * 60 * 1000).toISOString(),   // an old tab can never pay it later (Cashfree default = 30 days)
       customer_details: { customer_id: u.id.replace(/-/g, "").slice(0, 50), customer_phone: phone, customer_email: prof?.email || u.email || undefined, customer_name: prof?.full_name || undefined },
       order_meta: { return_url: `${site()}/#/pro/paid?order=${orderId}`, notify_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/webhook`, ...(pm ? { payment_methods: pm } : {}) },
       order_note: `PricePulse Pro ${months} months`,

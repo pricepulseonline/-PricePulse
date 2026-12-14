@@ -1325,7 +1325,7 @@ async function ppPayStart(code,btn){
       if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
       if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
       if(r&&r.error==='paid'&&r.order){done('');ppPayConfirm(r.order);return;}   /* an earlier payment already went through: same confirm path (welcome / live update) */
-      if(r&&r.error==='pending'){done('Your last payment is still being confirmed by the bank. Please wait a few minutes, no need to pay again.');return;}
+      if(r&&r.error==='pending'){done('A payment for your account is still open. Finish it there, or try again in about 5 minutes.');return;}
       done('Could not start the payment. Please try again.');return;
     }
     /* remember before paying: is this the first payment or a renewal (read back after the bank page too) */
