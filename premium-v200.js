@@ -1671,6 +1671,8 @@ routes.info=(key)=>{
     <div class="ppx-info"><nav class="ppx-panel ppx-info-nav" aria-label="Information pages">${nav}</nav><article class="ppx-panel ppx-info-body legal-copy">${item.body}</article></div></div>`);
   document.title=`${item.title} | PricePulse`;
 };
+/* plan data comes after the first draw (refund page: free-month line) -> the open info page is drawn again, same scroll */
+window.addEventListener('pp-plans',()=>{const m=/^#\/info\/([\w-]+)/.exec(location.hash);const b=document.querySelector('.ppx-info-body');if(!m||!b)return;const all=typeof infoContent!=='undefined'?infoContent:{};if(all[m[1]])b.innerHTML=all[m[1]].body;});
 document.addEventListener('click',e=>{
   const b=e.target.closest('.info-link[data-info]');
   if(!b)return;
