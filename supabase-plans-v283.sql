@@ -7,31 +7,9 @@
 -- 12 Dec 2026: pro_until / pro_source columns removed (supabase-plans-v3.sql: Pro = the membership itself).
 
 -- ---------------------------------------------------------------------------------------------------------------
--- 1) who is on which plan (same rules as the site: Master Pro switch first, then the person's own row)
+-- 1) who is on which plan: the person's own membership row (supabase-gift-pro-v1.sql)
 -- ---------------------------------------------------------------------------------------------------------------
-create or replace function public.pp_plan_pro_active(p_uid uuid)
-returns boolean
-language plpgsql
-security definer
-stable
-set search_path = public
-as $$
-declare
-  m record;
-  mem record;
-begin
-  if p_uid is null then return false; end if;
-  select mode, expires_at into m from public.pp_pro_master_control where id = true;
-  if found then
-    if m.mode = 'inactive' then return false; end if;
-    if m.mode = 'active' and (m.expires_at is null or m.expires_at > now()) then return true; end if;
-  end if;
-  select status, expires_at into mem from public.pp_pro_memberships where user_id = p_uid;
-  if not found then return false; end if;
-  return mem.status = 'active' and (mem.expires_at is null or mem.expires_at > now());
-end;
-$$;
-revoke all on function public.pp_plan_pro_active(uuid) from public, anon, authenticated;
+-- pp_plan_pro_active: supabase-gift-pro-v1.sql (15 Dec 2026, no Master switch).
 
 -- pp_plan_pro_active: moved to supabase-plans-v3.sql (12 Dec 2026).
 

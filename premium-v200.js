@@ -602,7 +602,7 @@ function productPageHTML(productId){
   const proCard=proActive?'':`<section class="ppx-pro-card">
       <div class="ppx-pro-inner"><i class="ppx-sheen" aria-hidden="true"></i>
         <div class="ppx-pro-title">Track as many products as you want with <span class="ppx-gold">Pro</span></div>
-        <p>Unlimited deal alerts on email and Telegram and more cashback, from ${ppPlanKit.hook()}.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
+        <p>Unlimited deal alerts on email and Telegram and more cashback, from ${ppPlanKit.hook()}.${ppPlanKit.trialShown()?' Your first month is free with AutoPay.':''}</p>
         <button type="button" class="ppx-btn ppx-btn-gold ppx-block" data-ppx-action="pro">Get Pro · ${ppPlanKit.hook()}</button>
       </div>
     </section>`;
@@ -1129,15 +1129,62 @@ if(typeof closeDealAlertsPanel==='function'){
    Which plan = window.ppCheckoutPlan (set by the plan buttons on the membership page). Payment is not connected yet: the pay button stays off. */
 /* Checkout text for one offer code (pro_3m / pro_12m), built from the plan data (price + months), so it always matches what is sold.
    A member can buy too: the months are added after the current end date. */
+/* 15 Dec 2026: HOW TO PAY on the checkout. 'auto' = AutoPay (picked first when it is offered), 'once' = one payment.
+   kind = what a new AutoPay gives this account (ppPlanKit.apKind): trial / bonus / plain; null = AutoPay is off. */
+function coHow(){
+  const kind=ppPlanKit.apKind();
+  return {kind,auto:!!kind&&window.ppCheckoutHow!=='once'};
+}
+const coDay=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+/* the day of the first payment by itself, as the server will set it (pp_autopay_new): free month = when it ends;
+   paid now = just before the paid months end. New months always go after the Pro that is still running. */
+function coFirstCharge(kind,o){
+  const K=ppPlanKit,run=typeof ppProIsActive==='function'&&ppProIsActive()&&typeof ppProMembership!=='undefined'&&ppProMembership&&ppProMembership.expires_at;
+  const d=new Date(run?ppProMembership.expires_at:Date.now());
+  if(kind==='trial')d.setDate(d.getDate()+K.trialDays());
+  else{d.setMonth(d.getMonth()+o.months+(kind==='bonus'?K.bonus():0));d.setDate(d.getDate()-K.grace());}
+  return d;
+}
 function coPlan(key){
   const K=ppPlanKit,o=K.offer(key),member=typeof ppProIsActive==='function'&&ppProIsActive();
-  return {
+  const H2=coHow(),kind=H2.auto?H2.kind:null,extra=kind==='bonus'?K.bonus():0,first=kind?coDay(coFirstCharge(kind,o)):'';
+  const P={kind,extra,first,line:`PricePulse Pro · ${o.dur}`,price:o.rs,valid:o.dur.toUpperCase(),
     title:member?'Extend PricePulse Pro':'Get PricePulse Pro',
     sub:member?`${o.dur} more, added after your current Pro ends. You lose no days.`:`One payment. ${o.dur} of PricePulse Pro: unlimited alerts and more cashback.`,
-    line:`PricePulse Pro · ${o.dur}`,
-    price:o.rs,
-    valid:o.dur.toUpperCase()
-  };
+    pay:`Pay ${o.rs} securely`,note:''};
+  if(kind==='trial'){
+    P.title='Try PricePulse Pro free';P.sub=`${K.trialDays()} days free with AutoPay. Unlimited alerts and more cashback.`;
+    P.pay='Start my free month';P.note=`Your bank checks AutoPay with ${K.rs(1)} and returns it. Nothing else is taken till ${first}.`;
+  }else if(kind){
+    const all=K.dur(o.months+extra);
+    if(extra)P.sub=member?`${all} for ${o.rs}, added after your current Pro ends. You lose no days.`:`${all} of PricePulse Pro for ${o.rs}: unlimited alerts and more cashback.`;
+    else P.sub=member?`${o.dur} more, added after your current Pro ends. Then it renews by itself.`:`${o.dur} of PricePulse Pro, then it renews by itself. Unlimited alerts and more cashback.`;
+    P.pay=`Pay ${o.rs} and switch AutoPay on`;P.note=`Next payment of ${o.rs} on ${first}, then every ${o.dur}. Switch AutoPay off any time in My Account.`;
+  }
+  return P;
+}
+function coHowPick(key){
+  const K=ppPlanKit,o=K.offer(key),H2=coHow();
+  if(!H2.kind)return '';
+  const extra=H2.kind==='bonus'?K.bonus():0;
+  const tag=H2.kind==='trial'?`${K.trialDays()} DAYS FREE`:extra?`+${extra} MONTH${extra===1?'':'S'} FREE`:'';
+  const txt=H2.kind==='trial'?`Free for ${K.trialDays()} days, then ${o.rs} every ${o.dur}`
+    :extra?`${K.dur(o.months+extra)} for ${o.rs}, then ${o.rs} every ${o.dur}`
+    :`${o.rs} now, then ${o.rs} every ${o.dur}`;
+  return `<p class="ppx-co-lbl">HOW TO PAY</p><div class="ppx-co-how" role="group" aria-label="How to pay">
+    <button type="button" class="${H2.auto?'on':''}" data-ppx-co-how="auto" aria-pressed="${H2.auto}"><b>AutoPay${tag?` <em>${tag}</em>`:''}</b><small>${txt}</small></button>
+    <button type="button" class="${H2.auto?'':'on'}" data-ppx-co-how="once" aria-pressed="${!H2.auto}"><b>Pay once</b><small>${o.rs} once for ${o.dur}. No free month.</small></button></div>`;
+}
+function coBill(key,P){
+  const o=ppPlanKit.offer(key);
+  if(P.kind==='trial')return `<div><span>First month, till ${P.first}</span><b class="is-green">FREE</b></div>
+          <div><span>Then every ${o.dur}, from ${P.first}</span><b>${P.price}</b></div>
+          <div class="is-total"><span>Pay today</span><b>${ppPlanKit.rs(0)}</b></div>`;
+  if(P.kind&&P.extra)return `<div><span>${P.line}</span><b>${P.price}</b></div>
+          <div><span>${P.extra} extra month${P.extra===1?'':'s'} with AutoPay</span><b class="is-green">FREE</b></div>
+          <div class="is-total"><span>Pay today · ${ppPlanKit.dur(o.months+P.extra)} of Pro</span><b>${P.price}</b></div>`;
+  return `<div><span>${P.line}</span><b>${P.price}</b></div>
+          <div class="is-total"><span>${P.kind?'Pay today':'Total'}</span><b>${P.price}</b></div>`;
 }
 /* 12 Dec 2026: pick the length on the checkout too; the 12 months one shows its month price and the saving */
 function coPick(key){
@@ -1154,15 +1201,17 @@ function checkoutHTML(){
   const signed=authed();
   const name=String((typeof currentProfile!=='undefined'&&currentProfile?.full_name)||'YOUR NAME').trim().toUpperCase().slice(0,26);
   const active=typeof ppProIsActive==='function'&&ppProIsActive();
-  const paused=typeof ppNormalizeProMaster==='function'&&typeof ppProMaster!=='undefined'&&ppNormalizeProMaster(ppProMaster.mode)==='inactive';
   /* 12 Dec 2026: Cashfree. ON in Admin > Payments (setting "payments"); an admin can pay while it is OFF (testing) */
   const payReady=!!(window.ppPaySet&&window.ppPaySet.on)||window.ppPayAdmin===true;
   if(signed&&window.ppPayAdmin===undefined&&typeof supabaseClient!=='undefined'&&supabaseClient){window.ppPayAdmin=false;supabaseClient.rpc('pp_is_price_admin').then(r=>{if(r&&r.data===true){window.ppPayAdmin=true;const rr=parseRoute();if(rr&&rr.name==='pro'&&rr.param==='checkout')routes.pro('checkout');}},()=>{});}
+  /* AutoPay already on for this account: nothing to pay here, Pro renews by itself */
+  const apOn=signed&&typeof ppPlan!=='undefined'&&!!ppPlan&&ppPlan.autopay==='active'&&!!ppPlan.autopay_next;
+  const trialPass=P.kind==='trial'&&!active;
   let cta;
-  if(paused)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled>Membership is temporarily paused</button>`;
-  else if(!signed)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="signin-pro">Sign in to continue</button>`;
-  else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}Pay ${P.price} securely</button>`+((window.ppPaySet&&window.ppPaySet.env)!=='production'?'<p class="ppx-pay-note"><b>Test mode:</b> Cashfree test payment, no real money.</p>':(!(window.ppPaySet&&window.ppPaySet.on)?'<p class="ppx-pay-note"><b>Admin test:</b> payments are OFF for shoppers. This is a real payment.</p>':''));
-  else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}Pay ${P.price} securely</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
+  if(!signed)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="signin-pro">Sign in to continue</button>`;
+  else if(apOn)cta=`<a class="ppx-btn ppx-btn-primary ppx-block ppx-pay" href="#/pro">See my membership</a><p class="ppx-pay-note">You can switch AutoPay off any time in My Account.</p>`;
+  else if(payReady)cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" data-ppx-action="pay">${ICON.shield}${P.pay}</button>`+((n,t)=>n||t?`<p class="ppx-pay-note">${[n,t].filter(Boolean).join(' ')}</p>`:'')(P.note,(window.ppPaySet&&window.ppPaySet.env)!=='production'?'<b>Test mode:</b> no real money.':(!(window.ppPaySet&&window.ppPaySet.on)?'<b>Admin test:</b> payments are OFF for shoppers. This is a real payment.':''));
+  else cta=`<button type="button" class="ppx-btn ppx-btn-primary ppx-block ppx-pay" disabled aria-describedby="ppxPayNote">${ICON.shield}${P.pay}</button><p class="ppx-pay-note" id="ppxPayNote"><b>Secure payment is launching soon.</b> This preview will not charge you.</p>`;
   const methods=[['upi','UPI','GPay, PhonePe, Paytm'],['card','Card','Debit / Credit']];   /* 13 Dec 2026: no netbanking (nobody types a bank login for this amount) */
   /* 13 Dec 2026: the picked way to pay goes to Cashfree, its window shows only that one (kept when the plan is switched) */
   const pmOn=methods.some(m=>m[0]===window.ppCheckoutMethod)?window.ppCheckoutMethod:'upi';
@@ -1174,33 +1223,31 @@ function checkoutHTML(){
         <span class="ppx-eyebrow is-gold">YOUR MEMBER PASS</span>
         <div class="ppx-pass ${active?'is-active':'is-locked'}">
           <div class="ppx-pass-inner"><i class="ppx-sheen" aria-hidden="true"></i>
-            <div class="ppx-pass-top"><span class="ppx-pass-brand"><img src="logo-icon.png?v=22" alt=""><span>Price<em>Pulse</em> <b>Pro</b></span></span><span class="ppx-pass-state">${active?'ACTIVE':'\u2605 PRO MEMBER'}</span></div>
-            <div class="ppx-pass-mid"><span class="ppx-pass-chip" aria-hidden="true"></span><span class="ppx-pass-no">PP · ••••</span></div>
-            <div class="ppx-pass-foot"><span><small>MEMBER</small><b>${H(name)}</b></span><span><small>VALID</small><b>${P.valid}</b></span></div>
+            <div class="ppx-pass-top"><span class="ppx-pass-brand"><img src="logo-icon.png?v=22" alt=""><span>Price<em>Pulse</em> <b>Pro</b></span></span><span class="ppx-pass-state">${active?'ACTIVE':trialPass?'PRO GUEST':'\u2605 PRO MEMBER'}</span></div>
+            <div class="ppx-pass-mid"><span class="ppx-pass-chip" aria-hidden="true"></span><span class="ppx-pass-no">${trialPass?'FREE MONTH':'PP · ••••'}</span></div>
+            <div class="ppx-pass-foot"><span><small>MEMBER</small><b>${H(name)}</b></span><span><small>${trialPass?'FREE TILL':'VALID'}</small><b>${trialPass?P.first.toUpperCase():P.valid}</b></span></div>
           </div>
         </div>
         <h2>Unlocks the moment you join</h2>
         <ul class="ppx-unlock">${coUnlock().map(u=>`<li>${ICON[u[0]]}<span>${u[1]}</span></li>`).join('')}</ul>
+        <p class="ppx-fine">Rewards follow each store's confirmation and return rules. Not on Amazon orders.</p>
       </section>
       <section class="ppx-co-right">
-        <h1>${P.title}</h1>
+        ${apOn?`<h1>AutoPay is on</h1>
+        <p class="ppx-co-sub">Nothing to pay here. Your Pro ${typeof ppPlan!=='undefined'&&ppPlan.trial?'free month ends':'renews by itself'} on ${coDay(ppPlan.autopay_next)}: AutoPay takes ${ppPlanKit.rs(Number(ppPlan.autopay_amount)||0)}, then every ${ppPlanKit.offer(ppPlan.autopay_offer).dur}.</p>`
+        :`<h1>${P.title}</h1>
         <p class="ppx-co-sub">${P.sub}</p>
         ${coPick(key)}
+        ${coHowPick(key)}
         <div class="ppx-bill">
-          <div><span>${P.line}</span><b>${P.price}</b></div>
-          <div class="is-total"><span>Total</span><b>${P.price}</b></div>
+          ${coBill(key,P)}
         </div>
         <fieldset class="ppx-methods" ${payReady&&signed?'':'disabled'}>
-          <legend>PAY WITH</legend>
+          <legend>${P.kind?'AUTOPAY WITH':'PAY WITH'}</legend>
           ${methods.map(m=>`<label class="ppx-method"><input type="radio" name="ppxPay" value="${m[0]}" ${m[0]===pmOn?'checked':''}><span><b>${m[1]}</b><small>${m[2]}</small></span></label>`).join('')}
-        </fieldset>
+        </fieldset>`}
         ${cta}
-        <div class="ppx-cfbox" id="ppxCfBox" hidden>
-          <div class="ppx-cf-frame" id="ppxCfFrame"></div>
-          <div class="ppx-cf-load" aria-live="polite"><i class="ppx-cf-spin" aria-hidden="true"></i><b>Opening secure payment…</b><small id="ppxCfWhat"></small></div>
-        </div>
-        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${ICON.undo}Earned rewards stay yours</li><li>${ICON.check}UPI &amp; cards</li></ul>
-        <p class="ppx-fine">Rewards follow each store's confirmation and return rules. Not on Amazon orders.</p>
+        <ul class="ppx-co-trust"><li>${ICON.shield}Secure checkout</li><li>${P.kind?ICON.check+'Switch off any time':ICON.undo+'Earned rewards stay yours'}</li><li>${ICON.check}UPI &amp; cards</li></ul>
       </section>
     </div>
   </div>`;
@@ -1240,6 +1287,25 @@ async function ppPayConfirm(order){
   }
   return 'pending';
 }
+/* AutoPay (15 Dec 2026): ask our server until Cashfree says the mandate is approved. active = AutoPay is on: free month
+   started ("Welcome" card, PRO GUEST) or the first payment is in (member card / toast). */
+async function ppSubConfirm(sub){
+  for(let i=0;i<12;i++){
+    const r=await ppPayCall({action:'sub_status',sub}).catch(()=>null);
+    if(r&&r.status==='active'){
+      try{await ppLoadProMembership();ppAccountChanged();}catch(_){}
+      let was='';try{was=sessionStorage.getItem('ppPayKind:'+sub)||'';sessionStorage.removeItem('ppPayKind:'+sub);}catch(_){}
+      window.ppGoPage('pro');
+      if(r.kind==='trial'){if(!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('trial')))showToast('Your free month of PricePulse Pro has started. AutoPay is on.');}
+      else if(was==='renew'||!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('paid')))showToast(was==='renew'?'Payment received. Your Pro is renewed and AutoPay is on.':'Payment received. Welcome to PricePulse Pro! AutoPay is on.');
+      return 'active';
+    }
+    if(r&&(r.status==='failed'||r.status==='expired'||r.status==='open'))return r.status;
+    if(r&&r.ok===false&&(r.error==='no sub'||r.error==='sign in'))return 'open';
+    await new Promise(res=>setTimeout(res,i<6?1000:3000));
+  }
+  return 'pending';
+}
 /* 13 Dec 2026: the checkout opens -> load the Cashfree script and wake our pay function now, so Pay opens fast.
    Once a minute at most; nothing is created or charged. */
 let ppPayWarmAt=0;
@@ -1250,78 +1316,28 @@ function ppPayWarm(){
   fetch(PP_PAY_FN,{method:'POST',headers:{'content-type':'application/json',apikey:typeof SUPABASE_KEY!=='undefined'?SUPABASE_KEY:''},body:'{"action":"ping"}'}).catch(()=>{});
 }
 let ppPayBusy=false;
-/* 13 Dec 2026: Cashfree opens INSIDE our checkout (inline, redirectTarget = our box), not in a popup. Our own loader covers
-   the box until Cashfree's page has loaded, so its logo loader is not seen. Back = Cashfree's own arrow in its box (it asks
-   "leave?", then its promise ends and we show our checkout again). ppPayRun = the payment on screen now; a later answer
-   from an old Cashfree box is ignored. */
+/* 15 Dec 2026 (owner): Pay once and AutoPay both open Cashfree's own page in this tab (redirectTarget _self), then come back
+   through pp-pay/return to #/pro/paid (ppPayReturn). The old inline box inside our checkout is gone.
+   ppPayRun = the payment started last; an answer for an older one is ignored. */
 let ppPayRun=0;
-const ppPayOnScreen=()=>!!document.querySelector('.ppx-co.is-paying');
-/* ONE fit for every screen (desktop, laptop, phone): while paying, the checkout card sits right under the site header and the
-   Cashfree box gets exactly the height that is left on screen (above a fixed bottom bar, if any), so the whole payment is
-   in the first view and the page does not scroll. Cashfree sets its own box to 768 x 646 px (inline !important): both are
-   set to our box, and again whenever it resets them. Runs again when the window size changes. */
-function ppCfFit(){
-  const co=document.querySelector('.ppx-co.is-paying'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
-  if(!co||!box||box.hidden||!fr)return;
-  const hd=document.querySelector('.site-header');
-  const top=(hd&&/sticky|fixed/.test(getComputedStyle(hd).position)?hd.getBoundingClientRect().height:0)+8;
-  let bottom=innerHeight;
-  for(let e=document.elementFromPoint(innerWidth/2,innerHeight-2);e&&e!==document.body;e=e.parentElement){
-    if(getComputedStyle(e).position==='fixed'){const t=e.getBoundingClientRect().top;if(t>innerHeight/2)bottom=t;break;}
-  }
-  const cr=co.getBoundingClientRect(),br=box.getBoundingClientRect();
-  const room=Math.round(bottom-top-(br.top-cr.top)-(cr.bottom-br.bottom)-18);   /* 18 px stay free under the card */
-  const h=Math.min(720,Math.max(340,room));   /* never taller than 720: a big screen would only add empty space */
-  if(fr.style.height!==h+'px')fr.style.height=h+'px';
-  fr.querySelectorAll('div').forEach(d=>{
-    if(d.style.width&&d.style.width!=='100%')d.style.setProperty('width','100%','important');
-    if(d.style.height&&d.style.height!==h+'px')d.style.setProperty('height',h+'px','important');
-  });
-  const y=Math.max(0,Math.round(co.getBoundingClientRect().top+scrollY-top));
-  /* the page stays at this place while paying (ppCfPin): the mouse is over Cashfree's box, where the wheel cannot move our
-     page, so the box must never sit half out of view. Only when the whole box fits; on a very low screen the page scrolls freely. */
-  ppCfPin=room>=340?y:null;
-  if(Math.abs(scrollY-y)>2)scrollTo(0,y);
-}
-let ppCfPin=null;
-addEventListener('resize',ppCfFit);
-addEventListener('scroll',()=>{if(ppCfPin!==null&&Math.abs(scrollY-ppCfPin)>2){if(document.querySelector('.ppx-co.is-paying'))scrollTo(0,ppCfPin);else ppCfPin=null;}},{passive:true});
-function ppCfOpen(what){
-  const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox');
-  if(!co||!box)return null;
-  co.classList.add('is-paying');box.hidden=false;box.classList.remove('is-ready');
-  const w=document.getElementById('ppxCfWhat');if(w)w.textContent=what;
-  const fr=document.getElementById('ppxCfFrame');fr.innerHTML='';
-  /* loader off when Cashfree's page inside has loaded (+0.6 s for its own logo screen), at the latest after 8 s */
-  let off=false,hooked=false;const ready=()=>{if(off)return;off=true;box.classList.add('is-ready');};
-  const mo=new MutationObserver(()=>{ppCfFit();const ifr=fr.querySelector('iframe');if(ifr&&!hooked){hooked=true;ifr.addEventListener('load',()=>setTimeout(ready,600),{once:true});}});
-  mo.observe(fr,{childList:true,subtree:true,attributes:true,attributeFilter:['style']});
-  setTimeout(ready,8000);
-  ppCfFit();
-  return fr;
-}
-function ppCfClose(){
-  /* the observer of ppCfOpen stops with the box: innerHTML='' removes everything it watched */
-  const co=document.querySelector('.ppx-co'),box=document.getElementById('ppxCfBox'),fr=document.getElementById('ppxCfFrame');
-  ppCfPin=null;
-  if(fr)fr.innerHTML='';if(box){box.hidden=true;box.classList.remove('is-ready');}if(co)co.classList.remove('is-paying');
-}
 async function ppPayStart(code,btn){
-  if(ppPayBusy&&ppPayOnScreen())return;
-  ppPayBusy=false;
+  if(ppPayBusy)return;
   if(typeof currentUser==='undefined'||!currentUser){askSignIn('pro-checkout',{plan:code});return;}
   /* the name goes on the member pass: no name or too long = fix it in the profile first, then back to this checkout */
   if(typeof window.ppNameIssue==='function'&&window.ppNameIssue(currentProfile?.full_name)){window.ppNameFixPrompt({type:'pro-checkout',plan:code});return;}
   ppPayBusy=true;const run=++ppPayRun;const old=btn?btn.innerHTML:'';if(btn){btn.disabled=true;btn.textContent='Opening secure payment…';}
-  const done=(t)=>{if(run!==ppPayRun)return;ppPayBusy=false;ppCfClose();if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
+  const done=(t)=>{if(run!==ppPayRun)return;ppPayBusy=false;if(btn){btn.disabled=false;btn.innerHTML=old;}if(t)showToast(t);};
   try{
     const pmEl=document.querySelector('input[name="ppxPay"]:checked');
     const method=pmEl?pmEl.value:'upi';
     const P=coPlan(code);
-    const frame=ppCfOpen(({upi:'UPI',card:'Card'}[method]||'')+' · '+P.price);
-    const r=await ppPayCall({action:'create',offer:code,method});
+    const auto=coHow().auto;   /* AutoPay = mandate (#/pro/paid?sub=...), Pay once = order (#/pro/paid?order=...) */
+    const r=await ppPayCall({action:auto?'sub_create':'create',offer:code,method});
     if(run!==ppPayRun)return;
     if(!r||!r.ok){
+      if(r&&r.error==='autopay'){done('AutoPay is already on for your account. Your Pro renews by itself.');if(typeof ppLoadMyPlan==='function')void ppLoadMyPlan().then(()=>{ppAccountChanged();routes.pro('checkout');});return;}
+      if(r&&r.error==='autopay off'){if(window.ppPaySet)window.ppPaySet.autopay=false;done('AutoPay is not open right now. You can pay once.');routes.pro('checkout');return;}
+      if(r&&r.error==='email'){done('Add your email in your profile to switch AutoPay on.');return;}
       if(r&&r.error==='mobile'){done('Add your mobile number in your profile to pay. Cashfree needs it for the receipt.');if(typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser.email||'',currentProfile);return;}
       if(r&&r.error==='payments off'){done('Payments are not open yet.');return;}
       if(r&&r.error==='paid'&&r.order){done('');ppPayConfirm(r.order);return;}   /* an earlier payment already went through: same confirm path (welcome / live update) */
@@ -1329,22 +1345,25 @@ async function ppPayStart(code,btn){
       done('Could not start the payment. Please try again.');return;
     }
     /* remember before paying: is this the first payment or a renewal (read back after the bank page too) */
-    try{const had=(typeof ppProIsActive==='function'&&ppProIsActive()&&!(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial))||!!(typeof ppmMe!=='undefined'&&ppmMe&&ppmMe.card&&ppmMe.card.no);sessionStorage.setItem('ppPayKind:'+r.order,had?'renew':'first');}catch(_){}
+    try{const had=(typeof ppProIsActive==='function'&&ppProIsActive()&&!(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial))||!!(typeof ppmMe!=='undefined'&&ppmMe&&ppmMe.card&&ppmMe.card.no);sessionStorage.setItem('ppPayKind:'+(r.order||r.sub),had?'renew':'first');}catch(_){}
     const CF=await ppPaySdk();
     if(run!==ppPayRun)return;
     const cfx=CF({mode:r.mode==='production'?'production':'sandbox'});
-    /* remembered while the Cashfree window is open: if the shopper comes back with the browser Back button
-       (bank page opened in the whole tab), ppPayResume checks this order and the checkout stays on our page */
-    try{sessionStorage.setItem('ppPayOpen',r.order);}catch(_){}
-    await cfx.checkout({paymentSessionId:r.session,redirectTarget:frame||'_modal'}).catch(()=>null);
-    if(run!==ppPayRun)return;   /* a newer payment or another page: this payment is no longer on screen */
-    ppCfClose();
-    if(btn)btn.textContent='Confirming your payment…';
-    const st=await ppPayConfirm(r.order);
+    /* remembered while Cashfree's page is open: Back from it (or a bank page) = ppPayResume checks it once */
+    const id=auto?r.sub:r.order;
+    try{sessionStorage.setItem('ppPayOpen',id);}catch(_){}
+    if(btn)btn.textContent=auto?'Opening AutoPay…':'Opening secure payment…';
+    const res=await (auto?cfx.subscriptionsCheckout({subsSessionId:r.session,redirectTarget:'_self'}):cfx.checkout({paymentSessionId:r.session,redirectTarget:'_self'})).catch(e=>({error:e}));
+    if(run!==ppPayRun)return;
+    if(res&&res.error){try{sessionStorage.removeItem('ppPayOpen');}catch(_){}done('Could not open the payment page. Nothing was taken. Please try again.');return;}
+    /* the tab is on its way to Cashfree; if it is still here after a while, check once */
+    await new Promise(x=>setTimeout(x,6000));
+    if(run!==ppPayRun)return;
+    const st=auto?await ppSubConfirm(id):await ppPayConfirm(id);
     try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
-    if(st==='paid'){done('');return;}
-    if(st==='pending'){done('We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.');return;}
-    done('Payment was not completed. You were not charged. You can try again.');
+    if(st==='paid'||st==='active'){done('');return;}
+    if(st==='pending'){done(auto?'We are confirming AutoPay with your bank. Pro turns on by itself in a few minutes, no need to try again.':'We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.');return;}
+    done(auto?'AutoPay was not set up. Nothing was taken. You can try again.':'Payment was not completed. You were not charged. You can try again.');
   }catch(_){done('Could not open the payment window. Please try again.');}
 }
 /* Back button from a bank / Cashfree page: the order that was open is checked once, the shopper stays on our checkout.
@@ -1352,15 +1371,17 @@ async function ppPayStart(code,btn){
 let ppPayResuming=false;
 function ppPayResume(){
   let order='';try{order=sessionStorage.getItem('ppPayOpen')||'';}catch(_){}
-  if(!/^PPP-[A-Z0-9-]{6,60}$/.test(order)||ppPayResuming)return;
+  if(!/^PP[PS]-[A-Z0-9-]{6,60}$/.test(order)||ppPayResuming)return;
   ppPayResuming=true;ppPayBusy=false;
-  const go=()=>ppPayConfirm(order).then(st=>{
+  const sub=order.startsWith('PPS-');   /* an AutoPay mandate, not a one-time order */
+  const go=()=>(sub?ppSubConfirm(order):ppPayConfirm(order)).then(st=>{
     try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
     ppPayResuming=false;
-    if(st==='paid')return;
+    if(st==='paid'||st==='active')return;
     const r=parseRoute();
     if(!(r&&r.name==='pro'&&r.param==='paid'))routes.pro('checkout');
-    showToast(st==='pending'?'We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.':st==='failed'?'Your payment did not go through. You were not charged. You can try again.':'Payment not completed. You can pay again when you are ready.');
+    showToast(sub?(st==='pending'?'We are confirming AutoPay with your bank. Pro turns on by itself in a few minutes, no need to try again.':'AutoPay was not set up. Nothing was taken. You can try again.')
+      :st==='pending'?'We are confirming your payment with the bank. Pro turns on by itself in a few minutes, no need to pay again.':st==='failed'?'Your payment did not go through. You were not charged. You can try again.':'Payment not completed. You can pay again when you are ready.');
   },()=>{ppPayResuming=false;});
   if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
 }
@@ -1378,19 +1399,21 @@ function ppPayAuto(){
   },500);};
   if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
 }
-/* back from a bank / UPI app page (Cashfree return_url): #/pro/paid?order=PPP-... */
+/* back from a bank / UPI app page (Cashfree return_url): #/pro/paid?order=PPP-... (one payment) or ?sub=PPS-... (AutoPay) */
 function ppPayReturn(){
-  const m=/[?&]order=(PPP-[A-Z0-9-]{6,60})/.exec(location.hash||'');
-  showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">Confirming your payment…</h1><p class="muted">Please wait a few seconds. Do not pay again.</p></div>`);
-  if(!m){window.ppGoPage('pro');return;}
+  const m=/[?&]order=(PPP-[A-Z0-9-]{6,60})/.exec(location.hash||''),ms=/[?&]sub=(PPS-[A-Z0-9-]{6,60})/.exec(location.hash||'');
+  const msg=(h,t)=>showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">${h}</h1><p class="muted">${t}</p>${h.endsWith('…')?'':'<p><a class="ppx-btn ppx-btn-primary" href="#/pro">Back to membership</a></p>'}</div>`);
+  msg(ms?'Confirming AutoPay…':'Confirming your payment…',ms?'Please wait a few seconds. Do not try again.':'Please wait a few seconds. Do not pay again.');
+  if(!m&&!ms){window.ppGoPage('pro');return;}
   try{sessionStorage.removeItem('ppPayOpen');}catch(_){}
-  const go=()=>ppPayConfirm(m[1]).then(st=>{if(st!=='paid'){showPage('pro',`<div class="ppx-product container" style="padding:60px 16px;text-align:center"><h1 style="margin:0 0 10px">${st==='pending'?'Payment is being confirmed':'Payment not completed'}</h1><p class="muted">${st==='pending'?'Pro turns on by itself in a few minutes. No need to pay again.':'You were not charged. You can try again.'}</p><p><a class="ppx-btn ppx-btn-primary" href="#/pro">Back to membership</a></p></div>`);}});
+  const go=()=>ms
+    ?ppSubConfirm(ms[1]).then(st=>{if(st!=='active')msg(st==='pending'?'AutoPay is being confirmed':'AutoPay was not set up',st==='pending'?'Pro turns on by itself in a few minutes. No need to try again.':'Nothing was taken. You can try again.');})
+    :ppPayConfirm(m[1]).then(st=>{if(st!=='paid')msg(st==='pending'?'Payment is being confirmed':'Payment not completed',st==='pending'?'Pro turns on by itself in a few minutes. No need to pay again.':'You were not charged. You can try again.');});
   if(window.__ppAuthResolved)go();else document.addEventListener('pp-auth-resolved',go,{once:true});
 }
 routes.pro=(param)=>{
   if(param==='paid'){ppPayReturn();document.title='Payment · PricePulse';return;}
   if(param==='checkout'){
-    if(ppPayBusy&&ppPayOnScreen())return;   /* Cashfree is open inside the checkout: a redraw would close it */
     /* #/pro/checkout?plan=pro_3m&method=card&pay=1 = the "Try again" button of the payment failed mail:
        same plan + same way to pay, and pay=1 opens the Cashfree window by itself (once: pay=1 is taken out of the link) */
     const hs=location.hash||'';
@@ -1399,6 +1422,7 @@ routes.pro=(param)=>{
     const mm=/[?&]method=(upi|card)(?:&|$)/.exec(hs);
     if(mm)window.ppCheckoutMethod=mm[1];
     const autoPay=/[?&]pay=1(?:&|$)/.test(hs);
+    if(autoPay)window.ppCheckoutHow='once';   /* "Try again" of a failed one-time payment = the same one-time payment */
     if(autoPay){try{history.replaceState(null,'',location.pathname+location.search+hs.replace(/[?&]pay=1(?=&|$)/,'').replace(/checkout&/,'checkout?'));}catch(_){}}
     showPage('pro',checkoutHTML());
     document.title='Checkout · PricePulse membership';
@@ -1415,21 +1439,24 @@ pageView.addEventListener('click',e=>{
   if(pmi){window.ppCheckoutMethod=pmi.value;return;}
   const pk=e.target.closest('[data-ppx-co-plan]');
   if(pk){window.ppCheckoutPlan=pk.dataset.ppxCoPlan;if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
+  const hw=e.target.closest('[data-ppx-co-how]');
+  if(hw){window.ppCheckoutHow=hw.dataset.ppxCoHow;if(typeof routes!=='undefined'&&routes.pro)routes.pro('checkout');return;}
   const b=e.target.closest('[data-ppx-action="signin-pro"]');
   if(b){askSignIn('pro-checkout',{plan:window.ppCheckoutPlan||ppPlanKit.best().code});}
 });
 /* Plan changed while the checkout is open (sign-in, plan loaded): draw the checkout again with the right words.
    12 Dec 2026: it no longer jumps to the membership page - on a fresh load the plan arrives late and looked like a new
    activation. After a payment ppPayConfirm opens the membership page and the "Welcome to Pro" card itself. */
-let proWasActive=typeof ppProIsActive==='function'&&ppProIsActive();
+let proWasActive=typeof ppProIsActive==='function'&&ppProIsActive(),proWasKind='';
 if(typeof window.updateAccountHeader==='function'){
   const orig=window.updateAccountHeader;
   window.updateAccountHeader=function(){
     const res=orig.apply(this,arguments);
     const now=typeof ppProIsActive==='function'&&ppProIsActive();
     const r=parseRoute();
-    if(r&&r.name==='pro'&&r.param==='checkout'&&now!==proWasActive)routes.pro('checkout');
-    proWasActive=now;
+    const kn=(typeof ppPlan!=='undefined'&&ppPlan?String(ppPlan.autopay)+'|'+String(ppPlan.autopay_kind):'');
+    if(r&&r.name==='pro'&&r.param==='checkout'&&(now!==proWasActive||kn!==proWasKind))routes.pro('checkout');
+    proWasActive=now;proWasKind=kn;
     syncHomeProBand();
     return res;
   };
@@ -1580,7 +1607,7 @@ function ensureHomeProBand(){
     <div class="ppx-pro-band-copy">
       <span class="ppx-eyebrow is-gold">PRICEPULSE MEMBERSHIP</span>
       <h2>Pay less. <span class="ppx-gold">Get more back.</span></h2>
-      <p>Pro watches prices for you: unlimited Deal Alerts on email and Telegram, and more cashback on eligible orders.${ppPlanKit.trialShown()?' Your first month is free.':''}</p>
+      <p>Pro watches prices for you: unlimited Deal Alerts on email and Telegram, and more cashback on eligible orders.${ppPlanKit.trialShown()?' Your first month is free with AutoPay.':''}</p>
       <div class="ppx-pro-band-actions"><a class="ppx-btn ppx-btn-gold" href="#/pro">See Pro ${ICON.ext}</a><span class="ppx-pro-band-fine">${ppPlanKit.hook()} · or ${ppPlanKit.low()}/month yearly</span></div>
     </div>
     <div class="ppx-pro-band-visual" aria-hidden="true">
@@ -1693,6 +1720,7 @@ function accountHTML(){
   const unlimited=limit==='Unlimited';
   const wish=typeof saved!=='undefined'?saved.size:0;
   const loc=[p.city,p.state,p.country].filter(Boolean).join(', ');
+  const ap=typeof ppPlan!=='undefined'&&ppPlan&&(ppPlan.autopay==='active'||ppPlan.autopay==='paused')?ppPlan.autopay:'';   /* AutoPay on: shown with "Turn off" */
   const tile=(href,icon,title,sub,extra='')=>`<a class="ppx-acc-tile" href="${href}" ${extra}><span class="ppx-icon-tile">${icon}</span><span><b>${title}</b><small>${sub}</small></span><i aria-hidden="true">›</i></a>`;
   return `<div class="ppx-product ppx-list-page container">${crumbs('My Account')}
     <section class="ppx-acc-hero pp-onebar">
@@ -1717,6 +1745,7 @@ function accountHTML(){
           <div><dt>Location</dt><dd>${H(loc||'—')}</dd></div>
           <div><dt>PIN code</dt><dd>${H(p.pin_code||'—')}</dd></div>
           <div><dt>Deal alert emails</dt><dd>${p.deal_alerts===false?'Off':'On'}</dd></div>
+          ${ap?`<div><dt>AutoPay</dt><dd>${ap==='paused'?'Paused in your UPI app':`On · ${ppPlanKit.rs(Number(ppPlan.autopay_amount)||0)} on ${coDay(ppPlan.autopay_next)}`} <button type="button" class="pp-acc-apoff" data-ppx-acc="apoff">Turn off</button></dd></div>`:''}
         </dl>
       </section>
       <section class="ppx-panel ppx-acc-links"><h2 class="ppx-sr">Account shortcuts</h2>
@@ -1725,7 +1754,7 @@ function accountHTML(){
         ${/* 2 Dec: app download now lives here (not in the phone top menu); hidden inside the installed app */(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true)?'':tile('#/get-app','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/></svg>','Get the app','Android app · Coming soon','data-pp84-soon="app"')}
         ${tile('wallet.html',ICON.check,'Wallet','Rewards, referrals &amp; redemptions')}
         ${tile('#/gift-cards/orders','<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M5 12v9h14v-9M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8A2.5 2.5 0 1 0 12 6.5"/></svg>','Gift card orders','Your purchases &amp; codes','data-gc-orders')}
-        ${tile('#/pro',ICON.star,'Membership',isPro?(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro active'):`Pro · ${ppPlanKit.hook()}`)}
+        ${tile('#/pro',ICON.star,'Membership',isPro?(typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.gift?`${escapeHTML(ppPlan.gift)} · Pro active`:typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro active'):`Pro · ${ppPlanKit.hook()}`)}
         ${tile('#/preferences',ICON.clock,'Preferences','Language, notifications &amp; defaults')}
         ${tile('#/help',ICON.shield,'Help &amp; Support','FAQ &amp; contact')}
         <button type="button" class="ppx-acc-signout" data-ppx-acc="signout">Sign out</button>
@@ -1745,6 +1774,15 @@ pageView.addEventListener('click',async e=>{
   const a=b.dataset.ppxAcc;
   if(a==='edit'&&typeof renderProfileForm==='function')renderProfileForm(currentProfile?.email||currentUser?.email||'',currentProfile);
   if(a==='signout'&&typeof signOutFromAccountPopover==='function'){await signOutFromAccountPopover(b);window.ppGoHome();}
+  if(a==='apoff'){   /* AutoPay off: asked twice, cancelled at Cashfree first, then the page shows it at once */
+    if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='Tap again to turn AutoPay off';setTimeout(()=>{if(b.isConnected&&!b.disabled){b.dataset.sure='';b.textContent='Turn off';}},5000);return;}
+    b.disabled=true;b.textContent='Turning off…';
+    const r=await ppPayCall({action:'sub_cancel'}).catch(()=>null);
+    if(!r||!r.ok){b.disabled=false;b.dataset.sure='';b.textContent='Turn off';showToast('Could not turn AutoPay off right now. Please try again.');return;}
+    try{await ppLoadProMembership();if(typeof ppLoadMyPlan==='function')await ppLoadMyPlan();ppAccountChanged();}catch(_){}
+    showToast(`AutoPay is off. Nothing more will be taken.${typeof ppProIsActive==='function'&&ppProIsActive()&&ppProMembership.expires_at?` Your Pro stays on till ${coDay(ppProMembership.expires_at)}.`:''}`);
+    const rr=parseRoute();if(rr&&rr.name==='account')route();
+  }
 });
 /* account menu "My Account" opens the account page */
 {
@@ -4017,7 +4055,6 @@ routes.compare=(param)=>{
   const ids=String(param||'').split(',').map(s=>s.trim()).filter(Boolean).slice(0,3);
   const ps=ids.map(id=>productIndex().find(p=>p.id===id)).filter(Boolean);
   const ds=ps.map(pcData);
-  if(ps.length>=2&&typeof window.ppMaybeStartTrial==='function')void window.ppMaybeStartTrial();   /* first compare starts the free month of Pro */
   const best=(f,lowWins=true)=>{const vals=ds.map(f).filter(Number.isFinite);if(vals.length<2)return null;return lowWins?Math.min(...vals):Math.max(...vals);};
   const bp=best(d=>d.price),bs=best(d=>d.an?.score,false),bl=best(d=>d.series.length>=3?d.min:NaN);
   const row=(label,cells)=>`<div class="ppx-cmpx-row"><span class="ppx-cmpx-h">${label}</span>${cells.join('')}</div>`;

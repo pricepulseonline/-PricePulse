@@ -5,33 +5,7 @@
 -- ============================================================================
 
 -- Effective Pro helper used only by protected backend logic.
-create or replace function public.pp_is_pro_effectively_active(target_user uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path=public
-stable
-as $$
-declare
-  master_mode text := 'individual';
-  master_expiry timestamptz;
-  member_status text;
-  member_expiry timestamptz;
-begin
-  if target_user is null then return false; end if;
-  select mode,expires_at into master_mode,master_expiry
-  from public.pp_pro_master_control where id=true;
-  master_mode := coalesce(master_mode,'individual');
-  if master_mode='inactive' then return false; end if;
-  if master_mode='active' then
-    return master_expiry is null or master_expiry>now();
-  end if;
-  select status,expires_at into member_status,member_expiry
-  from public.pp_pro_memberships where user_id=target_user;
-  return coalesce(member_status,'')='active' and (member_expiry is null or member_expiry>now());
-end;
-$$;
-revoke all on function public.pp_is_pro_effectively_active(uuid) from public,anon,authenticated;
+-- pp_is_pro_effectively_active: supabase-gift-pro-v1.sql (15 Dec 2026: the same rule as pp_plan_pro_active, no Master switch).
 
 -- One-time ₹100 Pro Welcome Reward. This is intentionally separate from the
 -- existing referral friend Welcome Reward.

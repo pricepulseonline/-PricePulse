@@ -934,7 +934,6 @@ function noteHTML(title,text){return `<div class="ppf-card ppf-note"><p class="p
 
 const SHORT_RX=/^https?:\/\/(www\.)?(amzn\.in|amzn\.to|a\.co|dl\.flipkart\.com\/s\/|fkrt\.it|fkrt\.cc|fktr\.in|myntr\.it|ajio\.me|ajiio\.in|nyk\.aa|bit\.ly|tinyurl\.com|wsli\.nk|ekaro\.in)/i;
 async function runFind(link,out){
-  if(typeof window.ppMaybeStartTrial==='function')void window.ppMaybeStartTrial();   /* first compare (Find / Price check) starts the free month of Pro */
   const token=++renderToken;
   out.innerHTML=`<div class="ppf-card ppf-loading"><span class="ppf-spin" aria-hidden="true"></span>Finding this product on other stores…</div>`;
   /* AI-1: a short share link (dl.flipkart.com/s/…, amzn.in/d/…) is opened to its real product address by our server first */

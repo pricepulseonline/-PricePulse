@@ -33,18 +33,12 @@ async function ppVerifyMemberDeals(){
   const uid=currentUser.id;
   const auth=await supabaseClient.auth.getUser();
   if(auth.error||auth.data?.user?.id!==uid)return null;
-  const [own,master]=await Promise.all([
-    supabaseClient.rpc('pp_get_my_pro_membership'),
-    supabaseClient.rpc('pp_get_pro_master_control')
-  ]);
-  if(own.error||master.error||currentUser?.id!==uid)return null;
+  const own=await supabaseClient.rpc('pp_get_my_pro_membership');
+  if(own.error||currentUser?.id!==uid)return null;
   const membership=(Array.isArray(own.data)?own.data[0]:own.data)||{status:'available'};
-  const control=(Array.isArray(master.data)?master.data[0]:master.data)||{mode:'individual'};
   ppProMembership={...ppProMembership,...membership,status:ppNormalizeProStatus(membership.status)};
-  ppProMaster={...ppProMaster,...control,mode:ppNormalizeProMaster(control.mode)};
-  if(ppProMaster.mode==='active'&&!ppMasterIsActive())ppProMaster={mode:'individual',expires_at:null};
   if(ppIndividualProExpired())ppProMembership.status='expired';
-  const expires=ppProMaster.mode==='active'?ppProMaster.expires_at:ppProMembership.expires_at;
+  const expires=ppProMembership.expires_at;
   const expiry=expires?Date.parse(expires):0;
   if(!ppProIsActive()||(expires&&!Number.isFinite(expiry)))return {active:false};
   return {active:true,uid,expiry,expires};

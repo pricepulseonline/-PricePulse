@@ -32,34 +32,7 @@ alter table public.pp_pro_member_deals enable row level security;
 
 -- No direct browser table policy. Customers and admins use protected RPCs only.
 
-create or replace function public.pp_pro_effective_active_for_user(target_user uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = public
-stable
-as $$
-declare
-  m public.pp_pro_memberships;
-  master_mode text := 'individual';
-  master_expires timestamptz;
-begin
-  if target_user is null then return false; end if;
-
-  select c.mode,c.expires_at into master_mode,master_expires
-  from public.pp_pro_master_control c where c.id=true;
-
-  if master_mode='active' and master_expires is not null and master_expires>now() then
-    return true;
-  elsif master_mode='inactive' then
-    return false;
-  end if;
-
-  select * into m from public.pp_pro_memberships where user_id=target_user;
-  return coalesce(m.status='active' and (m.expires_at is null or m.expires_at>now()),false);
-end;
-$$;
-revoke all on function public.pp_pro_effective_active_for_user(uuid) from public,anon,authenticated;
+-- pp_pro_effective_active_for_user: supabase-gift-pro-v1.sql (15 Dec 2026: the same rule as pp_plan_pro_active, no Master switch).
 
 create or replace function public.pp_get_my_pro_member_deals()
 returns table(

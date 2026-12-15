@@ -396,51 +396,20 @@ let user=null,permitted=false,rows=[],products=[],brands=[],stores=[],catalogLis
 const captures=new Map();
 function msg(id,text,error=false){const el=byId(id);if(!el)return;el.textContent=text;el.className=error?'bad':'muted';}
 
-// PricePulse V78.8.134 — Pro master override preserves individual membership state; adds explicit Individual Mode.
-// Until the final Pro SQL is installed, this safely falls back to same-origin localStorage for UI testing.
+// Pro status of one account (15 Dec 2026: the Master switch is gone; Admin > Gift Pro offers gives Pro to everyone / one / a list).
 function ppAdminProLocalKey(uid){return uid?`pp-pro-membership-v2:${uid}`:'';}
-const PP_PRO_MASTER_KEY='pp-pro-master-v1';
-function ppAdminMasterReadLocal(){try{const raw=localStorage.getItem(PP_PRO_MASTER_KEY);return raw?JSON.parse(raw):null}catch{return null}}
-function ppAdminMasterWriteLocal(value){try{localStorage.setItem(PP_PRO_MASTER_KEY,JSON.stringify(value));return true}catch{return false}}
-function ppAdminMasterNormalize(v){v=String(v||'individual').toLowerCase();return ['active','inactive','individual'].includes(v)?v:'individual'}
 function ppAdminProReadLocal(uid){try{const raw=localStorage.getItem(ppAdminProLocalKey(uid));return raw?JSON.parse(raw):null}catch{return null}}
-function ppAdminMasterPushLocalTestToSite(value){
-  try{
-    const url=new URL('index.html',location.href);
-    url.searchParams.set('pp_pro_master',ppAdminMasterNormalize(value?.mode));
-    if(value?.activated_at)url.searchParams.set('pp_pro_master_activated',value.activated_at);
-    if(value?.expires_at)url.searchParams.set('pp_pro_master_expires',value.expires_at);
-    const w=window.open(url.href,'pricepulse-main');
-    try{w?.focus()}catch(_){}
-    return Boolean(w);
-  }catch(err){console.warn('Pro master local test bridge failed',err);return false}
-}
 function ppAdminProNormalize(v){v=String(v||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
 let ppAdminProCurrentRecord=null;
-let ppAdminMasterCurrentRecord={mode:'individual'};
 function ppAdminProRenderEffectiveState(){
   const box=byId('proAdminState');if(!box||!ppAdminProCurrentRecord)return;
-  const r=ppAdminProCurrentRecord||{status:'available'};const st=ppAdminProNormalize(r.status);const master=ppAdminMasterCurrentRecord||{mode:'individual'};const masterMode=ppAdminMasterNormalize(master.mode);
-  const ownDetail=st==='active'?(r.expires_at?`Individual membership active until ${ppAdminProFmt(r.expires_at)}`:'Individual membership is active'):
-    st==='pending'?(r.claimed_at?`Claimed ${ppAdminProFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
-    st==='expired'?'Individual membership period completed':'Pro not claimed yet';
-  if(masterMode==='inactive'){
-    const detail=st==='active'?`${ownDetail}. Master OFF is temporarily pausing Pro system-wide; this individual status is preserved.`:`Master OFF is temporarily pausing Pro system-wide. Individual status remains ${st}.`;
-    box.innerHTML=`<div><strong>${st==='active'?'PricePulse Pro active · paused by Master':'PricePulse Pro paused by Master'}</strong><small>${esc(detail)}</small></div><span class="pro-state-pill master-paused">PAUSED BY MASTER</span>`;
-    return;
-  }
-  if(masterMode==='active'){
-    const masterDetail=master.expires_at?`Master Pro is active until ${ppAdminProFmt(master.expires_at)}. Individual status (${st}) is preserved underneath.`:`Master Pro is active system-wide. Individual status (${st}) is preserved underneath.`;
-    box.innerHTML=`<div><strong>PricePulse Pro active via Master</strong><small>${esc(masterDetail)}</small></div><span class="pro-state-pill master-active">ACTIVE VIA MASTER</span>`;
-    return;
-  }
+  const r=ppAdminProCurrentRecord||{status:'available'};const st=ppAdminProNormalize(r.status);
   const detail=st==='active'?(r.expires_at?`Active until ${ppAdminProFmt(r.expires_at)}`:'Active membership'):
     st==='pending'?(r.claimed_at?`Claimed ${ppAdminProFmt(r.claimed_at)} · waiting for eligible confirmed purchase`:'Claim reserved · waiting for eligible confirmed purchase'):
     st==='expired'?'Membership period completed':'Pro not claimed yet';
   box.innerHTML=`<div><strong>${st==='active'?'PricePulse Pro active':st==='pending'?'Activation pending':st==='expired'?'Pro expired':'Pro available'}</strong><small>${esc(detail)}</small></div><span class="pro-state-pill ${esc(st)}">${esc(st)}</span>`;
 }
 function ppAdminProMissing(error){return Boolean(error&&(error.code==='PGRST202'||error.code==='PGRST205'||error.code==='42P01'||/function .* does not exist|schema cache|could not find the (function|table)|relation .* does not exist/i.test(String(error.message||''))))}
-function ppAdminProMonthFrom(start){const d=new Date(start||Date.now());d.setMonth(d.getMonth()+1);return d.toISOString()}   /* 12 Dec 2026: Master = 1 month */
 function ppAdminProFmt(v){if(!v)return'';const d=new Date(v);return Number.isFinite(d.getTime())?d.toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):''}
 function ppAdminProRenderIdentity({uid='',name='',email=''}={}){
   const n=byId('proSelectedName'),e=byId('proSelectedEmail'),u=byId('proSelectedUid');
@@ -464,45 +433,6 @@ async function ppAdminProLoadIdentity(uid){
     }catch(_){ }
   }
   ppAdminProRenderIdentity(identity);return identity;
-}
-function ppAdminMasterRender(record=null,mode='local'){
-  const r=record||{mode:'individual'};ppAdminMasterCurrentRecord=r;const state=ppAdminMasterNormalize(r.mode);const pill=byId('proMasterPill');
-  if(pill){pill.textContent=state==='active'?'ACTIVE ALL':state==='inactive'?'OFF ALL':'INDIVIDUAL';pill.className=`pro-master-pill ${state}`}
-  ppAdminProRenderEffectiveState();
-  const detail=state==='active'?(r.expires_at?`Master Pro is ON for all signed-in users until ${ppAdminProFmt(r.expires_at)}.`:'Master Pro is ON for all signed-in users.'):
-    state==='inactive'?'Master Pro is OFF system-wide. Individual active records are temporarily overridden.':'No master override is set; individual purchase/admin membership rules apply.';
-  msg('proMasterMsg',`${detail} ${mode==='database'?'Database mode.':'Local test mode.'}`);
-}
-async function ppAdminMasterLoad(){
-  if(api&&permitted){
-    try{
-      const q=await api.rpc('pp_admin_get_pro_master_control');
-      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminMasterRender(row||{mode:'individual'},'database');return}
-      if(!ppAdminProMissing(q.error))console.warn('Pro master status load failed',q.error);
-    }catch(err){if(!ppAdminProMissing(err))console.warn('Pro master status load failed',err)}
-  }
-  let local=ppAdminMasterReadLocal()||{mode:'individual'};
-  if(ppAdminMasterNormalize(local.mode)==='active'&&local.expires_at&&new Date(local.expires_at).getTime()<=Date.now()){local={mode:'individual',activated_at:null,expires_at:null,updated_at:new Date().toISOString()};ppAdminMasterWriteLocal(local)}
-  ppAdminMasterRender(local,'local');
-}
-async function ppAdminMasterSetMode(targetMode){
-  const mode=ppAdminMasterNormalize(targetMode);
-  const btn=mode==='active'?byId('proMasterActivate'):mode==='inactive'?byId('proMasterDeactivate'):byId('proMasterIndividual');const old=btn?.textContent;
-  if(btn){btn.disabled=true;btn.textContent=mode==='active'?'Activating all…':mode==='inactive'?'Deactivating all…':'Restoring individual…'}
-  if(api&&permitted){
-    try{
-      let q=await api.rpc('pp_admin_set_pro_master_mode',{target_mode:mode});
-      if(q.error&&ppAdminProMissing(q.error)&&mode!=='individual')q=await api.rpc('pp_admin_set_pro_master_control',{make_active:mode==='active'});
-      if(!q.error){const row=Array.isArray(q.data)?q.data[0]:q.data;ppAdminMasterRender(row||{mode},'database');msg('proMasterMsg',mode==='active'?'Master Pro activated for all users for 1 month.':mode==='inactive'?'Master Pro paused system-wide. Individual memberships are preserved.':'Individual Mode restored. Each user now follows their own Pro membership state.');if(btn){btn.textContent=old;btn.disabled=false}return}
-      if(!ppAdminProMissing(q.error)){msg('proMasterMsg',q.error.message||'Could not update Master Pro.',true);if(btn){btn.textContent=old;btn.disabled=false}return}
-    }catch(err){if(!ppAdminProMissing(err))console.warn('Pro master update failed',err)}
-  }
-  const now=new Date().toISOString();
-  const next=mode==='active'?{mode:'active',activated_at:now,expires_at:ppAdminProMonthFrom(now),updated_at:now}:mode==='inactive'?{mode:'inactive',activated_at:null,expires_at:null,updated_at:now}:{mode:'individual',activated_at:null,expires_at:null,updated_at:now};
-  ppAdminMasterWriteLocal(next);const bridged=ppAdminMasterPushLocalTestToSite(next);ppAdminMasterRender(next,'local');
-  const text=mode==='active'?'Master Pro ON for all users for exactly 1 month.':mode==='inactive'?'Master Pro OFF system-wide; individual membership records are preserved.':'Individual Mode restored; every user follows their own membership state.';
-  msg('proMasterMsg',`Local test: ${text}${bridged?' Synced to the PricePulse test tab.':''}`);
-  if(btn){btn.textContent=old;btn.disabled=false}
 }
 function ppAdminProRender(record=null,mode='local'){
   const box=byId('proAdminState'),modeEl=byId('proAdminMode');if(!box)return;
@@ -844,7 +774,7 @@ async function loadRows(){if(!api||!permitted)return;msg('saveMsg','Loading late
 async function refreshAll(){await loadCatalog();if(!selectedId||!productById(selectedId))selectedId=products[0]?.id||'';await loadRows();populateDialogs();}
 /* 12 Dec 2026: a signed-in account that is NOT an admin sees nothing of the Admin (no menu, no tool names): only "Not available" + Sign out */
 function adminGate(state){byId('authCard').hidden=state!=='signin';byId('adminDeny').hidden=state!=='deny';byId('dashboard').hidden=state!=='admin';byId('adminNotice').hidden=state!=='admin';byId('adminVersion').hidden=state!=='admin';}
-async function checkAccess(){if(!api)return;const result=await api.auth.getUser();user=result.data.user;adminGate(user?'wait':'signin');if(!user)return;byId('uid').textContent=user.id;if(byId('proUserId')&&!byId('proUserId').value)byId('proUserId').value=user.id;const {data,error}=await api.from('pp_price_admins').select('user_id').eq('user_id',user.id).maybeSingle();permitted=Boolean(!error&&data?.user_id===user.id);adminGate(permitted?'admin':'deny');if(!permitted){rows=[];return;}byId('editZone').hidden=!permitted;msg('adminStatus',error?'Database setup could not be read.':permitted?'Admin access confirmed. Catalog management + guarded verification are ready.':'This account is not on the PricePulse price-admin allowlist.',Boolean(error));if(permitted){await refreshAll();await ppAdminProLoadIdentity(byId('proUserId')?.value||user.id);await ppAdminMasterLoad();}}
+async function checkAccess(){if(!api)return;const result=await api.auth.getUser();user=result.data.user;adminGate(user?'wait':'signin');if(!user)return;byId('uid').textContent=user.id;if(byId('proUserId')&&!byId('proUserId').value)byId('proUserId').value=user.id;const {data,error}=await api.from('pp_price_admins').select('user_id').eq('user_id',user.id).maybeSingle();permitted=Boolean(!error&&data?.user_id===user.id);adminGate(permitted?'admin':'deny');if(!permitted){rows=[];return;}byId('editZone').hidden=!permitted;msg('adminStatus',error?'Database setup could not be read.':permitted?'Admin access confirmed. Catalog management + guarded verification are ready.':'This account is not on the PricePulse price-admin allowlist.',Boolean(error));if(permitted){await refreshAll();await ppAdminProLoadIdentity(byId('proUserId')?.value||user.id);}}
 
 async function saveListingState(event){
   const form=event.target.closest('.box'),p=productById(form.dataset.product),storeSlug=form.dataset.storeSlug,listing=p?.stores?.find(s=>s.slug===storeSlug);if(!catalogReady||!listing){form.querySelector('.status').textContent='Run the V77 catalog SQL first to manage listing states.';return;}
@@ -1254,9 +1184,6 @@ byId('logout').addEventListener('click',async()=>{await api?.auth.signOut();user
 byId('proUseMe')?.addEventListener('click',()=>{if(!user?.id){msg('proAdminMsg','Sign in as an admin first.',true);return}byId('proUserId').value=user.id;ppAdminProRenderIdentity({uid:user.id,name:user.user_metadata?.full_name||user.user_metadata?.name||'My admin account',email:user.email||''});ppAdminProLoad();});
 byId('proUserId')?.addEventListener('input',()=>{const uid=String(byId('proUserId')?.value||'').trim();ppAdminProRenderIdentity(uid?{uid,name:'Selected user',email:'Click Check status to verify this account.'}:{});});
 byId('proLoad')?.addEventListener('click',ppAdminProLoad);
-byId('proMasterActivate')?.addEventListener('click',()=>ppAdminMasterSetMode('active'));
-byId('proMasterDeactivate')?.addEventListener('click',()=>ppAdminMasterSetMode('inactive'));
-byId('proMasterIndividual')?.addEventListener('click',()=>ppAdminMasterSetMode('individual'));
 
 byId('walletUseMeReferrer')?.addEventListener('click',()=>{if(!user?.id){msg('walletAdminMsg','Sign in as an admin first.',true);return}byId('walletReferrerId').value=user.id;ppWalletAdminLoadState();});
 byId('walletUseMeFriend')?.addEventListener('click',()=>{if(!user?.id){msg('walletAdminMsg','Sign in as an admin first.',true);return}byId('walletFriendId').value=user.id;ppWalletAdminLoadState();});

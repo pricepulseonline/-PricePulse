@@ -2595,26 +2595,16 @@ async function continuePendingAuthAction(){
 /* PricePulse Pro membership UI state (table pp_pro_memberships: supabase-pro-membership-v134.sql). The protected Supabase table is optional in this build;
    when it is not installed, a local pending claim is retained only for visual continuity. */
 let ppProMembership={status:'available',claimed_at:null,activated_at:null,expires_at:null};
-let ppProMaster={mode:'individual',activated_at:null,expires_at:null};
-const PP_PRO_MASTER_KEY='pp-pro-master-v1';
 try{window.name='pricepulse-main'}catch(_){}
 function ppProLocalKey(){return currentUser?.id?`pp-pro-membership-v2:${currentUser.id}`:''}
 function ppNormalizeProStatus(value){const v=String(value||'available').toLowerCase();return ['available','pending','active','expired'].includes(v)?v:'available'}
-function ppNormalizeProMaster(value){const v=String(value||'individual').toLowerCase();return ['active','inactive','individual'].includes(v)?v:'individual'}
 function ppIndividualProExpired(){
   if(ppNormalizeProStatus(ppProMembership.status)!=='active')return false;
   const exp=ppProMembership.expires_at?new Date(ppProMembership.expires_at).getTime():0;
   return Boolean(exp&&exp<=Date.now());
 }
-function ppMasterIsActive(){
-  if(ppNormalizeProMaster(ppProMaster.mode)!=='active')return false;
-  const exp=ppProMaster.expires_at?new Date(ppProMaster.expires_at).getTime():0;
-  return !exp||exp>Date.now();
-}
+/* Pro = the person's own membership (15 Dec 2026: the Master switch is gone, a gift does its job: supabase-gift-pro-v1.sql) */
 function ppProIsActive(){
-  const master=ppNormalizeProMaster(ppProMaster.mode);
-  if(master==='inactive')return false;
-  if(master==='active')return ppMasterIsActive();
   if(ppNormalizeProStatus(ppProMembership.status)!=='active')return false;
   const exp=ppProMembership.expires_at?new Date(ppProMembership.expires_at).getTime():0;
   return !exp||exp>Date.now();
@@ -2626,36 +2616,6 @@ function ppReadLocalPro(){
 function ppWriteLocalPro(value){
   const key=ppProLocalKey();if(!key)return;
   try{localStorage.setItem(key,JSON.stringify(value))}catch(_){}
-}
-function ppReadLocalProMaster(){try{const raw=localStorage.getItem(PP_PRO_MASTER_KEY);return raw?JSON.parse(raw):null}catch(_){return null}}
-function ppWriteLocalProMaster(value){try{localStorage.setItem(PP_PRO_MASTER_KEY,JSON.stringify(value))}catch(_){}}
-function ppReadProMasterAdminTestTransfer(){
-  try{
-    const p=new URLSearchParams(location.search);const mode=ppNormalizeProMaster(p.get('pp_pro_master'));
-    if(!p.has('pp_pro_master')||!['active','inactive','individual'].includes(mode))return null;
-    const record={mode,activated_at:p.get('pp_pro_master_activated')||null,expires_at:p.get('pp_pro_master_expires')||null};
-    ['pp_pro_master','pp_pro_master_activated','pp_pro_master_expires'].forEach(k=>p.delete(k));
-    const clean=`${location.pathname}${p.toString()?`?${p.toString()}`:''}${location.hash||''}`;try{history.replaceState(history.state,'',clean)}catch(_){}
-    return record;
-  }catch(_){return null}
-}
-async function ppLoadProMasterControl(){
-  /* V465: built aside, set once at the end (no flash of the default state while it loads) */
-  let m={mode:'individual',activated_at:null,expires_at:null};let loaded=false;
-  if(supabaseClient&&currentUser){
-    try{
-      const q=await supabaseClient.rpc('pp_get_pro_master_control');
-      if(!q.error&&q.data){const row=Array.isArray(q.data)?q.data[0]:q.data;if(row){m={...m,...row,mode:ppNormalizeProMaster(row.mode)};loaded=true}}
-      else if(q.error&&!ppBackendTableMissing(q.error,'pp_pro_master_control'))console.warn('PricePulse Pro master load failed',q.error);
-    }catch(err){console.warn('PricePulse Pro master load failed',err)}
-  }
-  if(!loaded){const transferred=ppReadProMasterAdminTestTransfer();if(transferred){m={...m,...transferred,mode:ppNormalizeProMaster(transferred.mode)};ppWriteLocalProMaster(m);loaded=true}}
-  if(!loaded){const local=ppReadLocalProMaster();if(local)m={...m,...local,mode:ppNormalizeProMaster(local.mode)}}
-  ppProMaster=m;
-  // A finished Master-Activate window returns control to each user's individual membership.
-  // It must never become a permanent global OFF state automatically.
-  if(ppProMaster.mode==='active'&&!ppMasterIsActive()){ppProMaster={...ppProMaster,mode:'individual',activated_at:null,expires_at:null};ppWriteLocalProMaster(ppProMaster)}
-  return ppProMaster;
 }
 // V78.8.132: receive manual Admin Pro test state when running directly from file://.
 // Browsers may isolate localStorage per local HTML file, so the Admin page hands the state
@@ -2681,16 +2641,16 @@ function ppReadProAdminTestTransfer(){
 async function ppLoadProMembership(){
   /* V465: the state on screen stays until the new one is read (Pro member no longer shows as Free for a moment on every auth refresh) */
   let m={status:'available',claimed_at:null,activated_at:null,expires_at:null};
-  if(!currentUser){ppProMembership=m;ppProMaster={mode:'individual',activated_at:null,expires_at:null};return ppProMembership;}
+  if(!currentUser){ppProMembership=m;return ppProMembership;}
   if(ppProMembership._uid!==currentUser.id)ppProMembership={...m};/* another account: never show the last one's Pro */
 
   // V78.8.142 — always reconcile against the authenticated Supabase user before
   // reading membership. This prevents an old local/test state from winning after
   // the production backend has been installed.
   let authUser=currentUser;
-  /* 4 Dec 2026: master switch, own membership and plan are read at the same time as the user check (they ran one after another) */
+  /* 4 Dec 2026: own membership and plan are read at the same time as the user check (they ran one after another) */
   /* 12 Dec 2026: .then() sends the membership read NOW (a Supabase query only goes out when it is awaited: it waited for getUser first) */
-  const masterP=ppLoadProMasterControl(),ownP=supabaseClient?supabaseClient.rpc('pp_get_my_pro_membership').then(r=>r):null,planP=ppLoadMyPlan();
+  const ownP=supabaseClient?supabaseClient.rpc('pp_get_my_pro_membership').then(r=>r):null,planP=ppLoadMyPlan();
   if(supabaseClient){
     try{
       const fresh=await supabaseClient.auth.getUser();
@@ -2701,7 +2661,6 @@ async function ppLoadProMembership(){
     }catch(err){console.warn('PricePulse Pro auth refresh failed',err)}
   }
 
-  await masterP;
   let loaded=false;
   let backendAvailable=false;
   if(supabaseClient&&authUser?.id){
@@ -2753,8 +2712,7 @@ async function ppLoadProMembership(){
 
   m._uid=authUser?.id||currentUser?.id||'';ppProMembership=m;
 
-  // Expired is based ONLY on the selected user's own expires_at. Master OFF is only
-  // a temporary global override and must not mutate an individual active record.
+  // Expired is based ONLY on the user's own expires_at.
   if(ppIndividualProExpired()){
     ppProMembership.status='expired';
     if(!backendAvailable&&!loaded)ppWriteLocalPro(ppProMembership);
@@ -2771,8 +2729,8 @@ let ppEditSeq=0;
 let ppAccountSigLast=null,ppAccountWaitT=0;
 function ppAccountSig(){
   const m=ppProMembership||{},p=ppPlan||{};
-  return JSON.stringify([currentUser?currentUser.id:'',currentProfile?currentProfile.full_name:'',ppProIsActive(),m.status,m.expires_at,m.activation_source,ppNormalizeProMaster(ppProMaster.mode),
-    p.plan,p.offer,p.trial,p.trial_available,p.renewal_window,p.alert_limit,p.alerts_paused,
+  return JSON.stringify([currentUser?currentUser.id:'',currentProfile?currentProfile.full_name:'',ppProIsActive(),m.status,m.expires_at,m.activation_source,
+    p.plan,p.offer,p.trial,p.trial_available,p.renewal_window,p.alert_limit,p.alerts_paused,p.autopay,p.autopay_next,p.autopay_kind,p.gift,
     ppDealAlerts.map(a=>[a.id,a.status,a.target_price,a.triggered_at]),[...saved].sort(),ppExtWish.map(w=>w.store+'|'+w.item_key)]);
 }
 /* a change this page made and has already drawn itself (heart, alert saved / removed): only remember the new state */
@@ -2808,7 +2766,6 @@ function ppFormatProDate(value){
   try{return new Date(value).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}catch(_){return ''}
 }
 window.addEventListener('storage',e=>{
-  if(e.key===PP_PRO_MASTER_KEY){const master=ppReadLocalProMaster();if(master){ppProMaster={...ppProMaster,...master,mode:ppNormalizeProMaster(master.mode)};ppAccountChanged()}return}
   const key=ppProLocalKey();
   if(!currentUser||!key||e.key!==key)return;
   const local=ppReadLocalPro();
@@ -3285,7 +3242,7 @@ function accountPopoverHTML(){
       </button>
       <button type="button" class="pp-account-row pp-account-subscription-row" data-account-action="pro" role="menuitem">
         <span class="pp-account-row-icon is-subscription">${accountMenuIcon('subscription')}</span>
-        <span class="pp-account-row-copy"><strong class="pp-pro-brand"><span>PricePulse</span> <em>Pro</em></strong><small>${ppProIsActive()?(ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro membership active'):ppNormalizeProMaster(ppProMaster.mode)==='inactive'?'Temporarily paused by system':ppNormalizeProStatus(ppProMembership.status)==='pending'?'Membership setup pending':ppNormalizeProStatus(ppProMembership.status)==='expired'?'Membership period completed':`Pro · ${ppPlanKit.hook()}`}</small></span><b>›</b>
+        <span class="pp-account-row-copy"><strong class="pp-pro-brand"><span>PricePulse</span> <em>Pro</em></strong><small>${ppProIsActive()?(ppPlan&&ppPlan.gift?`${escapeHTML(ppPlan.gift)} · Pro active`:ppPlan&&ppPlan.trial?'Free month of Pro active':'Pro membership active'):ppNormalizeProStatus(ppProMembership.status)==='pending'?'Membership setup pending':ppNormalizeProStatus(ppProMembership.status)==='expired'?'Membership period completed':`Pro · ${ppPlanKit.hook()}`}</small></span><b>›</b>
       </button>
       <button type="button" class="pp-account-row" data-account-action="preferences" role="menuitem">
         <span class="pp-account-row-icon">${accountMenuIcon('preferences')}</span>
@@ -3389,9 +3346,17 @@ const ppPlanKit=(()=>{
     save:()=>{const e=K.entry(),b=K.best();const pe=(Number(e.price)||0)/(e.months||1),pb=(Number(b.price)||0)/(b.months||1);return pe>0&&b.code!==e.code?Math.round((1-pb/pe)*100):0;},   /* 50 */
     dur,
     trialDays:()=>{if(ppPlanCfg.trial_on===false)return 0;const d=Number(ppPlanCfg.trial_days!=null?ppPlanCfg.trial_days:PP_PLAN_FALLBACK.trial_days);return Number.isFinite(d)?d:0;},   /* 0 = the free month is off (Admin) */
-    /* show the free month to THIS visitor? Admin "who gets it": everyone, or only invited / listed accounts (then only when the plan data says this account can) */
-    trialShown:()=>{if(K.trialDays()<=0||(typeof ppProIsActive==='function'&&ppProIsActive()))return false;const signed=typeof currentUser!=='undefined'&&!!currentUser;
-      if(signed&&typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.offer)return !!ppPlan.trial_available;return (ppPlanCfg.trial_for||'all')==='all';},
+    /* AUTOPAY (15 Dec 2026). The free month comes with AutoPay only. Admin > Payments can switch AutoPay off (then: pay once only). */
+    autopayOn:()=>!(window.ppPaySet&&window.ppPaySet.autopay===false),
+    /* what a NEW AutoPay gives this visitor: 'trial' (1 free month first) / 'bonus' (has paid before: pay now + extra month) /
+       'plain' (pay now); null = AutoPay is off. Signed in = the database says (pp_get_my_plan.autopay_kind); signed out = the Admin switch. */
+    apKind:()=>{if(!K.autopayOn())return null;const signed=typeof currentUser!=='undefined'&&!!currentUser;
+      if(signed&&typeof ppPlan!=='undefined'&&ppPlan&&ppPlan.offer)return ppPlan.autopay_kind||'plain';
+      return K.trialDays()>0&&(ppPlanCfg.trial_for||'all')==='all'?'trial':'plain';},
+    bonus:()=>{const b=Number(ppPlanCfg.autopay_bonus_months!=null?ppPlanCfg.autopay_bonus_months:1);return Number.isFinite(b)&&b>0?b:0;},   /* extra months with AutoPay for a member who paid before */
+    grace:()=>{const g=Number(ppPlanCfg.autopay_grace_days!=null?ppPlanCfg.autopay_grace_days:2);return Number.isFinite(g)&&g>0?g:0;},
+    /* show the free month to THIS visitor? (not Pro now, and a new AutoPay would start with a free month) */
+    trialShown:()=>!(typeof ppProIsActive==='function'&&ppProIsActive())&&K.apKind()==='trial',
     alerts:k=>{const a=P(k).alerts;return a==null?null:Number(a);},  /* null = unlimited */
     alertsTxt:k=>{const a=K.alerts(k);return a==null?'Unlimited':String(a);},
     cashback:k=>Number(P(k).cashback)||0,
@@ -3487,27 +3452,6 @@ async function ppLoadMyPlan(){
   }catch(e){ppPlan=base;}
   return ppPlan;
 }
-/* FREE MONTH OF PRO (12 Dec 2026): starts on the first real use (first alert saved / first compare), once per account and per device.
-   The database decides (pp_start_trial); this only asks when the plan says a free month is still available. */
-function ppDeviceId(){
-  try{let d=localStorage.getItem('ppDeviceId');if(!d){d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);localStorage.setItem('ppDeviceId',d);}return d;}catch(_){return null}
-}
-let ppTrialAsking=false;
-async function ppMaybeStartTrial(){
-  if(ppTrialAsking||!supabaseClient||!currentUser||!ppPlan||!ppPlan.trial_available||ppProIsActive()||ppPlanKit.trialDays()<=0)return false;
-  ppTrialAsking=true;
-  try{
-    const q=await supabaseClient.rpc('pp_start_trial',{p_device:ppDeviceId()});
-    if(q.error||!q.data||!q.data.ok){ppPlan.trial_available=false;return false;}
-    await ppLoadProMembership();
-    ppAccountChanged();
-    /* the "Welcome to Pro" card (PRO GUEST), a moment after the alert / compare is done; toast if it was shown before */
-    setTimeout(()=>{if(!(typeof window.ppProWelcome==='function'&&window.ppProWelcome('trial')))showToast(`Your free month of PricePulse Pro has started: unlimited alerts and more cashback for ${ppPlanKit.trialDays()} days.`);},700);
-    return true;
-  }catch(_){return false}finally{ppTrialAsking=false}
-}
-window.ppMaybeStartTrial=ppMaybeStartTrial;
-
 let ppDealAlerts=[];
 let ppDealAlertsReady=false;
 let ppDealAlertsError=null;
@@ -3621,7 +3565,7 @@ async function ppSaveDealAlertPayload(payload){
   if(!supabaseClient||!currentUser)return {error:new Error('Sign in required')};
   ppEditSeq++;
   const {error}=await supabaseClient.from(DEAL_ALERTS_TABLE).upsert(payload,{onConflict:'user_id,product_id'});
-  if(!error){await ppLoadDealAlertsForUser(currentUser);ppAccountNote();if(!existing)void ppMaybeStartTrial();return {error:null,preview:false}}
+  if(!error){await ppLoadDealAlertsForUser(currentUser);ppAccountNote();return {error:null,preview:false}}
   if(String(error.message||'').includes('PP_ALERT_LIMIT')){const e=new Error(ppDealAlertLimitMsg());e.code='PP_DEAL_ALERT_LIMIT';return {error:e}}
   if(!ppIsDealAlertsTableMissing(error))return {error};
   const rows=ppReadLocalDealAlerts(currentUser.id);
@@ -4554,11 +4498,11 @@ const infoContent={
     <p>PricePulse is not the seller. Before purchasing, verify the final checkout price, product variant, seller, availability, shipping charges, warranty, return policy and other purchase terms on the retailer website.</p>
     <p>Deal Alerts and Wishlist updates are informational tools and do not guarantee that a price, offer or product will remain available.</p>
     <p>By using retailer links you may leave PricePulse and become subject to the retailer's own terms and policies.</p>
-    <p><strong>PricePulse Pro</strong> is a paid membership. Its plans and prices are shown on the Pro page. Each payment is a one-time payment for the months shown; nothing is charged again on its own. Cashback is given as PricePulse rewards, not as cash, and only on orders the store confirms.</p>
+    <p><strong>PricePulse Pro</strong> is a paid membership. Its plans and prices are shown on the Pro page. With Pay once, each payment is a one-time payment for the months shown and nothing is charged again on its own. With AutoPay, the plan price is taken by itself when your free month ends (if you got one) and then at every renewal, until you switch AutoPay off in My Account or in your UPI app or bank. You are told before each payment. Cashback is given as PricePulse rewards, not as cash, and only on orders the store confirms.</p>
     <p>Questions: <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Terms Question')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>`},
   refund:{title:"Refund policy",get body(){return `
     <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>
-    <p>Payments for PricePulse Pro are non-refundable.${typeof ppPlanKit!=='undefined'&&ppPlanKit.trialShown()?' Try Pro free for a month first.':''}</p>
+    <p>Payments for PricePulse Pro are non-refundable.${typeof ppPlanKit!=='undefined'&&ppPlanKit.trialShown()?' Try Pro free for a month first.':''}${typeof ppPlanKit!=='undefined'&&ppPlanKit.autopayOn()?' You can switch AutoPay off any time in My Account; nothing is taken after that.':''}</p>
     <p>Questions: <a href="https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(SUPPORT_EMAIL)}&su=${encodeURIComponent('PricePulse Payment Question')}" target="_blank" rel="noopener noreferrer">${SUPPORT_EMAIL}</a></p>`;}},
   affiliate:{title:"Affiliate Disclosure",body:`
     <p><strong>Last updated: ${LEGAL_LAST_UPDATED}</strong></p>

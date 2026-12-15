@@ -368,11 +368,11 @@ body.pp-page-mode.pp-wishlist-open,body.pp-page-mode.pp-deal-open{overflow:auto!
 .ppx-unlock li{display:flex;gap:12px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--ppc-line)}
 .ppx-unlock li b{color:#fff}
 .ppx-unlock svg{width:20px;height:20px;flex:none;color:var(--ppx-gold-l);margin-top:1px}
-.ppx-co-right{display:flex;flex-direction:column;gap:12px;padding:28px 32px}
+.ppx-co-right{display:flex;flex-direction:column;gap:10px;padding:22px 32px}
 .ppx-co-right h1{font-size:25px;font-weight:800;letter-spacing:-.03em}
 .ppx-co-sub{margin:-6px 0 0;color:var(--ppx-muted);font-size:14px}
 .ppx-bill{border:1px solid var(--ppx-line);border-radius:16px;overflow:hidden}
-.ppx-bill div{display:flex;justify-content:space-between;gap:12px;padding:10px 16px;font-size:14px;font-weight:600}
+.ppx-bill div{display:flex;justify-content:space-between;gap:12px;padding:8px 16px;font-size:14px;font-weight:600}
 .ppx-bill div + div{border-top:1px dashed var(--ppx-line)}
 .ppx-bill b{font-weight:800;white-space:nowrap}
 .ppx-bill .is-green{color:var(--ppx-green)}
@@ -381,7 +381,7 @@ body.pp-page-mode.pp-wishlist-open,body.pp-page-mode.pp-deal-open{overflow:auto!
 .ppx-methods legend{padding:0;margin-bottom:8px;font-size:12px;font-weight:800;letter-spacing:1.8px;color:var(--ppx-muted)}
 .ppx-method{position:relative;cursor:pointer}
 .ppx-method input{position:absolute;opacity:0;inset:0}
-.ppx-method span{display:flex;flex-direction:column;gap:2px;min-height:52px;justify-content:center;padding:8px 12px;border-radius:14px;border:2px solid var(--ppc-line);background:#fff;transition:border-color .2s ease,background .2s ease}
+.ppx-method span{display:flex;flex-direction:column;gap:2px;min-height:46px;justify-content:center;padding:6px 12px;border-radius:14px;border:2px solid var(--ppc-line);background:#fff;transition:border-color .2s ease,background .2s ease}
 .ppx-method b{font-size:14.5px}
 .ppx-method small{font-size:11.5px;color:var(--ppx-muted)}
 .ppx-method input:checked + span{border-color:var(--ppx-green);background:var(--ppc-soft)}
@@ -389,32 +389,11 @@ body.pp-page-mode.pp-wishlist-open,body.pp-page-mode.pp-deal-open{overflow:auto!
 .ppx-methods[disabled] .ppx-method{cursor:not-allowed;opacity:.6}
 .ppx-pay{min-height:50px;font-size:17px;border-radius:16px}
 .ppx-pay[disabled]{background:#A7AEAB;box-shadow:none;cursor:not-allowed;transform:none}
-/* 13 Dec 2026: Cashfree inline inside the checkout + our loader over it until its page has loaded */
-/* pay view: everything but one slim line (plan + price) makes room for the box; ppCfFit (premium-v200.js) sets its height */
-.ppx-co.is-paying .ppx-co-right > h1,.ppx-co.is-paying .ppx-co-sub,.ppx-co.is-paying .ppx-co-pick,.ppx-co.is-paying .ppx-bill .is-total,.ppx-co.is-paying .ppx-methods,.ppx-co.is-paying .ppx-pay,.ppx-co.is-paying .ppx-pay-note,.ppx-co.is-paying .ppx-co-trust,.ppx-co.is-paying .ppx-fine{display:none}
-.ppx-co.is-paying .ppx-co-right{padding:14px 16px;gap:10px}
-/* the one line left on top (plan + price): gold strip like the Total row, so it reads as part of the page */
-.ppx-co.is-paying .ppx-bill{border-color:color-mix(in srgb,var(--ppc-gold) 45%,transparent);background:var(--ppc-gold-tint)}
-.ppx-co.is-paying .ppx-bill div{align-items:center;padding:12px 16px;font:800 16px/1.2 var(--ppx-display);color:var(--ppc-dark)}
-.ppx-co.is-paying .ppx-bill span::before{content:"\2605";margin-right:8px;color:var(--ppc-gold)}
-.ppx-co.is-paying .ppx-bill b{font-size:20px;color:var(--ppx-gold-text)}
-@media (max-width:1020px){.ppx-co.is-paying .ppx-co-left{display:none}.ppx-co.is-paying .ppx-co-right{padding:10px}}
-.ppx-cfbox{position:relative;border:2px solid var(--ppc-green-ink,#148362);border-radius:16px;overflow:hidden;background:#fff}
-.ppx-cfbox[hidden]{display:none}
-.ppx-cf-frame{height:480px;overflow:hidden}
-.ppx-cf-frame iframe{display:block;border:0}
-.ppx-cf-load{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;background:#fff;color:var(--ppc-dark,#10211B);transition:opacity .25s ease}
-.ppx-cf-load b{font-size:15px}
-.ppx-cf-load small{font-size:12.5px;color:var(--ppc-grey,#5B655F)}
-.ppx-cf-spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--ppc-line);border-top-color:var(--ppc-green-ink,#148362);animation:ppxCfSpin .8s linear infinite}
-@keyframes ppxCfSpin{to{transform:rotate(360deg)}}
-.ppx-cfbox.is-ready .ppx-cf-load{opacity:0;pointer-events:none}
-@media (prefers-reduced-motion:reduce){.ppx-cf-spin{animation-duration:2s}}
 .ppx-pay-note{margin:-4px 0 0;text-align:center;font-size:12.5px;color:var(--ppx-gold-text)}
 .ppx-co-trust{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px}
 .ppx-co-trust li{display:inline-flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap;font-weight:700;color:var(--ppx-ink-2)}
 .ppx-co-trust svg{width:16px;height:16px;color:var(--ppx-green)}
-.ppx-co-right .ppx-fine{margin:0;font-size:12px;text-align:center}
+.ppx-co-left .ppx-fine{margin:auto 0 0;font-size:12px;color:rgba(255,255,255,.6)}
 
 /* member pass (shared) */
 .ppx-pass{width:100%;max-width:380px;aspect-ratio:1.586;padding:1.5px;border-radius:20px;background:var(--ppx-foil);box-shadow:0 26px 50px -18px rgba(0,0,0,.7)}
@@ -2402,3 +2381,14 @@ body .pp-v787-comparison .pp-v78-gallery-thumb.pp-img-bg-soft{background:#fff!im
 .ppx-co-pick button small{font-size:12px;font-weight:700;color:var(--ppc-grey)}
 .ppx-co-pick button.on{border-color:var(--ppc-green-ink);background:var(--ppc-green-tint);box-shadow:0 0 0 1px var(--ppc-green-ink)}
 .ppx-co-pick button.on small{color:var(--ppc-green-ink)}
+/* 15 Dec 2026: HOW TO PAY (AutoPay / Pay once) on the checkout = the same button look as the length picker; AutoPay row in My Account */
+.ppx-co-lbl{margin:0 0 -6px;font-size:12px;font-weight:800;letter-spacing:1.8px;color:var(--ppx-muted)}
+.ppx-co-how{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ppx-co-how button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 14px;border-radius:14px;border:1.5px solid var(--ppc-line);background:#fff;text-align:left;cursor:pointer;font:inherit}
+.ppx-co-how button b{font-size:14.5px;font-weight:800;color:var(--ppc-dark)}
+.ppx-co-how button small{font-size:12px;font-weight:600;line-height:1.4;color:var(--ppc-grey)}
+.ppx-co-how button.on{border-color:var(--ppc-green-ink);background:var(--ppc-green-tint);box-shadow:0 0 0 1px var(--ppc-green-ink)}
+.ppx-co-how em{font-style:normal;margin-left:6px;vertical-align:1px;padding:2px 8px;border-radius:99px;background:var(--ppc-gold);color:var(--ppc-dark);font-size:10.5px;font-weight:800;letter-spacing:.6px}
+.pp-acc-apoff{margin-left:8px;padding:0;border:0;background:none;font:inherit;font-weight:700;color:var(--ppc-red);text-decoration:underline;cursor:pointer}
+.pp-acc-apoff:disabled{color:var(--ppc-grey);text-decoration:none;cursor:default}
+@media (max-width:520px){.ppx-co-how{grid-template-columns:1fr}}

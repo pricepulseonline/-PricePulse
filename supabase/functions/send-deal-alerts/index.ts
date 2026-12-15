@@ -315,7 +315,10 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
   const plan = String(d.plan || "PricePulse Pro");
   const rows: [string, string][] = [["Plan", esc(plan)], ["Amount paid", inr(d.amount)], ["Date", day(d.paid_at)]];
   if (d.valid_until) rows.push(["Pro valid until", day(d.valid_until)]);
+  const auto = d.autopay === true, bonus = Number(d.bonus_months) || 0;
+  if (auto && d.next_charge) rows.push(["Next AutoPay payment", day(d.next_charge)]);
   if (d.ref) rows.push(["Payment ID", esc(d.ref)]);
+  const extra = bonus > 0 ? p(`This includes <b>${bonus} extra month${bonus === 1 ? "" : "s"} free</b> for switching AutoPay on.`) : "";
   const name = String(d.name || "").replace(/\s+/g, " ").trim();
   const fn = name.split(" ")[0] || "";
   const no = Number(d.member_no);
@@ -324,19 +327,21 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
   const top = first
     ? h1(`Welcome to <span style="color:#148362">Pro</span>${fn ? ", " + esc(fn) : ""}`)
       + p(`Your membership is active.${card ? " Here is your member pass." : ""}`)
+      + extra
       + card
       + (card && founding ? `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">You are <b style="color:#10211B">Founding Member #${no}</b>. Only the first ${(Number(PLAN?.founding_limit) || 1000).toLocaleString("en-IN")} get this badge.</p>` : "")
       + unlockedBox()
       + button(`${site}/#/alerts`, "Set my first alert")
     : h1("Your Pro is renewed")
       + p(`Thank you${fn ? ", " + esc(fn) : ""}. Your PricePulse Pro now runs until <b>${day(d.valid_until)}</b>.`)
+      + extra
       + card
       + button(`${site}/#/pro`, "See my membership");
   const body = top
     + label("YOUR RECEIPT")
     + box(kv(rows))
     + `<div style="height:10px;line-height:10px;font-size:10px">&nbsp;</div>`
-    + note(`Keep this email as your receipt. Questions about this payment? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
+    + note(`${auto ? "AutoPay is on: your Pro renews by itself. You can switch it off any time in My Account. " : ""}Keep this email as your receipt. Questions about this payment? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
   return {
     subject: first ? "Welcome to PricePulse Pro: your receipt" : `Your PricePulse Pro is renewed: receipt ${inr(d.amount)}`,
     html: layout({ preheader: first ? `Payment of ${inr(d.amount)} received. Your Pro is active.` : `Payment of ${inr(d.amount)} received. Pro runs until ${day(d.valid_until)}.`, headSub: "Payment received", body, footer: footerHtml(links, "You are receiving this because you made a payment on PricePulse.") }),
@@ -345,6 +350,7 @@ function renderReceipt(d: Any, site: string, links: Any): Mail {
 }
 
 // ---------- 7c) free month of Pro started: the same welcome as the popup on the site (guest pass), sent at once. No payment, so no receipt ----------
+// d.autopay (the free month came with AutoPay): {amount, months, charge_at} = what is taken when it ends. Without it = a free month given by PricePulse.
 function renderTrial(d: Any, site: string, links: Any): Mail {
   const name = String(d.name || "").replace(/\s+/g, " ").trim();
   const fn = name.split(" ")[0] || "";
@@ -352,17 +358,71 @@ function renderTrial(d: Any, site: string, links: Any): Mail {
   const till = day(d.free_till);
   const low = `₹${Math.min(...["pro_3m", "pro_12m"].map((c) => Math.round((Number(PLAN?.offers?.[c]?.price) || (c === "pro_3m" ? 99 : 199)) / planMonths(c))))}`;
   const lim = planFreeAlerts();
+  const ap: Any = d.autopay && Number(d.autopay.amount) > 0 ? d.autopay : null;
+  const on = ap ? day(ap.charge_at || d.free_till) : "";
   const body = h1(`Welcome to <span style="color:#148362">Pro</span>${fn ? ", " + esc(fn) : ""}`)
     + p(`Your free month has started. Everything Pro is on for ${days} days.`)
     + passCard("PRO GUEST", "FREE MONTH", "PRO GUEST", name, "FREE TILL", till)
-    + `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">Keep Pro after your free month for <b style="color:#10211B">${low} a month</b>. No card needed now.</p>`
+    + (ap
+      ? `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">Nothing is taken today. AutoPay takes <b style="color:#10211B">${inr(ap.amount)}</b> on <b style="color:#10211B">${on}</b>, then every ${Number(ap.months) || 3} months.</p>`
+      : `<p style="margin:0 0 14px;font-size:13px;line-height:1.6;color:#5B655F;text-align:center">Keep Pro after your free month for <b style="color:#10211B">${low} a month</b>. No card needed now.</p>`)
     + unlockedBox()
     + button(`${site}/#/pro`, "See what's included")
-    + note(`You are not charged anything. If you do not get Pro by ${till}, your account moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`);
+    + note(ap
+      ? `Not for you? Switch AutoPay off in My Account before ${on} and nothing is taken. Your free month still runs till then.`
+      : `You are not charged anything. If you do not get Pro by ${till}, your account moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`);
   return {
     subject: "Your free month of PricePulse Pro has started",
-    html: layout({ preheader: `Everything Pro is on for ${days} days. No card needed.`, headSub: "Free month started", body, footer: footerHtml(links, "You are receiving this because your free month of PricePulse Pro has started.") }),
-    text: plain(`Welcome to PricePulse Pro${fn ? ", " + fn : ""}. Your free month has started.`, `Everything Pro is on for ${days} days, free till ${till}. No card needed.`, `Keep Pro after your free month for ${low} a month.`, `My membership: ${site}/#/pro`),
+    html: layout({ preheader: ap ? `Everything Pro is on for ${days} days. Nothing is taken till ${on}.` : `Everything Pro is on for ${days} days. No card needed.`, headSub: "Free month started", body, footer: footerHtml(links, "You are receiving this because your free month of PricePulse Pro has started.") }),
+    text: plain(`Welcome to PricePulse Pro${fn ? ", " + fn : ""}. Your free month has started.`, `Everything Pro is on for ${days} days, free till ${till}.`,
+      ap ? `Nothing is taken today. AutoPay takes ${inr(ap.amount)} on ${on}, then every ${Number(ap.months) || 3} months. Switch AutoPay off in My Account before ${on} and nothing is taken.` : `No card needed. Keep Pro after your free month for ${low} a month.`,
+      `My membership: ${site}/#/pro`),
+  };
+}
+
+// ---------- 7f) a gift of Pro was claimed ("Diwali gift"): a CONFIRMATION, worded like a receipt (15 Dec 2026, owner: the first
+// wording, "gift ... free ... for you" + the AutoPay price line, landed in Gmail Promotions). No selling line here: that is in the
+// reminder mail before the gift ends. Paid member = days added to their Pro ----------
+function renderGift(d: Any, site: string, links: Any): Mail {
+  const gift = String(d.gift || "Gift").replace(/\s+/g, " ").trim().slice(0, 40);
+  const name = String(d.name || "").replace(/\s+/g, " ").trim();
+  const fn = name.split(" ")[0] || "";
+  const days = Number(d.days) || 30;
+  const till = day(d.until);
+  const no = Number(d.member_no);
+  const was = d.was_pro === true;
+  const card = no > 0
+    ? passCard("&#9733; PRO MEMBER", `PP &middot; ${String(no).padStart(4, "0")}`, "MEMBER", name, "VALID TILL", till)
+    : passCard("PRO GUEST", esc(gift.toUpperCase()), "PRO GUEST", name, "VALID TILL", till);
+  // a PAID MEMBER (owner 15 Dec 2026): his own mail = an upgrade of what he has. "+N days", old date -> new date, a thank-you. No "unlocked" list.
+  if (was && no > 0) {
+    const from = d.from ? day(d.from) : "";
+    const dates = from ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 16px;border:1px solid #E1E6E3;border-radius:14px;background:#F6F8F7"><tr>
+<td style="padding:14px 16px;${FONT}font-size:12px;color:#5B655F;letter-spacing:.06em">WAS VALID TILL<br><span style="font-size:16px;font-weight:700;color:#5B655F;letter-spacing:0;text-decoration:line-through">${from}</span></td>
+<td align="center" style="padding:14px 6px;${FONT}font-size:20px;color:#148362">&rarr;</td>
+<td align="right" style="padding:14px 16px;${FONT}font-size:12px;color:#148362;letter-spacing:.06em;font-weight:700">NOW VALID TILL<br><span style="font-size:18px;font-weight:800;color:#10211B;letter-spacing:0">${till}</span></td></tr></table>` : "";
+    const mbody = h1(`<span style="color:#148362">+${days} days</span> on your Pro${fn ? ", " + esc(fn) : ""}`)
+      + p(`Your <b>${esc(gift)}</b> is confirmed. Thank you for being a PricePulse Pro member: ${days} days were added to your membership.`)
+      + dates + card
+      + button(`${site}/#/pro`, "See my membership")
+      + note("No payment was taken for these days. Your plan and AutoPay stay as they are.");
+    return {
+      subject: `Your PricePulse Pro is extended till ${till}`,
+      html: layout({ preheader: `${gift} confirmed: +${days} days. Now valid till ${till}.`, headSub: "Membership extended", body: mbody, footer: footerHtml(links, "You are receiving this because you claimed this on your PricePulse account.") }),
+      text: plain(`+${days} days on your PricePulse Pro${fn ? ", " + fn : ""}.`, `${gift} confirmed. Thank you for being a member.`, from ? `Was valid till ${from}. Now valid till ${till}.` : `Now valid till ${till}.`, "No payment was taken.", `My membership: ${site}/#/pro`),
+    };
+  }
+  const body = h1(`Your PricePulse Pro is ${was ? "extended" : "active"}${fn ? ", " + esc(fn) : ""}`)
+    + p(was ? `Your <b>${esc(gift)}</b> is confirmed: ${days} days were added to your membership. Your Pro is now valid till <b>${till}</b>.`
+            : `Your <b>${esc(gift)}</b> is confirmed: ${days} days of PricePulse Pro. Your Pro is valid till <b>${till}</b>.`)
+    + card
+    + unlockedBox()
+    + button(`${site}/#/pro`, "See my membership")
+    + note(was ? "No payment was taken for these days." : `No payment was taken. After ${till} your account moves to the Free plan by itself.`);
+  return {
+    subject: `Your PricePulse Pro is ${was ? "extended" : "active"} till ${till}`,
+    html: layout({ preheader: `${gift} confirmed. Pro is valid till ${till}.`, headSub: "Membership confirmation", body, footer: footerHtml(links, "You are receiving this because you claimed this on your PricePulse account.") }),
+    text: plain(`Your PricePulse Pro is ${was ? "extended" : "active"}${fn ? ", " + fn : ""}.`, `${gift} confirmed: ${days} days${was ? " added" : " of PricePulse Pro"}. Valid till ${till}.`, "No payment was taken.", `My membership: ${site}/#/pro`),
   };
 }
 
@@ -386,40 +446,104 @@ function renderPayFailed(d: Any, site: string, links: Any): Mail {
 }
 
 // ---------- 8) renew reminder ----------
+// d.autopay = AutoPay is on: one mail before the charge (what is taken, when, how to stop it). Otherwise "please renew";
+// d.bonus_months > 0 = this member gets extra months by switching AutoPay on while renewing.
 function renderRenew(d: Any, site: string, links: Any): Mail {
   const left = Math.max(1, Number(d.days_left) || 1);
   const when = day(d.expires_at);
   const trial = d.trial === true;
-  const what = trial ? "free month of Pro" : "Pro";
   const lim = planFreeAlerts();
+  if (d.autopay === true) {
+    const m = Number(d.months) || 3;
+    const body = h1(trial ? `Your free month ends in ${left} day${left === 1 ? "" : "s"}` : `Your Pro renews in ${left} day${left === 1 ? "" : "s"}`)
+      + p(`On <b>${when}</b>, AutoPay takes <b>${inr(d.amount)}</b> and your PricePulse Pro continues for ${m} months. You do not need to do anything.`)
+      + box(kv([["Date", when], ["Amount", inr(d.amount)], ["Pro continues for", `${m} months`]]))
+      + button(`${site}/#/account`, "Open My Account")
+      + note(`Do not want to continue? Switch AutoPay off in My Account before ${when} and nothing is taken. Your account then moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`);
+    return {
+      subject: trial ? `Your free month ends on ${when}: AutoPay takes ${inr(d.amount)}` : `Your PricePulse Pro renews on ${when}`,
+      html: layout({ preheader: `AutoPay takes ${inr(d.amount)} on ${when}. Nothing to do.`, headSub: trial ? "Free month ending" : "Pro renews soon", body, footer: footerHtml(links, "You are receiving this because AutoPay is on for your PricePulse Pro.") }),
+      text: plain(trial ? `Your free month of PricePulse Pro ends on ${when}.` : `Your PricePulse Pro renews on ${when}.`, `AutoPay takes ${inr(d.amount)} on that day and Pro continues for ${m} months. You do not need to do anything.`, `To stop it, switch AutoPay off before ${when}: ${site}/#/account`),
+    };
+  }
+  const gift = String(d.gift || "").slice(0, 40);
+  const what = gift ? `${esc(gift)} Pro` : trial ? "free month of Pro" : "Pro";
+  const bonus = trial ? 0 : Number(d.bonus_months) || 0;
+  const apFree = trial && d.ap_free === true ? `Switch AutoPay on and get one more month free: then ${planPrice("pro_3m")} every ${planMonths("pro_3m")} months, off any time.` : "";
   const offers = [`<b>Pro for ${planMonths("pro_3m")} months</b>: ${planPrice("pro_3m")}`, `<b>Pro for ${planMonths("pro_12m")} months</b>: ${planPrice("pro_12m")}`];
+  const more = bonus > 0 ? `Renew with AutoPay and get ${bonus} extra month${bonus === 1 ? "" : "s"} free: ${planMonths("pro_3m") + bonus} months for ${planPrice("pro_3m")}, ${planMonths("pro_12m") + bonus} months for ${planPrice("pro_12m")}.` : "";
   const body = h1(`Your ${what} ends in ${left} day${left === 1 ? "" : "s"}`)
     + p(trial
-      ? `Your free month of PricePulse Pro ends on <b>${when}</b>. Keep unlimited alerts and more cashback:`
+      ? `Your ${gift ? esc(gift) + " of PricePulse Pro" : "free month of PricePulse Pro"} ends on <b>${when}</b>. Keep unlimited alerts and more cashback:`
       : `Your PricePulse Pro is active until <b>${when}</b>. Renew now and the new months are added after this date, so you lose no days.`)
     + box(ticks(offers))
+    + (more || apFree ? `<p style="margin:12px 0 0;font-size:13px;line-height:1.6;color:#10211B;text-align:center"><b>${more || apFree}</b></p>` : "")
     + button(`${site}/#/pro`, trial ? "Keep Pro" : "Renew my Pro")
     + note(`If you do not ${trial ? "get Pro" : "renew"}, your account moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`);
   return {
-    subject: trial ? `Your free month of PricePulse Pro ends on ${when}` : `Your PricePulse Pro ends on ${when}`,
-    html: layout({ preheader: `Before ${when}: keep unlimited alerts.`, headSub: trial ? "Free month ending" : "Pro renewal reminder", body, footer: footerHtml(links, "You are receiving this because you have PricePulse Pro.") }),
-    text: plain(trial ? `Your free month of PricePulse Pro ends on ${when} (${left} days left).` : `Your PricePulse Pro ends on ${when} (${left} days left).`, `Pro ${planMonths("pro_3m")} months: ${planPrice("pro_3m")}`, `Pro ${planMonths("pro_12m")} months: ${planPrice("pro_12m")}`, `${trial ? "Keep Pro" : "Renew"}: ${site}/#/pro`),
+    subject: gift ? `Your ${gift} of PricePulse Pro ends on ${when}` : trial ? `Your free month of PricePulse Pro ends on ${when}` : `Your PricePulse Pro ends on ${when}`,
+    html: layout({ preheader: `Before ${when}: keep unlimited alerts.`, headSub: gift ? `${gift} ending` : trial ? "Free month ending" : "Pro renewal reminder", body, footer: footerHtml(links, "You are receiving this because you have PricePulse Pro.") }),
+    text: plain(gift ? `Your ${gift} of PricePulse Pro ends on ${when} (${left} days left).` : trial ? `Your free month of PricePulse Pro ends on ${when} (${left} days left).` : `Your PricePulse Pro ends on ${when} (${left} days left).`, `Pro ${planMonths("pro_3m")} months: ${planPrice("pro_3m")}`, `Pro ${planMonths("pro_12m")} months: ${planPrice("pro_12m")}`, ...(more || apFree ? [more || apFree] : []), `${trial ? "Keep Pro" : "Renew"}: ${site}/#/pro`),
+  };
+}
+
+// ---------- 7d) an AutoPay charge failed (the bank may try again the same day). Once a day per mandate, 30 minutes later; never after it went through ----------
+function renderAutopayFailed(d: Any, site: string, links: Any): Mail {
+  const plan = String(d.plan || "PricePulse Pro");
+  const till = d.pro_till ? day(d.pro_till) : "";
+  const body = h1("We could not take your Pro payment")
+    + p(`AutoPay tried to take <b>${inr(d.amount)}</b> for <b>${esc(plan)}</b>, and your bank did not approve it.`)
+    + p("Your bank may try again today. If it goes through, you get a receipt and there is nothing else to do.")
+    + p(`If it does not${till ? `, your Pro ends on <b>${till}</b> and` : ","} AutoPay is switched off, so nothing is taken later by surprise.`)
+    + button(`${site}/#/account`, "Open My Account")
+    + note(`Want to pay another way now? Switch AutoPay off in My Account, then renew from the Pro page. Need help? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
+  return {
+    subject: "Your PricePulse Pro AutoPay payment did not go through",
+    html: layout({ preheader: `AutoPay could not take ${inr(d.amount)}. Your bank may try again today.`, headSub: "AutoPay payment failed", body, footer: footerHtml(links, "You are receiving this because AutoPay is on for your PricePulse Pro.") }),
+    text: plain("We could not take your Pro payment.", `AutoPay tried to take ${inr(d.amount)} for ${plan}, and your bank did not approve it.`, "Your bank may try again today. If it goes through, you get a receipt.", `If it does not${till ? `, your Pro ends on ${till} and` : ","} AutoPay is switched off, so nothing is taken later.`, "", `My Account: ${site}/#/account`),
+  };
+}
+
+// ---------- 7e) AutoPay is off: by the shopper, from the UPI app / bank, or after a renewal that did not come. Once per mandate ----------
+function renderAutopayOff(d: Any, site: string, links: Any): Mail {
+  const lim = planFreeAlerts();
+  const till = d.pro_till ? day(d.pro_till) : "";
+  const why: Record<string, string> = {
+    user: "You switched AutoPay off.",
+    "upi-app": "AutoPay was switched off from your UPI app or bank.",
+    failed: "Your renewal payment did not go through, so AutoPay has been switched off.",
+    card: "The card used for AutoPay has expired, so AutoPay has been switched off.",
+  };
+  const first = why[String(d.reason || "")] || "AutoPay for your PricePulse Pro has been switched off.";
+  const stays = till
+    ? `Your ${d.trial === true ? "free month of Pro" : "Pro"} stays on till <b>${till}</b>. After that your account moves to the Free plan: your first ${lim} alerts keep working, the rest are paused (never deleted).`
+    : `Your account is on the Free plan now: your first ${lim} alerts keep working, the rest are paused (never deleted).`;
+  const body = h1("AutoPay is off")
+    + p(`${first} <b>Nothing more will be taken.</b>`)
+    + p(stays)
+    + button(`${site}/#/pro`, till ? "See my membership" : "Get Pro again")
+    + note(`Changed your mind? You can switch AutoPay on again from the Pro page any time. Questions? Write to <a href="mailto:${SUPPORT}" style="color:#148362;white-space:nowrap">${SUPPORT}</a>.`);
+  return {
+    subject: "AutoPay is off for your PricePulse Pro",
+    html: layout({ preheader: "Nothing more will be taken.", headSub: "AutoPay off", body, footer: footerHtml(links, "You are receiving this because AutoPay was on for your PricePulse Pro.") }),
+    text: plain("AutoPay is off.", `${first} Nothing more will be taken.`, stays.replace(/<\/?b>/g, ""), "", `My membership: ${site}/#/pro`),
   };
 }
 
 // ---------- 9) expired ----------
 function renderExpired(d: Any, site: string, links: Any): Mail {
   const trial = d.trial === true;
+  const gift = String(d.gift || "").slice(0, 40);
   const lim = planFreeAlerts();
-  const body = h1(trial ? "Your free month of Pro has ended" : "Your Pro has ended")
-    + p(`${trial ? "Your free month of PricePulse Pro" : "Your PricePulse Pro"} ended on <b>${day(d.ended_at)}</b>. Your account is now on the Free plan with ${lim} price alerts.`)
+  const body = h1(gift ? `Your ${esc(gift)} of Pro has ended` : trial ? "Your free month of Pro has ended" : "Your Pro has ended")
+    + p(`${gift ? `Your ${esc(gift)} of PricePulse Pro` : trial ? "Your free month of PricePulse Pro" : "Your PricePulse Pro"} ended on <b>${day(d.ended_at)}</b>. Your account is now on the Free plan with ${lim} price alerts.`)
     + p(`Nothing is deleted: your first ${lim} alerts keep working and the rest are paused. Get Pro and they all switch back on.`)
     + button(`${site}/#/pro`, "Get Pro")
     + note(`Pro: ${planPrice("pro_3m")} for ${planMonths("pro_3m")} months, or ${planPrice("pro_12m")} for ${planMonths("pro_12m")} months.`);
   return {
-    subject: trial ? "Your free month of PricePulse Pro has ended" : "Your PricePulse Pro has ended",
+    subject: gift ? `Your ${gift} of PricePulse Pro has ended` : trial ? "Your free month of PricePulse Pro has ended" : "Your PricePulse Pro has ended",
     html: layout({ preheader: "Your account is now on the Free plan.", headSub: "Pro ended", body, footer: footerHtml(links, "You are receiving this because you had PricePulse Pro.") }),
-    text: plain(`Your PricePulse Pro ended on ${day(d.ended_at)}. You are now on the Free plan (${lim} alerts).`, "Nothing is deleted: extra alerts are paused.", `Get Pro: ${site}/#/pro`),
+    text: plain(`${gift ? `Your ${gift} of PricePulse Pro` : "Your PricePulse Pro"} ended on ${day(d.ended_at)}. You are now on the Free plan (${lim} alerts).`, "Nothing is deleted: extra alerts are paused.", `Get Pro: ${site}/#/pro`),
   };
 }
 
@@ -448,6 +572,9 @@ function renderQueued(type: string, d: Any, site: string, links: Any, unsubUrl: 
     case "receipt": return renderReceipt(d, site, links);
     case "pay_failed": return renderPayFailed(d, site, links);
     case "trial": return renderTrial(d, site, links);
+    case "autopay_failed": return renderAutopayFailed(d, site, links);
+    case "autopay_off": return renderAutopayOff(d, site, links);
+    case "gift": return renderGift(d, site, links);
     case "renew": return renderRenew(d, site, links);
     case "expired": return renderExpired(d, site, links);
     case "support_reply": return renderSupportReply(d, site, links);
