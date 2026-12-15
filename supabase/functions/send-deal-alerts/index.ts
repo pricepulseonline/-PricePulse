@@ -391,8 +391,9 @@ function renderGift(d: Any, site: string, links: Any): Mail {
   const till = day(d.until);
   const no = Number(d.member_no);
   const was = d.was_pro === true;
+  const founding = no > 0 && no <= (Number(PLAN?.founding_limit) || 1000);   // same badge as the receipt mail and the member page
   const card = no > 0
-    ? passCard("&#9733; PRO MEMBER", `PP &middot; ${String(no).padStart(4, "0")}`, "MEMBER", name, "VALID TILL", till)
+    ? passCard(`&#9733; ${founding ? "FOUNDING MEMBER" : "PRO MEMBER"}`, `PP &middot; ${String(no).padStart(4, "0")}`, "MEMBER", name, "VALID TILL", till)
     : passCard("PRO GUEST", esc(gift.toUpperCase()), "PRO GUEST", name, "VALID TILL", till);
   // a PAID MEMBER (owner 15 Dec 2026): his own mail = an upgrade of what he has. "+N days", old date -> new date, a thank-you. No "unlocked" list.
   if (was && no > 0) {

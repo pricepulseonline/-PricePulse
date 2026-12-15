@@ -189,7 +189,7 @@ function subBody(id: string, n: Any, months: number, method: string, who: { name
     authorization_details: { authorization_amount: Number(n.auth_amount), authorization_amount_refund: n.auth_refund === true, payment_methods: [method === "card" ? "card" : "upi"] },
     subscription_meta: { return_url: ret, session_id_expiry: istIso(Date.now() + 20 * 60 * 1000) },   // an old tab can never approve it later
     subscription_first_charge_time: istIso(Date.parse(n.first_charge_at)),
-    subscription_tags: { psp_note: "PricePulse Pro", ...tags },
+    subscription_tags: { psp_note: `PricePulse Pro ${months}M`, ...tags },   // same note as Pay once in the UPI app
   };
 }
 async function subCreateAtCf(e: string, body: Any) {
@@ -461,7 +461,7 @@ if (typeof (globalThis as Any).Deno !== "undefined") (globalThis as Any).Deno.se
       order_expiry_time: new Date(Date.now() + 20 * 60 * 1000).toISOString(),   // an old tab can never pay it later (Cashfree default = 30 days)
       customer_details: { customer_id: u.id.replace(/-/g, "").slice(0, 50), customer_phone: phone, customer_email: prof?.email || u.email || undefined, customer_name: prof?.full_name || undefined },
       order_meta: { return_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/return?order=${orderId}`, notify_url: `${env("SUPABASE_URL")}/functions/v1/pp-pay/webhook`, ...(pm ? { payment_methods: pm } : {}) },
-      order_note: `PricePulse Pro ${months} months`,
+      order_note: `PricePulse Pro ${months}M`,   // the note the UPI app shows (owner 15 Dec 2026: "PricePulse Pro 3M" / "12M")
       order_tags: { offer },
     });
     await s.from("pp_pay_orders").update({ cf_order_id: String(c.cf_order_id ?? ""), updated_at: new Date().toISOString() }).eq("order_id", orderId);
