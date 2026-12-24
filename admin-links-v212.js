@@ -5,7 +5,7 @@
   const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const ready=()=>typeof api!=='undefined'&&api&&typeof permitted!=='undefined'&&permitted;
   const missing=e=>/does not exist|schema cache|Could not find/i.test(e?.message||'');
-  const DEF={amazon_tag:'pricepulsein-21',cuelinks_enabled:false,cuelinks_cid:'',cuelinks_stores:['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales'],cuelinks_format:'https://linksredirect.com/?cid={cid}&source=linkkit&url={url}'};
+  const DEF={amazon_tag:'',cuelinks_enabled:false,cuelinks_cid:'',cuelinks_stores:['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales'],cuelinks_format:'https://linksredirect.com/?cid={cid}&source=linkkit&url={url}'};
   let days=7,demand=[];
   const CUE_STORES=['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales','Croma','Myntra','AJIO','Meesho','Flipkart','JioMart','Reliance Digital','Purplle','Shopsy','Snapdeal','Adidas','Samsung','BigBasket','Dell','Nike','Lenovo','HP','IKEA'];
   const msg=(id,t,bad)=>{const el=$(id);if(el){el.textContent=t||'';el.style.color=bad?'#E5484D':'#5B655F'}};
@@ -86,6 +86,7 @@
     const last=affAuto.map(x=>x.synced_at).filter(Boolean).sort().pop();
     if($('ppAffSyncMsg')&&last)$('ppAffSyncMsg').textContent='Last sync: '+new Date(last).toLocaleString('en-IN');
   }
+  let affSaved={}; /* the setting as loaded: Save keeps the parts this page does not show (amazon_id, amazon_on) */
   let affDirty=false; /* V2.1: unsaved changes on screen: a reload of this card (tab click etc.) must not throw them away */
   async function loadAff(keep){
     if(affDirty)keep=true; /* keep = true: refresh Cuelinks status only, keep the choices on screen (not saved yet) */
@@ -96,6 +97,7 @@
       else{const p=await api.rpc('pp_public_settings');if(!p.error&&p.data?.affiliate)v={...DEF,...p.data.affiliate};else if(p.error&&missing(p.error))msg('ppAffMsg','Run supabase-links-clicks-v212.sql once in Supabase.',true);}
       const a=await api.rpc('pp_affiliate_auto').then(r=>r,e=>({error:e}));
       if(!a.error&&Array.isArray(a.data))affAuto=a.data;else if(a.error&&missing(a.error))msg('ppAffMsg','Run supabase-affiliate-auto-v1.sql once in Supabase to switch Auto on.',true);}
+    affSaved=v;
     $('ppAffTag').value=v.amazon_tag||'';$('ppAffCid').value=v.cuelinks_cid||'';$('ppAffFmt').value=v.cuelinks_format||DEF.cuelinks_format;$('ppAffCue').checked=!!v.cuelinks_enabled;
     const names=affAuto.length?affAuto.map(x=>x.store):CUE_STORES,modes={};
     if(Number(v.mode_v)>=2&&v.store_mode&&typeof v.store_mode==='object')names.forEach(n=>{const k=Object.keys(v.store_mode).find(x=>nm(x)===nm(n));modes[n]=k?v.store_mode[k]:'auto';});
@@ -113,7 +115,7 @@
     const modes=readModes(),store_mode={};
     Object.keys(modes).forEach(n=>{if(modes[n]==='on'||modes[n]==='off')store_mode[n]=modes[n];});
     const eff=Object.keys(modes).filter(n=>modes[n]==='on'||(modes[n]==='auto'&&autoOf(n)?.link_allowed)); /* list kept for older extension builds */
-    const value={amazon_tag:tag,cuelinks_enabled:$('ppAffCue').checked,cuelinks_cid:$('ppAffCid').value.trim(),mode_v:2,store_mode,cuelinks_stores:eff,cuelinks_format:fmt||DEF.cuelinks_format};
+    const value={...affSaved,amazon_tag:tag,cuelinks_enabled:$('ppAffCue').checked,cuelinks_cid:$('ppAffCid').value.trim(),mode_v:2,store_mode,cuelinks_stores:eff,cuelinks_format:fmt||DEF.cuelinks_format};
     const q=await api.rpc('pp_admin_save_setting',{set_key:'affiliate',set_value:value,set_public:true});
     if(q.error){msg('ppAffMsg',missing(q.error)?'Run supabase-links-clicks-v212.sql once in Supabase first.':q.error.message,true);return}
     affDirty=false;

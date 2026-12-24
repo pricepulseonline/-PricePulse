@@ -243,18 +243,18 @@ insert into public.pp_catalog_products
 on conflict (product_id) do nothing;
 
 insert into public.pp_product_store_listings (product_id,store_slug,affiliate_url,listing_status) values
- ('headphones','amazon','https://link.amazon/B09rE8I28','active'),
+ ('headphones','amazon','https://www.amazon.in/dp/B0GX9ZRTM6','active'),
  ('headphones','flipkart','https://fktr.in/sqmj28f','active'),
  ('headphones','croma','https://www.croma.com/boat-rockerz-plus-450-pa0056-bluetooth-headphone-with-mic-hybrid-active-noise-cancellation-over-ear-black-sabre-/p/323337','active'),
- ('airfryer','amazon','https://link.amazon/B02kj7cPY','active'),('airfryer','flipkart','https://fktr.in/Ea7E8ah','active'),('airfryer','croma','https://www.croma.com/philips-1000-4-2l-1500-watt-air-fryer-with-rapid-air-technology-black-/p/311802','active'),
- ('oneplus-nord6','amazon','https://link.amazon/B0dnbxghN','active'),('oneplus-nord6','flipkart','https://fktr.in/DByRHI6','active'),('oneplus-nord6','croma','https://www.croma.com/oneplus-nord-6-5g-8gb-ram-256gb-fresh-mint-/p/322986','active'),
- ('samsung-buds-core','amazon','https://link.amazon/B07c5Wf8K','active'),('samsung-buds-core','flipkart','https://fktr.in/sk5tIKQ','active'),
- ('dell15','amazon','https://link.amazon/B09t594Ee','active'),('dell15','flipkart','https://fktr.in/8hJBEP1','active'),('dell15','croma','https://www.croma.com/dell-dc-15250-intel-core-3-thin-light-laptop-16gb-512gb-ssd-windows-11-15-6-inch-full-hd-display-ms-office-home-2024-carbon-black-1-66-kg-/p/317370','active'),
- ('puma-smashic','amazon','https://link.amazon/B00WHXXe7','active'),('puma-smashic','flipkart','https://fktr.in/2a4k3yQ','active'),('puma-smashic','myntra','https://myntr.it/I7bGbBg','active'),('puma-smashic','ajio','https://ajiio.in/mz3X1gO','active'),
- ('nutripro-500w','amazon','https://link.amazon/B0i7Hj34t','active'),('nutripro-500w','flipkart','https://fktr.in/WUocyOo','active'),('nutripro-500w','myntra','https://myntr.it/aykyjoe','active'),
- ('dotkey-sunscreen','amazon','https://link.amazon/B010WA6gz','active'),('dotkey-sunscreen','flipkart','https://fktr.in/o3QMuoP','active'),('dotkey-sunscreen','myntra','https://myntr.it/Sjls3oF','active'),
- ('dotkey-barrier-50g','amazon','https://link.amazon/B00n4SgCn','active'),('dotkey-barrier-50g','flipkart','https://fktr.in/vmPHyy1','active'),('dotkey-barrier-50g','meesho','https://www.meesho.com/af_invite/523430960:youtube_long_form:12035248?p_id=682268393&ext_id=ba7dnt&utm_source=youtube_long_form','active'),
- ('boat-storm-call3','amazon','https://link.amazon/B0iRaCp4h','active'),('boat-storm-call3','flipkart','https://fktr.in/NXIHS6t','active'),('boat-storm-call3','myntra','https://myntr.it/g0DjG3O','active')
+ ('airfryer','amazon','https://www.amazon.in/dp/B0D14BB5XY','active'),('airfryer','flipkart','https://fktr.in/Ea7E8ah','active'),('airfryer','croma','https://www.croma.com/philips-1000-4-2l-1500-watt-air-fryer-with-rapid-air-technology-black-/p/311802','active'),
+ ('oneplus-nord6','amazon','https://www.amazon.in/dp/B0GRBBPBGQ','active'),('oneplus-nord6','flipkart','https://fktr.in/DByRHI6','active'),('oneplus-nord6','croma','https://www.croma.com/oneplus-nord-6-5g-8gb-ram-256gb-fresh-mint-/p/322986','active'),
+ ('samsung-buds-core','amazon','https://www.amazon.in/dp/B0FDGSYR17','active'),('samsung-buds-core','flipkart','https://fktr.in/sk5tIKQ','active'),
+ ('dell15','amazon','https://www.amazon.in/dp/B0GV1L119H','active'),('dell15','flipkart','https://fktr.in/8hJBEP1','active'),('dell15','croma','https://www.croma.com/dell-dc-15250-intel-core-3-thin-light-laptop-16gb-512gb-ssd-windows-11-15-6-inch-full-hd-display-ms-office-home-2024-carbon-black-1-66-kg-/p/317370','active'),
+ ('puma-smashic','amazon','https://www.amazon.in/dp/B0BSLKJPXV','active'),('puma-smashic','flipkart','https://fktr.in/2a4k3yQ','active'),('puma-smashic','myntra','https://myntr.it/I7bGbBg','active'),('puma-smashic','ajio','https://ajiio.in/mz3X1gO','active'),
+ ('nutripro-500w','amazon','https://www.amazon.in/dp/B09J2T124D','active'),('nutripro-500w','flipkart','https://fktr.in/WUocyOo','active'),('nutripro-500w','myntra','https://myntr.it/aykyjoe','active'),
+ ('dotkey-sunscreen','amazon','https://www.amazon.in/dp/B0BLK4YRSN','active'),('dotkey-sunscreen','flipkart','https://fktr.in/o3QMuoP','active'),('dotkey-sunscreen','myntra','https://myntr.it/Sjls3oF','active'),
+ ('dotkey-barrier-50g','amazon','https://www.amazon.in/dp/B0FLPB5569','active'),('dotkey-barrier-50g','flipkart','https://fktr.in/vmPHyy1','active'),('dotkey-barrier-50g','meesho','https://www.meesho.com/af_invite/523430960:youtube_long_form:12035248?p_id=682268393&ext_id=ba7dnt&utm_source=youtube_long_form','active'),
+ ('boat-storm-call3','amazon','https://www.amazon.in/dp/B0D5LQP3ND','active'),('boat-storm-call3','flipkart','https://fktr.in/NXIHS6t','active'),('boat-storm-call3','myntra','https://myntr.it/g0DjG3O','active')
 on conflict (product_id,store_slug) do nothing;
 
 notify pgrst, 'reload schema';

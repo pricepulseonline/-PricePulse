@@ -14,7 +14,7 @@ create table if not exists public.pp_site_settings (
 alter table public.pp_site_settings enable row level security;
 
 insert into public.pp_site_settings(key,value,is_public)
-values ('affiliate','{"amazon_tag":"pricepulsein-21","cuelinks_enabled":false,"cuelinks_cid":""}'::jsonb,true)
+values ('affiliate','{"amazon_tag":"","cuelinks_enabled":false,"cuelinks_cid":""}'::jsonb,true)
 on conflict (key) do nothing;
 
 create or replace function public.pp_public_settings()

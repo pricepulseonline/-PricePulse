@@ -345,43 +345,43 @@ function bindPopupIdentityPreview(){
 // Safe fallback so the existing dashboard still works before the V77 catalog migration is run.
 const FALLBACK_PRODUCTS=[
   {id:'headphones',name:'boAt Rockerz Plus 450 ANC',brandSlug:'boat',brand:'boAt',category:'electronics',identityKey:'Rockerz Plus 450 ANC PA0056',modelCode:'PA0056',variant:'',imageUrl:'images/products/boat-rockerz-plus-450-anc.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B09rE8I28',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0GX9ZRTM6',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/sqmj28f',listingStatus:'active'},
     {slug:'croma',name:'Croma',url:'https://www.croma.com/boat-rockerz-plus-450-pa0056-bluetooth-headphone-with-mic-hybrid-active-noise-cancellation-over-ear-black-sabre-/p/323337',listingStatus:'active'}]},
   {id:'airfryer',name:'PHILIPS Air Fryer NA120/00 4.2L',brandSlug:'philips',brand:'Philips',category:'appliances',identityKey:'NA120/00 4.2L',modelCode:'NA120/00',variant:'4.2L',imageUrl:'images/products/philips-na120-00.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B02kj7cPY',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0D14BB5XY',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/Ea7E8ah',listingStatus:'active'},
     {slug:'croma',name:'Croma',url:'https://www.croma.com/philips-1000-4-2l-1500-watt-air-fryer-with-rapid-air-technology-black-/p/311802',listingStatus:'active'}]},
   {id:'oneplus-nord6',name:'OnePlus Nord 6',brandSlug:'oneplus',brand:'OnePlus',category:'mobiles',identityKey:'OnePlus Nord 6',modelCode:'Nord 6',variant:'',imageUrl:'images/products/oneplus-nord-6-v49.webp',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B0dnbxghN',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0GRBBPBGQ',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/DByRHI6',listingStatus:'active'},
     {slug:'croma',name:'Croma',url:'https://www.croma.com/oneplus-nord-6-5g-8gb-ram-256gb-fresh-mint-/p/322986',listingStatus:'active'}]},
   {id:'samsung-buds-core',name:'Samsung Galaxy Buds Core (White)',brandSlug:'samsung',brand:'Samsung',category:'electronics',identityKey:'Galaxy Buds Core White',modelCode:'Galaxy Buds Core',variant:'White',imageUrl:'images/products/samsung-buds-core-white-v49.webp',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B07c5Wf8K',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0FDGSYR17',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/sk5tIKQ',listingStatus:'active'}]},
   {id:'dell15',name:'Dell 15 Laptop',brandSlug:'dell',brand:'Dell',category:'laptops',identityKey:'Dell DC15250',modelCode:'DC15250',variant:'',imageUrl:'images/products/dell-dc15250.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B09t594Ee',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0GV1L119H',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/8hJBEP1',listingStatus:'active'},
     {slug:'croma',name:'Croma',url:'https://www.croma.com/dell-dc-15250-intel-core-3-thin-light-laptop-16gb-512gb-ssd-windows-11-15-6-inch-full-hd-display-ms-office-home-2024-carbon-black-1-66-kg-/p/317370',listingStatus:'active'}]},
   {id:'puma-smashic',name:'PUMA Smashic Comfort Sneakers',brandSlug:'puma',brand:'PUMA',category:'fashion',identityKey:'PUMA Smashic Comfort',modelCode:'Smashic Comfort',variant:'',imageUrl:'images/products/puma-smashic-white.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B00WHXXe7',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0BSLKJPXV',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/2a4k3yQ',listingStatus:'active'},
     {slug:'myntra',name:'Myntra',url:'https://myntr.it/I7bGbBg',listingStatus:'active'},
     {slug:'ajio',name:'AJIO',url:'https://ajiio.in/mz3X1gO',listingStatus:'active'}]},
   {id:'nutripro-500w',name:'NutriPro 500W Juicer Mixer',brandSlug:'nutripro',brand:'NutriPro',category:'appliances',identityKey:'NutriPro 500W Juicer Mixer',modelCode:'500W',variant:'',imageUrl:'images/products/nutripro-500w.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B0i7Hj34t',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B09J2T124D',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/WUocyOo',listingStatus:'active'},
     {slug:'myntra',name:'Myntra',url:'https://myntr.it/aykyjoe',listingStatus:'active'}]},
   {id:'dotkey-sunscreen',name:'Dot & Key Vitamin C+E Sunscreen',brandSlug:'dotkey',brand:'Dot & Key',category:'beauty',identityKey:'Vitamin C+E Sunscreen 50g',modelCode:'',variant:'50g',imageUrl:'images/products/dotkey-vitamin-ce-50g.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B010WA6gz',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0BLK4YRSN',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/o3QMuoP',listingStatus:'active'},
     {slug:'myntra',name:'Myntra',url:'https://myntr.it/Sjls3oF',listingStatus:'active'}]},
   {id:'dotkey-barrier-50g',name:'Dot & Key Barrier Repair Moisturizer 50g',brandSlug:'dotkey',brand:'Dot & Key',category:'beauty',identityKey:'Ceramides Hyaluronic Barrier Repair Moisturizer 50g',modelCode:'',variant:'50g',imageUrl:'images/products/dotkey-barrier-repair-50g.svg',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B00n4SgCn',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0FLPB5569',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/vmPHyy1',listingStatus:'active'},
     {slug:'meesho',name:'Meesho',url:'https://www.meesho.com/af_invite/523430960:youtube_long_form:12035248?p_id=682268393&ext_id=ba7dnt&utm_source=youtube_long_form',listingStatus:'active'}]},
   {id:'boat-storm-call3',name:'boAt Storm Call 3',brandSlug:'boat',brand:'boAt',category:'watches',identityKey:'boAt Storm Call 3',modelCode:'Storm Call 3',variant:'',imageUrl:'images/products/boat-storm-call-3-v49.webp',status:'active',stores:[
-    {slug:'amazon',name:'Amazon',url:'https://link.amazon/B0iRaCp4h',listingStatus:'active'},
+    {slug:'amazon',name:'Amazon',url:'https://www.amazon.in/dp/B0D5LQP3ND',listingStatus:'active'},
     {slug:'flipkart',name:'Flipkart',url:'https://fktr.in/NXIHS6t',listingStatus:'active'},
     {slug:'myntra',name:'Myntra',url:'https://myntr.it/g0DjG3O',listingStatus:'active'}]}
 ];
