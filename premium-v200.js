@@ -2498,11 +2498,11 @@ async function matchStoreLink(link){
 /* =====================================================================
    V212 — Link Engine: affiliate links + click counts
    - Links that are already affiliate (EarnKaro / short links / tag=) stay as they are
-   - Plain amazon.in links get our Associates tag
+   - Plain amazon.in links get the Amazon tracking ID only while Admin has one set for the site (24 Dec 2026: none in the code)
    - Other stores: Cuelinks wrapper when switched ON in Admin and the store is ticked there (V222), else plain link
    - Only on the shopper's own click; never auto-redirects
    ===================================================================== */
-const PP_AFF_DEFAULT={amazon_tag:'pricepulsein-21',cuelinks_enabled:false,cuelinks_cid:'',cuelinks_stores:['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales'],cuelinks_format:'https://linksredirect.com/?cid={cid}&source=linkkit&url={url}'};
+const PP_AFF_DEFAULT={amazon_tag:'',cuelinks_enabled:false,cuelinks_cid:'',cuelinks_stores:['Tata CLiQ','Nykaa','Nykaa Fashion','Vijay Sales'],cuelinks_format:'https://linksredirect.com/?cid={cid}&source=linkkit&url={url}'};
 let ppAff={...PP_AFF_DEFAULT};
 PPData.settings=async function(){const r=await this.rpc('pp_public_settings');return r.error?null:(r.data||null);};
 PPData.logClick=function(productId,store,source,affiliate){return this.rpc('pp_log_click',{click_product:productId||null,click_store:store||'Unknown',click_source:source||'site',click_affiliate:!!affiliate});};

@@ -719,10 +719,12 @@ function gcCodeHTML(cards){
   if(cards==='late')return `<div class="ppg-cdp is-wait"><div class="ppg-cdp-h">${gcIcoMail}Your gift card code<span>Sent by email</span></div><div class="ppg-cdp-w">Your code has been sent to your email by our gift card partner. If it is not in your inbox in a few minutes, check spam or <a href="#/gift-cards/help">get help</a>.</div></div>`;
   if(!cards||!cards.length)return `<div class="ppg-cdp is-wait"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code<span>Only you can see this</span></div><div class="ppg-cdp-w"><span class="ppg-co-spin"></span>Your code is on its way. It shows here and comes to your email.</div></div>`;
   const sp=n=>String(n).replace(/\s+/g,'').replace(/(.{4})(?=.)/g,'$1 ');
-  return cards.map((c,i)=>`<div class="ppg-cdp"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code${cards.length>1?' '+(i+1):''}<span>Only you can see this</span></div>
-    <div class="ppg-cdp-g"><div><small>CARD NUMBER</small><div class="ppg-cdp-v"><b data-v="${H(sp(c.n))}">•••• •••• ${H(String(c.n).slice(-4))}</b><button type="button" data-ppg-show>Show</button><button type="button" data-ppg-copy="${H(String(c.n).replace(/\s+/g,''))}">Copy</button></div></div>
-    ${c.p?`<div><small>PIN</small><div class="ppg-cdp-v"><b data-v="${H(c.p)}">••••••</b><button type="button" data-ppg-copy="${H(c.p)}">Copy</button></div></div>`:''}</div>
-    <div class="ppg-cdp-f">Keep this code private. Anyone with the card number${c.p?' and PIN':''} can spend the card.</div></div>`).join('');
+  /* Hubble: a card has number + PIN, or only one of them (by cardType) -> show whichever came; Show button on the first box */
+  return cards.map((c,i)=>{const n=String(c.n||'').trim(),p=String(c.p||'').trim(),sh='<button type="button" data-ppg-show>Show</button>';
+    return `<div class="ppg-cdp"><div class="ppg-cdp-h">${gcIcoLock}Your gift card code${cards.length>1?' '+(i+1):''}<span>Only you can see this</span></div>
+    <div class="ppg-cdp-g">${n?`<div><small>CARD NUMBER</small><div class="ppg-cdp-v"><b data-v="${H(sp(n))}">•••• •••• ${H(n.replace(/\s+/g,'').slice(-4))}</b>${sh}<button type="button" data-ppg-copy="${H(n.replace(/\s+/g,''))}">Copy</button></div></div>`:''}
+    ${p?`<div><small>PIN</small><div class="ppg-cdp-v"><b data-v="${H(p)}">••••••</b>${n?'':sh}<button type="button" data-ppg-copy="${H(p)}">Copy</button></div></div>`:''}</div>
+    <div class="ppg-cdp-f">Keep this code private. Anyone with ${n&&p?'the card number and PIN':n?'the card number':'the PIN'} can spend the card.</div></div>`;}).join('');
 }
 function gcResHTML(b,st,pay,cards,till){
   const save=Math.max(0,GC.amt-(pay||0)),em=typeof currentUser!=='undefined'&&currentUser&&currentUser.email,mail=em?`<b>${H(em)}</b>`:'your email',sn=gcStoreName(b);

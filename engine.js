@@ -57,7 +57,6 @@
   /* ---------- store rules: ONLY from the database (Admin > Extension: stores) ----------
      V2.1.64: the built-in copies (product-code patterns, search pages, sectors) are gone; every store, old or new,
      is one row in pp_ext_store_rules, so a new store needs no extension update. */
-  const AMAZON_TAG = 'pricepulsein-21';
   const NEVER_FETCH = new Set(['amazon']);
 
   E.DEFAULT_STORES = [
@@ -93,6 +92,8 @@
     .sort((a, b) => cleanDomain(b.domain).length - cleanDomain(a.domain).length)[0] || null;
   let AFFCFG = null, AFFAUTO = []; // V2.0.2: Admin > Affiliate links + Cuelinks status per store, sent by the background script (5 min)
   E.setAffiliate = (c, auto) => { AFFCFG = c && typeof c === 'object' ? c : null; AFFAUTO = Array.isArray(auto) ? auto : []; };
+  // 24 Dec 2026: the Amazon tracking ID is in Admin > Affiliate links with one switch per place. Here: the Extension switch. Off, missing or no ID = no tag.
+  E.amazonTag = () => { const c = AFFCFG, id = String((c && c.amazon_id) || ''); return c && c.amazon_on && c.amazon_on.ext === true && /^[a-z0-9-]+-21$/.test(id) ? id : ''; };
   const nmA = x => String(x || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
   // is this store's link wrapped in Cuelinks? Admin: per store Auto (Cuelinks approved) / ON / OFF (same rule as the website)
   E.affOn = s => {
@@ -113,7 +114,7 @@
       // V2.0.3 FRESH LINK: a Cuelinks link made by someone else is opened up and rebuilt with OUR id (or left plain); other tracking ids are removed
       if (/(^|\.)linksredirect\.com$/.test(u.hostname) && u.searchParams.get('url')) { u = new URL(u.searchParams.get('url')); if (!/^https?:$/.test(u.protocol)) return url; }
       [...u.searchParams.keys()].forEach(k => { if (/^(utm_.*|affid|affExtParam\d|aff_id|aff_source|affiliate|clickid|subid\d*|cjevent|irclickid|ranMID|ranEAID|ranSiteID|tracking_id|cmpid|admitad_uid|aff_sub\d*|clickref|ranSiteID|gclid|fbclid)$/i.test(k)) u.searchParams.delete(k); });
-      if (/(^|\.)amazon\.in$/.test(u.hostname)) { ['tag', 'ascsubtag', 'linkCode', 'linkId', 'creative', 'creativeASIN', 'camp'].forEach(k => u.searchParams.delete(k)); u.searchParams.set('tag', (AFFCFG && AFFCFG.amazon_tag) || AMAZON_TAG); return u.toString(); } // V2.0.3: always OUR tag, a tag already inside the link (someone else's) is replaced
+      if (/(^|\.)amazon\.in$/.test(u.hostname)) { ['tag', 'ascsubtag', 'linkCode', 'linkId', 'creative', 'creativeASIN', 'camp'].forEach(k => u.searchParams.delete(k)); const tg = E.amazonTag(); if (tg) u.searchParams.set('tag', tg); return u.toString(); } // a tag already inside the link (someone else's) is removed; ours is added only while the Extension switch is on
       if (/fktr\.in|ekaro|earnkaro/i.test(u.hostname)) return url; // EarnKaro is not used: such a link is passed through untouched (cannot be opened up)
       const t = E.rule(s, 'aff_template'); // a store's own template set in Admin > Extension stores
       if (t && t.includes('{url}')) return t.replace('{url}', encodeURIComponent(u.toString()));
